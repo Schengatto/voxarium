@@ -238,8 +238,6 @@ pub struct App {
     pub registro: Mutex<VecDeque<String>>,
     pub versione: AtomicU64,
     pub ultimo_uso: Mutex<Instant>,
-    /// Ultima volta che una pagina aperta si e' fatta viva.
-    pub contatto: AtomicU64,
     pub rete: Mutex<Option<tokio::task::JoinHandle<()>>>,
     pub giro: tokio::runtime::Handle,
     pub esiti: Mutex<HashMap<u64, Esito>>,
@@ -284,7 +282,6 @@ impl App {
             registro: Mutex::default(),
             versione: AtomicU64::new(1),
             ultimo_uso: Mutex::new(Instant::now()),
-            contatto: AtomicU64::new(crate::ora_ms()),
             rete: Mutex::new(None),
             giro,
             esiti: Mutex::default(),
@@ -424,7 +421,7 @@ impl App {
 
     // -------------------------------------------------------- motore
 
-    fn uccidi(&self) {
+    pub fn uccidi(&self) {
         let pid = self.pid.swap(0, Relaxed);
         if pid == 0 {
             return;

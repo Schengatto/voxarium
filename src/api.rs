@@ -36,6 +36,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/maschere.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/maschere.js")) }))
         .route("/esempi.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/esempi.js")) }))
         .route("/api/{nome}", post(comando))
+        .route("/mcp", post(agente))
         .route("/clona", post(clona))
         .route("/set", get(esporta_set))
         .route("/importa", post(importa_set))
@@ -103,13 +104,12 @@ async fn comando(State((app, porta, remota)): A, P(nome): P<String>, h: HeaderMa
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     // Dal telefono si creano voci e audio; il computer resta affare di chi ci siede davanti.
-    if remota && (nome.starts_with("mcp_") || ["installa", "pausa", "spazio", "scegli_cartella", "apri_cartella", "collega", "telefono", "registro"].contains(&nome.as_str())) {
+    if remota && (nome.starts_with("mcp_") || ["installa", "pausa", "spazio", "apri_cartella", "collega", "telefono", "registro", "avvio", "spegni"].contains(&nome.as_str())) {
         return esito(Err(anyhow!(tr!("Questo si può fare solo dal computer.", "This can only be done on the computer."))));
     }
     esito(
         blocca(move || {
-            app.contatto.store(crate::ora_ms(), std::sync::atomic::Ordering::Relaxed);
-            if nome != "stato" || app.occupata() {
+            if !["stato", "ping"].contains(&nome.as_str()) || app.occupata() {
                 *app.ultimo_uso.lock().unwrap() = Instant::now();
             }
             let c = if corpo.is_empty() { json!({}) } else { serde_json::from_slice(&corpo).context(tr!("Richiesta non valida", "Invalid request"))? };
@@ -130,6 +130,24 @@ async fn comando(State((app, porta, remota)): A, P(nome): P<String>, h: HeaderMa
         })
         .await,
     )
+}
+
+/// MCP su HTTP, per gli agenti che si collegano a un indirizzo invece di avviare un programma. Solo da questo computer.
+async fn agente(State((_, porta, remota)): A, h: HeaderMap, corpo: Bytes) -> Response {
+    if remota {
+        return StatusCode::FORBIDDEN.into_response();
+    }
+    if !h.get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"application/json")) {
+        return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
+    }
+    let Ok(m) = serde_json::from_slice::<Value>(&corpo) else {
+        return (StatusCode::BAD_REQUEST, axum::Json(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}}))).into_response();
+    };
+    match blocca(move || Ok(crate::mcp::rispondi(&m, || Ok(porta)))).await {
+        Ok(Some(r)) => axum::Json(r).into_response(),
+        Ok(None) => StatusCode::ACCEPTED.into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 fn suona(b: Result<(Vec<u8>, &'static str)>, h: &HeaderMap) -> Response {
@@ -270,7 +288,7 @@ fn copione(testo: &str, mut voce: String, toni: &Map<String, Value>) -> Vec<Riga
 fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
     let ok = Ok(json!({}));
     match nome {
-        "ping" => Ok(json!({"app": "voxarium"})),
+        "ping" => Ok(json!({"app": "voxarium", "versione": env!("CARGO_PKG_VERSION")})),
         "stato" => {
             let mut v = serde_json::to_value(&*app.vista.lock().unwrap())?;
             let (versione, carico) = (app.versione.load(std::sync::atomic::Ordering::Relaxed), app.impostazioni.lock().unwrap().carico_ms);
@@ -290,7 +308,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
             "progetti": app.progetti(), "impostazioni": &*app.impostazioni.lock().unwrap(),
-            "dati": dati(), "mcp": crate::mcp::collegamento(),
+            "dati": dati(), "mcp": crate::mcp::collegamento(porta),
         })),
 
         // ---------------------------------------------------- installazione
@@ -298,13 +316,6 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let d = PathBuf::from(s(&c, "cartella"));
             let vicino = d.ancestors().find(|p| p.exists()).context(tr!("Questa cartella non esiste su nessun disco.", "This folder isn't on any drive."))?;
             Ok(json!({"liberi": fs4::available_space(vicino)?}))
-        }
-        "scegli_cartella" => {
-            #[cfg(any(windows, target_os = "macos"))]
-            let d = rfd::FileDialog::new().set_title("Cartella dei modelli").pick_folder();
-            #[cfg(not(any(windows, target_os = "macos")))]
-            let d: Option<PathBuf> = None;
-            Ok(json!({"cartella": d}))
         }
         "installa" => {
             let d = PathBuf::from(s(&c, "cartella"));
@@ -362,7 +373,12 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             Ok(crate::invito(app))
         }
         "invito" => Ok(crate::invito(app)),
-        "collega" => crate::mcp::collega(),
+        "collega" => crate::mcp::collega(porta),
+        "avvio" => {
+            crate::demone::imposta_avvio(c["attivo"] == true)?;
+            Ok(crate::mcp::collegamento(porta))
+        }
+        "spegni" => crate::demone::spegni(app, c["forza"] == true).map(|_| json!({})),
 
         // ---------------------------------------------------- voci
         "crea_voce" => {

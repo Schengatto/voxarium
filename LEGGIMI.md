@@ -24,13 +24,25 @@ Al primo avvio scegli dove salvare i modelli (circa 6 GB). Serve una scheda vide
 "Esporta un set" crea un file `.voxarium` con le voci scelte. Chi lo riceve usa "Importa un set" o lo trascina nella pagina Voci.
 Condividi una voce clonata solo se la persona è d'accordo.
 
-## Le voci dentro Claude (MCP)
+## Le voci per gli agenti (MCP)
 
-Dalla pagina "Claude" premi "Collega", poi chiudi e riapri Claude Desktop. Per Claude Code:
+Un solo processo in sottofondo, il **servizio**, tiene voci, coda e modello. La finestra, il telefono e gli agenti si collegano a lui: puoi
+chiudere la finestra e gli agenti continuano a generare. Se il servizio è spento, parte da solo alla prima richiesta di un agente.
+Dopo dieci minuti senza lavoro libera la scheda grafica, ma resta in ascolto.
 
-    claude mcp add --scope user voxarium -- "C:\percorso\voxarium.exe" mcp
+- **Claude Desktop**: dalla pagina "Agenti" premi "Collega", poi chiudi e riapri Claude.
+- **Claude Code**: `claude mcp add --scope user voxarium -- "C:\percorso\voxarium.exe" mcp`
+- **Altri agenti**: comando `voxarium mcp` (stdio), oppure l'indirizzo `http://127.0.0.1:8765/mcp` con il servizio già acceso.
+  L'indirizzo risponde solo su questo computer. Se la porta 8765 è occupata cambia: la pagina "Agenti" mostra quello giusto.
 
-L'app può restare chiusa: Claude la avvia in sottofondo e dopo 20 minuti di inattività si spegne liberando la GPU.
+| Comando | A che serve |
+|---|---|
+| `voxarium` | Apre la finestra |
+| `voxarium daemon` | Avvia solo il servizio, senza finestra |
+| `voxarium status` | Dice se è acceso, dove risponde e se sta lavorando |
+| `voxarium stop` | Lo ferma, per esempio prima di sostituire il programma con una versione nuova |
+
+Dalla pagina "Agenti" puoi anche farlo partire insieme al computer.
 
 | Strumento | A che serve |
 |---|---|
@@ -58,7 +70,7 @@ Le voci della versione Python si riusano copiando le loro cartelle dentro `voci`
 
 Rust 1.89 o successivo. `cargo test` prova audio, testo e trascrizione. `vendor/` contiene due librerie con piccole correzioni: `voxcpm-rs`
 (contesto del decodificatore quando si prosegue da un campione, contatore di avanzamento) e `burn-store` (compatibilità con `zip`).
-Argomenti: `mcp` server per Claude, `--server` senza finestra. `VOXARIUM_FINTO=1` usa un motore di prova per lavorare sull'interfaccia.
+`VOXARIUM_FINTO=1` usa un motore di prova per lavorare sull'interfaccia.
 
 ## Licenze
 

@@ -101,6 +101,9 @@ fn elenco(ag: &ureq::Agent, m: &Modello, base: &Path) -> Result<Vec<Voce>> {
 }
 
 impl Scaricatore {
+    pub fn in_corso(&self) -> bool {
+        self.attivo.load(std::sync::atomic::Ordering::Relaxed)
+    }
     pub fn new() -> Self {
         Self {
             stato: Mutex::new(Avanzamento { fase: "fermo", ..Default::default() }),

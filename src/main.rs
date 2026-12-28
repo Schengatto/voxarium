@@ -1,9 +1,10 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Voxarium. Senza argomenti apre la finestra; `mcp` parla con Claude; `--server` solo la pagina web.
+//! Voxarium. Senza argomenti apre la finestra; `daemon` lavora in sottofondo; `mcp` parla con gli agenti; `status` e `stop` dal terminale.
 mod api;
 mod app;
 mod audio;
 mod condividi;
+mod demone;
 mod mcp;
 mod motore;
 mod orecchio;
@@ -12,7 +13,6 @@ mod testo;
 
 use anyhow::{Context, Result};
 use std::path::PathBuf;
-use std::time::Duration;
 
 static INGLESE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn inglese() -> bool {
@@ -37,22 +37,13 @@ pub fn casa() -> Option<PathBuf> {
 pub fn ora_ms() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_millis() as u64
 }
-fn file_porta() -> PathBuf {
-    app::dati().join("porta")
-}
-/// Porta di un'altra istanza gia' in funzione.
-pub fn attiva() -> Option<u16> {
-    let p = std::fs::read_to_string(file_porta()).ok()?.trim().parse().ok()?;
-    (mcp::chiama(p, "ping", &serde_json::json!({})).ok()?["app"] == "voxarium").then_some(p)
-}
-
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.first().map(String::as_str) {
         Some("--motore") => motore::avvia(&PathBuf::from(a.get(1).cloned().unwrap_or_default())),
         Some("mcp") => mcp::avvia(),
-        Some("--sfondo") => server().map(|p| resta(p, Resta::Sfondo)),
-        Some("--server") => server().map(|p| resta(p, Resta::Sempre)),
+        Some("daemon") => demone::avvia(),
+        Some(c @ ("status" | "stop")) => demone::comando(c),
         _ => apri(),
     };
     if let Err(e) = r {
@@ -79,7 +70,6 @@ fn server() -> Result<Avviata> {
     let porta = ascolto.local_addr()?.port();
     let r = api::rotte(stato.clone(), porta, false);
     rt.spawn(async move { axum::serve(ascolto, r).await });
-    app::scrivi(&file_porta(), porta.to_string())?;
     if stato.impostazioni.lock().unwrap().telefono
         && let Err(e) = telefono(&stato, true)
     {
@@ -131,42 +121,10 @@ pub fn invito(app: &app::App) -> serde_json::Value {
     serde_json::json!({"attivo": true, "url": url, "qr": qr})
 }
 
-#[derive(PartialEq)]
-enum Resta {
-    Sempre,
-    /// Avviata da Claude: dopo venti minuti di silenzio libera GPU e memoria.
-    Sfondo,
-    /// L'interfaccia e' in una scheda del browser: si chiude quando la scheda sparisce.
-    #[allow(dead_code)]
-    Browser,
-}
-
-fn resta((porta, stato, _rt): Avviata, r: Resta) {
-    println!("Voxarium: http://127.0.0.1:{porta}");
-    loop {
-        std::thread::sleep(Duration::from_secs(5));
-        let muta = Duration::from_millis(ora_ms().saturating_sub(stato.contatto.load(std::sync::atomic::Ordering::Relaxed)));
-        let limite = match r {
-            Resta::Sempre => continue,
-            Resta::Sfondo => stato.ultimo_uso.lock().unwrap().elapsed() > Duration::from_secs(20 * 60) && muta > Duration::from_secs(60),
-            Resta::Browser => muta > Duration::from_secs(10 * 60),
-        };
-        // Col telefono abilitato resta raggiungibile.
-        if limite && !stato.occupata() && !stato.impostazioni.lock().unwrap().telefono {
-            let _ = std::fs::remove_file(file_porta());
-            return;
-        }
-    }
-}
-
 /// Linux: finestra senza barre se c'e' un browser della famiglia Chrome, altrimenti una scheda normale.
 #[cfg(not(any(windows, target_os = "macos")))]
 fn apri() -> Result<()> {
-    let (porta, mia) = match attiva() {
-        Some(p) => (p, None),
-        None => server().map(|a| (a.0, Some(a)))?,
-    };
-    let url = format!("http://127.0.0.1:{porta}");
+    let url = format!("http://127.0.0.1:{}", demone::assicura()?);
     let app = format!("--app={url}");
     let prove = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"];
     let muto = std::process::Stdio::null;
@@ -175,12 +133,10 @@ fn apri() -> Result<()> {
     if !aperta {
         println!("{url}");
     }
-    if let Some(a) = mia {
-        resta(a, Resta::Browser);
-    }
     Ok(())
 }
 
+/// La finestra e' solo un cliente del demone: chiuderla non interrompe lavori, download o agenti.
 #[cfg(any(windows, target_os = "macos"))]
 fn apri() -> Result<()> {
     use tao::{
@@ -189,15 +145,8 @@ fn apri() -> Result<()> {
         event_loop::{ControlFlow, EventLoopBuilder},
         window::WindowBuilder,
     };
-    // Se Claude l'ha gia' avviata in sottofondo, la finestra usa quella.
-    let (porta, mia) = match attiva() {
-        Some(p) => (p, None),
-        None => {
-            let a = server()?;
-            (a.0, Some(a))
-        }
-    };
-    let ev = EventLoopBuilder::new().build();
+    let url = format!("http://127.0.0.1:{}", demone::assicura()?);
+    let ev = EventLoopBuilder::<String>::with_user_event().build();
     let finestra = WindowBuilder::new()
         .with_title("Voxarium")
         .with_inner_size(LogicalSize::new(1320.0, 860.0))
@@ -205,9 +154,13 @@ fn apri() -> Result<()> {
         .with_window_icon(tao::window::Icon::from_rgba(include_bytes!("../risorse/icona64.rgba").to_vec(), 64, 64).ok())
         .build(&ev)?;
     let mut ctx = wry::WebContext::new(Some(app::dati().join("finestra")));
+    let messaggi = ev.create_proxy();
     let vista = wry::WebViewBuilder::new_with_web_context(&mut ctx)
-        .with_url(format!("http://127.0.0.1:{porta}"))
+        .with_url(&url)
         .with_background_color((240, 232, 216, 255))
+        .with_ipc_handler(move |r| {
+            let _ = messaggi.send_event(r.into_body());
+        })
         // I collegamenti esterni vanno nel browser, non in una seconda finestra dell'app.
         .with_new_window_req_handler(|url, _| {
             if url.starts_with("https://") {
@@ -221,21 +174,21 @@ fn apri() -> Result<()> {
         // Senza WebView2 si usa il browser: l'interfaccia e' la stessa.
         Err(_) => {
             drop(finestra);
-            std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" }).arg(format!("http://127.0.0.1:{porta}")).spawn()?;
-            if let Some(a) = mia {
-                resta(a, Resta::Browser);
-            }
+            std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" }).arg(url).spawn()?;
             return Ok(());
         }
     };
     ev.run(move |e, _, flusso| {
-        let _ = (&vista, &mia);
         *flusso = ControlFlow::Wait;
-        if let Event::WindowEvent { event: WindowEvent::CloseRequested, .. } = e {
-            if mia.is_some() {
-                let _ = std::fs::remove_file(file_porta());
+        match e {
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flusso = ControlFlow::Exit,
+            Event::UserEvent(m) if m == "chiudi" => *flusso = ControlFlow::Exit,
+            // Il selettore di cartelle si apre da qui: dal demone resterebbe nascosto dietro la finestra.
+            Event::UserEvent(m) if m == "cartella" => {
+                let d = rfd::FileDialog::new().set_parent(&finestra).pick_folder();
+                let _ = vista.evaluate_script(&format!("cartellaScelta({})", serde_json::json!(d)));
             }
-            *flusso = ControlFlow::Exit;
+            _ => {}
         }
     })
 }

@@ -1,4 +1,4 @@
-//! Server MCP su stdio. Non fa calcoli: inoltra all'app, e la avvia in sottofondo se e' chiusa.
+//! Server MCP, su stdio e su HTTP (/mcp). Non fa calcoli: inoltra al demone, e lo avvia se e' spento.
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -92,27 +92,9 @@ pub fn chiama(porta: u16, nome: &str, c: &Value) -> Result<Value> {
     Ok(v)
 }
 
-/// Porta dell'app in funzione, avviandola in sottofondo se serve.
-fn app() -> Result<u16> {
-    if let Some(p) = crate::attiva() {
-        return Ok(p);
-    }
-    let mut c = std::process::Command::new(std::env::current_exe()?);
-    use std::process::Stdio;
-    c.arg("--sfondo").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    crate::app::nascosto(&mut c).spawn().context("Can't start Voxarium")?;
-    for _ in 0..100 {
-        std::thread::sleep(Duration::from_millis(100));
-        if let Some(p) = crate::attiva() {
-            return Ok(p);
-        }
-    }
-    bail!("Voxarium doesn't start: ask the user to open it and try again.")
-}
-
-fn usa(nome: &str, a: &Value) -> Result<Value> {
+fn usa(porta: impl Fn() -> Result<u16>, nome: &str, a: &Value) -> Result<Value> {
     let testo = |v: &Value| json!([{"type": "text", "text": serde_json::to_string_pretty(v).unwrap()}]);
-    let porta = app()?;
+    let porta = porta()?;
     Ok(match nome {
         "list_voices" => {
             let v = chiama(porta, "mcp_voci", &json!({}))?;
@@ -172,32 +154,37 @@ pub fn avvia() -> Result<()> {
             out.flush()?;
             continue;
         };
-        // Le notifiche non hanno id e non vogliono risposta.
-        let Some(id) = m.get("id").filter(|i| !i.is_null()).cloned() else { continue };
-        let p = &m["params"];
-        let ris = match m["method"].as_str().unwrap_or("") {
-            "initialize" => {
-                let chiesta = p["protocolVersion"].as_str().unwrap_or("2025-06-18");
-                let v = if ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"].contains(&chiesta) { chiesta } else { "2025-06-18" };
-                Ok(json!({"protocolVersion": v, "capabilities": {"tools": {}}, "instructions": ISTRUZIONI,
-                    "serverInfo": {"name": "voxarium", "title": "Voxarium", "version": env!("CARGO_PKG_VERSION")}}))
-            }
-            "ping" => Ok(json!({})),
-            "tools/list" => Ok(json!({"tools": strumenti()})),
-            "tools/call" => Ok(match usa(p["name"].as_str().unwrap_or(""), &p["arguments"]) {
-                Ok(c) => json!({"content": c}),
-                Err(e) => json!({"content": [{"type": "text", "text": format!("{e:#}")}], "isError": true}),
-            }),
-            x => Err(json!({"code": -32601, "message": format!("Method not found: {x}")})),
-        };
-        let risposta = match ris {
-            Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
-            Err(e) => json!({"jsonrpc": "2.0", "id": id, "error": e}),
-        };
-        writeln!(out, "{risposta}")?;
-        out.flush()?;
+        if let Some(r) = rispondi(&m, crate::demone::assicura) {
+            writeln!(out, "{r}")?;
+            out.flush()?;
+        }
     }
     Ok(())
+}
+
+/// Risposta a un messaggio JSON-RPC. Le notifiche non hanno id e non ne vogliono una.
+pub fn rispondi(m: &Value, porta: impl Fn() -> Result<u16>) -> Option<Value> {
+    let id = m.get("id").filter(|i| !i.is_null())?;
+    let p = &m["params"];
+    let ris = match m["method"].as_str().unwrap_or("") {
+        "initialize" => {
+            let chiesta = p["protocolVersion"].as_str().unwrap_or("2025-06-18");
+            let v = if ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"].contains(&chiesta) { chiesta } else { "2025-06-18" };
+            Ok(json!({"protocolVersion": v, "capabilities": {"tools": {}}, "instructions": ISTRUZIONI,
+                "serverInfo": {"name": "voxarium", "title": "Voxarium", "version": env!("CARGO_PKG_VERSION")}}))
+        }
+        "ping" => Ok(json!({})),
+        "tools/list" => Ok(json!({"tools": strumenti()})),
+        "tools/call" => Ok(match usa(porta, p["name"].as_str().unwrap_or(""), &p["arguments"]) {
+            Ok(c) => json!({"content": c}),
+            Err(e) => json!({"content": [{"type": "text", "text": format!("{e:#}")}], "isError": true}),
+        }),
+        x => Err(json!({"code": -32601, "message": format!("Method not found: {x}")})),
+    };
+    Some(match ris {
+        Ok(r) => json!({"jsonrpc": "2.0", "id": id, "result": r}),
+        Err(e) => json!({"jsonrpc": "2.0", "id": id, "error": e}),
+    })
 }
 
 // ------------------------------------------------------------ collegamento a Claude
@@ -224,7 +211,7 @@ fn file_config() -> Vec<PathBuf> {
     v.into_iter().map(|d| d.join("claude_desktop_config.json")).collect()
 }
 
-pub fn collegamento() -> Value {
+pub fn collegamento(porta: u16) -> Value {
     let exe = std::env::current_exe().unwrap_or_default();
     let collegato = file_config().iter().any(|f| {
         std::fs::read(f).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok())
@@ -233,12 +220,13 @@ pub fn collegamento() -> Value {
     json!({
         "desktop": !file_config().is_empty(), "collegato": collegato,
         "json": serde_json::to_string_pretty(&json!({"mcpServers": {"voxarium": {"command": exe, "args": ["mcp"]}}})).unwrap(),
+        "url": format!("http://127.0.0.1:{porta}/mcp"), "avvio": crate::demone::con_il_computer(),
         "code": format!("claude mcp add --scope user voxarium -- \"{}\" mcp", exe.display()),
     })
 }
 
 /// Aggiunge il server alla configurazione di Claude Desktop, lasciando intatto il resto.
-pub fn collega() -> Result<Value> {
+pub fn collega(porta: u16) -> Result<Value> {
     let f = file_config();
     if f.is_empty() {
         bail!(crate::tr!("Non trovo Claude Desktop su questo computer. Usa la configurazione manuale qui sotto.", "Claude Desktop isn't on this computer. Use the manual setup below."));
@@ -258,5 +246,5 @@ pub fn collega() -> Result<Value> {
         v["mcpServers"]["voxarium"] = json!({"command": std::env::current_exe()?, "args": ["mcp"]});
         crate::app::scrivi(&f, serde_json::to_string_pretty(&v)?)?;
     }
-    Ok(collegamento())
+    Ok(collegamento(porta))
 }
