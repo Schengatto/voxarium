@@ -208,6 +208,13 @@ fn apri() -> Result<()> {
     let vista = wry::WebViewBuilder::new_with_web_context(&mut ctx)
         .with_url(format!("http://127.0.0.1:{porta}"))
         .with_background_color((240, 232, 216, 255))
+        // I collegamenti esterni vanno nel browser, non in una seconda finestra dell'app.
+        .with_new_window_req_handler(|url, _| {
+            if url.starts_with("https://") {
+                let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" }).arg(url).spawn();
+            }
+            wry::NewWindowResponse::Deny
+        })
         .build(&finestra);
     let vista = match vista {
         Ok(v) => v,

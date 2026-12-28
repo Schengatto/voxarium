@@ -3,6 +3,8 @@
 Voci espressive in trenta lingue, inventate o clonate, generate sul tuo computer. Interfaccia in italiano e inglese.
 Scritto in Rust: niente Python, niente CUDA da installare, nessun abbonamento. Dopo il primo download funziona senza internet.
 
+Creato da [Enrico Schintu](https://enricoschintu.com).
+
 ## Per cominciare
 
 **Windows**: estrai la cartella e apri `voxarium.exe` (`WebView2Loader.dll` deve restargli accanto). L'app non è firmata: se Windows avvisa,

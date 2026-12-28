@@ -3,6 +3,7 @@ name = "voxarium"
 version = "1.0.0"
 edition = "2024"
 rust-version = "1.89"
+authors = ["Enrico Schintu (https://enricoschintu.com)"]
 license = "MIT OR Apache-2.0"
 description = "Voci espressive in trenta lingue, generate sul tuo PC"
 
