@@ -1,0 +1,895 @@
+//! Stato dell'applicazione: cartelle, voci, progetti, coda dei lavori, motore.
+use crate::tr;
+use crate::audio::{self, Finitura, Segno};
+use crate::motore::{Lavoro, SECONDI_A_PASSO};
+use crate::orecchio::Orecchio;
+use crate::scarica::{ORECCHIO, Scaricatore, VOCE};
+use crate::testo;
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde_json::{Map, Value, json};
+use std::collections::{HashMap, VecDeque};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
+use std::sync::{Arc, Condvar, Mutex, mpsc};
+use std::time::{Duration, Instant};
+
+pub const PUNTI: usize = 110;
+
+pub fn dati() -> PathBuf {
+    if let Some(d) = std::env::var_os("VOXARIUM_DIR") {
+        return d.into();
+    }
+    #[cfg(windows)]
+    if let Some(d) = std::env::var_os("LOCALAPPDATA") {
+        return PathBuf::from(d).join("Voxarium");
+    }
+    #[cfg(target_os = "macos")]
+    return crate::casa().unwrap_or_default().join("Library/Application Support/Voxarium");
+    #[cfg(not(target_os = "macos"))]
+    crate::casa().unwrap_or_default().join(".local/share/voxarium")
+}
+
+/// Scrittura atomica: un'interruzione non lascia file a meta'.
+pub fn scrivi(p: &Path, b: impl AsRef<[u8]>) -> Result<()> {
+    if let Some(d) = p.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let tmp = p.with_extension(format!("tmp{}", fastrand::u32(..)));
+    std::fs::write(&tmp, b).with_context(|| tr!("non posso scrivere {}", "can't write {}", p.display()))?;
+    std::fs::rename(&tmp, p)?;
+    Ok(())
+}
+fn leggi_json<T: DeserializeOwned>(p: &Path) -> Result<T> {
+    Ok(serde_json::from_str(std::fs::read_to_string(p)?.trim_start_matches('\u{feff}'))?)
+}
+fn scrivi_json(p: &Path, v: &impl Serialize) -> Result<()> {
+    scrivi(p, serde_json::to_string_pretty(v)?)
+}
+
+pub fn nome_valido(n: &str) -> Result<String> {
+    let n = n.trim().replace(' ', "_");
+    if n.is_empty() || n.chars().count() > 60 || !n.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '-') {
+        bail!(tr!("Nel nome usa solo lettere, numeri, trattino e trattino basso.", "Names can only contain letters, numbers, hyphens and underscores."));
+    }
+    Ok(n)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Impostazioni {
+    pub modelli: PathBuf,
+    pub orecchio: bool,
+    /// "" = automatica, altrimenti DiscreteGpu(0), IntegratedGpu(0)...
+    pub scheda: String,
+    pub voce: String,
+    /// Durata dell'ultimo caricamento, per stimare il prossimo.
+    pub carico_ms: u64,
+    /// Lingua dell'interfaccia: it, en, vuota = quella del computer.
+    pub lingua: String,
+    /// Accesso dal telefono nella rete di casa.
+    pub telefono: bool,
+    pub chiave: String,
+}
+impl Default for Impostazioni {
+    fn default() -> Self {
+        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new() }
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Voce {
+    #[serde(default)]
+    pub nome: String,
+    pub testo: String,
+    #[serde(default)]
+    pub descrizione: String,
+    #[serde(default)]
+    pub segno: Segno,
+    /// Inchiostro con cui l'interfaccia la disegna: assegnato una volta sola.
+    #[serde(default)]
+    pub colore: usize,
+    #[serde(default = "italiano")]
+    pub lingua: String,
+}
+fn italiano() -> String {
+    "it".into()
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Riga {
+    pub id: String,
+    pub voce: String,
+    pub tono: String,
+    pub indicazione: String,
+    pub testo: String,
+    /// Vuota = quella della voce.
+    pub lingua: String,
+    pub pausa: f64,
+    pub velocita: f64,
+    pub altezza: f64,
+    pub volume: f64,
+    pub takes: Vec<Take>,
+    pub scelto: Option<String>,
+    pub manuale: bool,
+    #[serde(skip_deserializing)]
+    pub detto: String,
+}
+impl Default for Riga {
+    fn default() -> Self {
+        Self {
+            id: format!("{:08x}", fastrand::u32(..)),
+            voce: String::new(),
+            tono: "neutro".into(),
+            indicazione: String::new(),
+            testo: String::new(),
+            lingua: String::new(),
+            pausa: 0.45,
+            velocita: 1.0,
+            altezza: 0.0,
+            volume: 0.0,
+            takes: vec![],
+            scelto: None,
+            manuale: false,
+            detto: String::new(),
+        }
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Take {
+    pub file: String,
+    pub firma: String,
+    pub seme: u64,
+    pub durata: f32,
+    pub segno: Segno,
+    #[serde(default)]
+    pub errore: Option<f32>,
+    #[serde(default)]
+    pub sentito: String,
+    #[serde(default, skip_deserializing)]
+    pub attuale: bool,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Opzioni {
+    pub cfg: f32,
+    pub passi: usize,
+    pub fedele: bool,
+    pub take: usize,
+    pub verifica: bool,
+    pub lufs: f64,
+    pub seme: Option<u64>,
+}
+impl Default for Opzioni {
+    fn default() -> Self {
+        Self { cfg: 2.0, passi: 10, fedele: false, take: 2, verifica: true, lufs: -16.0, seme: None }
+    }
+}
+impl Opzioni {
+    pub fn limita(mut self) -> Self {
+        self.cfg = self.cfg.clamp(1.0, 5.0);
+        self.passi = self.passi.clamp(4, 50);
+        self.take = self.take.clamp(1, 8);
+        self.lufs = self.lufs.clamp(-30.0, -9.0);
+        self
+    }
+}
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Progetto {
+    pub opzioni: Opzioni,
+    pub righe: Vec<Riga>,
+}
+
+// ------------------------------------------------------------ motore
+
+struct Acceso {
+    child: Child,
+    ingresso: ChildStdin,
+    righe: mpsc::Receiver<String>,
+}
+impl Drop for Acceso {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+#[derive(Clone, Default, Serialize)]
+pub struct Vista {
+    /// "" | carico | scaldo | recito | ascolto
+    pub fase: &'static str,
+    pub pronto: bool,
+    pub gpu: String,
+    pub lenta: bool,
+    pub titolo: String,
+    /// Nome della voce che sta nascendo.
+    pub soggetto: String,
+    pub fatto: usize,
+    pub totale: usize,
+    /// Avanzamento del singolo audio, 0-1.
+    pub parte: f32,
+    /// Chi sta nascendo: id della riga, o numero della candidata.
+    pub ora: String,
+    pub da_ms: u64,
+    pub errore: String,
+    pub n_errore: u64,
+}
+
+/// Esito consultabile dei lavori chiesti da Claude (MCP).
+#[derive(Clone, Default, Serialize)]
+pub struct Esito {
+    pub stato: &'static str,
+    pub fatto: usize,
+    pub totale: usize,
+    pub file: Vec<Value>,
+    pub errore: String,
+}
+
+type Compito = (u64, String, Box<dyn FnOnce(&App) -> Result<()> + Send>);
+
+pub struct App {
+    pub scaricatore: Scaricatore,
+    pub impostazioni: Mutex<Impostazioni>,
+    pub vista: Mutex<Vista>,
+    pub registro: Mutex<VecDeque<String>>,
+    pub versione: AtomicU64,
+    pub ultimo_uso: Mutex<Instant>,
+    /// Ultima volta che una pagina aperta si e' fatta viva.
+    pub contatto: AtomicU64,
+    pub rete: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    pub giro: tokio::runtime::Handle,
+    pub esiti: Mutex<HashMap<u64, Esito>>,
+    pub cambio: Condvar,
+    coda: Mutex<VecDeque<Compito>>,
+    sveglia: Condvar,
+    ferma: AtomicBool,
+    contatore: AtomicU64,
+    corrente: AtomicU64,
+    motore: Mutex<Option<Acceso>>,
+    pid: AtomicU64,
+    orecchio: Mutex<Option<Orecchio>>,
+    disco: Mutex<()>,
+}
+
+pub struct Pronta {
+    pub voce: Option<Voce>,
+    pub riferimento: PathBuf,
+    pub guida: String,
+    pub detto: String,
+    pub firma: String,
+    pub lingua: String,
+}
+
+impl App {
+    pub fn nuova(giro: tokio::runtime::Handle) -> Result<Arc<Self>> {
+        let d = dati();
+        for c in ["voci", "progetti", "prove"] {
+            std::fs::create_dir_all(d.join(c)).with_context(|| tr!("Non posso scrivere in {}", "Can't write to {}", d.display()))?;
+        }
+        for (f, t) in [("toni.json", include_str!("../risorse/toni.json")), ("pronunce.json", include_str!("../risorse/pronunce.json"))] {
+            if !d.join(f).exists() {
+                scrivi(&d.join(f), t)?;
+            }
+        }
+        let imp: Impostazioni = leggi_json(&d.join("impostazioni.json")).unwrap_or_default();
+        crate::imposta_inglese(imp.lingua == "en");
+        let app = Arc::new(Self {
+            scaricatore: Scaricatore::new(),
+            impostazioni: Mutex::new(imp),
+            vista: Mutex::default(),
+            registro: Mutex::default(),
+            versione: AtomicU64::new(1),
+            ultimo_uso: Mutex::new(Instant::now()),
+            contatto: AtomicU64::new(crate::ora_ms()),
+            rete: Mutex::new(None),
+            giro,
+            esiti: Mutex::default(),
+            cambio: Condvar::new(),
+            coda: Mutex::default(),
+            sveglia: Condvar::new(),
+            ferma: AtomicBool::new(false),
+            contatore: AtomicU64::new(1),
+            corrente: AtomicU64::new(0),
+            motore: Mutex::new(None),
+            pid: AtomicU64::new(0),
+            orecchio: Mutex::new(None),
+            disco: Mutex::new(()),
+        });
+        let a = app.clone();
+        std::thread::spawn(move || a.lavora());
+        Ok(app)
+    }
+
+    pub fn log(&self, r: impl Into<String>) {
+        let mut l = self.registro.lock().unwrap();
+        l.push_back(r.into());
+        if l.len() > 300 {
+            l.pop_front();
+        }
+    }
+    pub fn cambiato(&self) {
+        self.versione.fetch_add(1, Relaxed);
+    }
+    pub fn vedi(&self, f: impl FnOnce(&mut Vista)) {
+        f(&mut self.vista.lock().unwrap());
+    }
+    pub fn salva_impostazioni(&self, f: impl FnOnce(&mut Impostazioni)) -> Result<()> {
+        let mut i = self.impostazioni.lock().unwrap();
+        f(&mut i);
+        scrivi_json(&dati().join("impostazioni.json"), &*i)
+    }
+    pub fn modello(&self) -> Option<PathBuf> {
+        if finto() {
+            return Some(PathBuf::new());
+        }
+        VOCE.trova(&self.impostazioni.lock().unwrap().modelli)
+    }
+    pub fn modello_orecchio(&self) -> Option<PathBuf> {
+        ORECCHIO.trova(&self.impostazioni.lock().unwrap().modelli)
+    }
+
+    // -------------------------------------------------------- coda
+
+    pub fn occupata(&self) -> bool {
+        !self.vista.lock().unwrap().titolo.is_empty() || !self.coda.lock().unwrap().is_empty()
+    }
+    pub fn corrente(&self) -> u64 {
+        self.corrente.load(Relaxed)
+    }
+    pub fn in_coda(&self) -> usize {
+        self.coda.lock().unwrap().len()
+    }
+
+    pub fn accoda(&self, titolo: impl Into<String>, f: impl FnOnce(&App) -> Result<()> + Send + 'static) -> Result<u64> {
+        if self.modello().is_none() {
+            bail!(tr!("Il modello non è ancora installato: apri Voxarium e completa il download.", "The model isn't installed yet: open Voxarium and complete the download."));
+        }
+        let id = self.contatore.fetch_add(1, Relaxed);
+        self.coda.lock().unwrap().push_back((id, titolo.into(), Box::new(f)));
+        self.sveglia.notify_one();
+        Ok(id)
+    }
+
+    fn lavora(&self) {
+        loop {
+            let (id, titolo, f) = {
+                let mut c = self.coda.lock().unwrap();
+                loop {
+                    if let Some(x) = c.pop_front() {
+                        // Titolo impostato con la coda bloccata: "occupata" non ha buchi.
+                        self.ferma.store(false, Relaxed);
+                        self.vedi(|v| {
+                            (v.titolo, v.fatto, v.totale, v.parte, v.fase) = (x.1.clone(), 0, 0, 0.0, "");
+                        });
+                        break x;
+                    }
+                    c = self.sveglia.wait(c).unwrap();
+                }
+            };
+            self.corrente.store(id, Relaxed);
+            self.esito(id, |e| e.stato = "in corso");
+            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)))
+                .unwrap_or_else(|_| Err(anyhow!(tr!("Errore interno durante «{titolo}».", "Internal error during “{titolo}”."))));
+            let fermato = self.ferma.load(Relaxed);
+            if let (Err(e), false) = (&r, fermato) {
+                self.log(format!("ERRORE: {e:#}"));
+                self.vedi(|v| {
+                    v.errore = format!("{e:#}");
+                    v.n_errore += 1;
+                });
+            }
+            self.esito(id, |e| {
+                e.stato = if fermato { "fermato" } else if r.is_err() { "errore" } else { "finito" };
+                e.errore = r.as_ref().err().map(|e| format!("{e:#}")).unwrap_or_default();
+            });
+            self.vedi(|v| {
+                v.titolo.clear();
+                v.fase = "";
+                v.ora.clear();
+                v.soggetto.clear();
+            });
+            *self.ultimo_uso.lock().unwrap() = Instant::now();
+            self.cambiato();
+        }
+    }
+
+    pub fn esito(&self, id: u64, f: impl FnOnce(&mut Esito)) {
+        if let Some(e) = self.esiti.lock().unwrap().get_mut(&id) {
+            f(e);
+        }
+        self.cambio.notify_all();
+    }
+
+    pub fn ferma(&self) {
+        let tolti: Vec<u64> = self.coda.lock().unwrap().drain(..).map(|c| c.0).collect();
+        for id in tolti {
+            self.esito(id, |e| e.stato = "fermato");
+        }
+        let v = self.vista.lock().unwrap().clone();
+        if v.titolo.is_empty() {
+            return;
+        }
+        self.ferma.store(true, Relaxed);
+        if !v.pronto {
+            self.uccidi(); // sta caricando: non puo' ascoltare
+        }
+    }
+    pub fn fermato(&self) -> bool {
+        self.ferma.load(Relaxed)
+    }
+
+    // -------------------------------------------------------- motore
+
+    fn uccidi(&self) {
+        let pid = self.pid.swap(0, Relaxed);
+        if pid == 0 {
+            return;
+        }
+        #[cfg(windows)]
+        let _ = nascosto(Command::new("taskkill").args(["/PID", &pid.to_string(), "/F"])).output();
+        #[cfg(not(windows))]
+        let _ = Command::new("kill").args(["-9", &pid.to_string()]).output();
+    }
+
+    pub fn libera(&self) -> Result<()> {
+        if self.occupata() {
+            bail!(tr!("C'è un lavoro in corso: fermalo prima di liberare la GPU.", "Something is still running: stop it before freeing the GPU."));
+        }
+        *self.motore.lock().unwrap() = None;
+        *self.orecchio.lock().unwrap() = None;
+        self.vedi(|v| v.pronto = false);
+        Ok(())
+    }
+
+    fn accendi(&self) -> Result<Acceso> {
+        let modello = self.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
+        let inizio = Instant::now();
+        self.vedi(|v| (v.fase, v.pronto, v.da_ms) = ("carico", false, crate::ora_ms()));
+        let mut c = Command::new(std::env::current_exe()?);
+        c.arg("--motore").arg(&modello).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        let scheda = self.impostazioni.lock().unwrap().scheda.clone();
+        if !scheda.is_empty() {
+            c.env("CUBECL_WGPU_DEFAULT_DEVICE", scheda);
+        }
+        let mut child = nascosto(&mut c).spawn().context(tr!("Non riesco ad avviare il motore", "Can't start the engine"))?;
+        self.pid.store(child.id() as u64, Relaxed);
+        let (tx, righe) = mpsc::channel();
+        for r in [Box::new(child.stdout.take().unwrap()) as Box<dyn Read + Send>, Box::new(child.stderr.take().unwrap())] {
+            let tx = tx.clone();
+            std::thread::spawn(move || {
+                let mut b = BufReader::new(r);
+                let mut l = Vec::new();
+                while b.read_until(b'\n', &mut l).is_ok_and(|n| n > 0) {
+                    let t = String::from_utf8_lossy(&l).trim_end().to_string();
+                    l.clear();
+                    if !t.is_empty() && tx.send(t).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+        let ingresso = child.stdin.take().unwrap();
+        let mut m = Acceso { child, ingresso, righe };
+        self.attendi(&mut m, 0)?;
+        self.vedi(|v| v.pronto = true);
+        let ms = inizio.elapsed().as_millis() as u64;
+        self.salva_impostazioni(|i| i.carico_ms = ms)?;
+        Ok(m)
+    }
+
+    /// Legge gli eventi del motore finche' il comando in corso non e' concluso.
+    fn attendi(&self, m: &mut Acceso, stima: usize) -> Result<()> {
+        let mut avvisato = false;
+        let mut ultime: VecDeque<String> = VecDeque::new();
+        loop {
+            if self.fermato() && !avvisato && stima > 0 {
+                avvisato = true;
+                let _ = m.ingresso.write_all(b"annulla\n").and_then(|_| m.ingresso.flush());
+            }
+            let r = match m.righe.recv_timeout(Duration::from_millis(200)) {
+                Ok(r) => r,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(_) => {
+                    if self.fermato() {
+                        bail!(tr!("Interrotto.", "Stopped."));
+                    }
+                    let t = ultime.into_iter().collect::<Vec<_>>().join("\n");
+                    let b = t.to_lowercase();
+                    if b.contains("out of memory") || b.contains("outofmemory") {
+                        bail!(tr!("Memoria della GPU esaurita: servono circa 10 GB liberi. Chiudi altri programmi che la usano \
+                             (Ollama, Chatterbox, giochi) e riprova.", "Out of GPU memory: about 10 GB must be free. Close other programs that use it (Ollama, Chatterbox, games) and try again."
+                        ));
+                    }
+                    if b.contains("no possible adapter") || b.contains("no adapter") {
+                        bail!(tr!("Non trovo una GPU compatibile con Vulkan. Aggiorna i driver della scheda video e riprova.\n{t}", "No Vulkan-capable GPU found. Update your graphics driver and try again.\n{t}"));
+                    }
+                    bail!(tr!("Il motore si è chiuso all'improvviso.\n{t}", "The engine closed unexpectedly.\n{t}"));
+                }
+            };
+            let Some(j) = r.strip_prefix("@@").and_then(|j| serde_json::from_str::<Value>(j).ok()) else {
+                self.log(r.clone());
+                ultime.push_back(r);
+                if ultime.len() > 8 {
+                    ultime.pop_front();
+                }
+                continue;
+            };
+            if let Some(g) = j["gpu"].as_str() {
+                self.vedi(|v| (v.gpu, v.lenta) = (g.to_string(), j["cpu"] == true));
+            } else if j["fase"] == "scaldo" {
+                self.vedi(|v| v.fase = "scaldo");
+            } else if let Some(p) = j["passo"].as_u64() {
+                self.vedi(|v| v.parte = (p as f32 / stima.max(1) as f32).min(0.97));
+            } else if let Some(e) = j["errore"].as_str() {
+                bail!("{e}");
+            } else if j["annullato"] == true {
+                bail!(tr!("Interrotto.", "Stopped."));
+            } else if j["ok"] == true || j["pronto"] == true {
+                return Ok(());
+            }
+        }
+    }
+
+    pub fn recita(&self, mut l: Lavoro) -> Result<()> {
+        if self.fermato() {
+            bail!(tr!("Interrotto.", "Stopped."));
+        }
+        l.passi = l.passi.clamp(4, 50);
+        l.cfg = l.cfg.clamp(1.0, 5.0);
+        let mut slot = self.motore.lock().unwrap();
+        if let Some(m) = slot.as_mut()
+            && m.child.try_wait()?.is_some()
+        {
+            *slot = None;
+        }
+        if slot.is_none() {
+            *slot = Some(self.accendi()?);
+        }
+        let m = slot.as_mut().unwrap();
+        // Circa 14 lettere o 5 ideogrammi al secondo: serve solo a disegnare l'avanzamento.
+        let peso: f32 = l.testo.chars().map(|c| if ('\u{3040}'..'\u{d7b0}').contains(&c) { 1.0 / 5.0 } else { 1.0 / 14.0 }).sum();
+        let stima = (peso / SECONDI_A_PASSO).ceil().max(4.0) as usize;
+        self.vedi(|v| (v.fase, v.parte) = ("recito", 0.0));
+        let r = m
+            .ingresso
+            .write_all(format!("{}\n", serde_json::to_string(&l)?).as_bytes())
+            .and_then(|_| m.ingresso.flush())
+            .map_err(|_| anyhow!(tr!("Il motore si è chiuso.", "The engine closed.")))
+            .and_then(|_| self.attendi(m, stima));
+        self.vedi(|v| v.parte = 1.0);
+        if r.is_err() {
+            // Se il processo e' morto lo si vede entro un attimo: la prossima richiesta ne avvia uno nuovo.
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        if slot.as_mut().unwrap().child.try_wait()?.is_some() {
+            *slot = None;
+            self.vedi(|v| v.pronto = false);
+        }
+        r
+    }
+
+    pub fn trascrivi(&self, x: &[f32], lingua: &str) -> Result<String> {
+        if finto() {
+            return Ok(String::new());
+        }
+        let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
+        self.vedi(|v| v.fase = "ascolto");
+        let mut o = self.orecchio.lock().unwrap();
+        if o.is_none() {
+            *o = Some(Orecchio::apri(&d)?);
+        }
+        o.as_mut().unwrap().trascrivi(x, audio::SR, lingua)
+    }
+
+    // -------------------------------------------------------- voci
+
+    pub fn cartella_voce(&self, n: &str) -> Result<PathBuf> {
+        Ok(dati().join("voci").join(nome_valido(n)?))
+    }
+    pub fn voce(&self, n: &str) -> Result<Voce> {
+        let d = self.cartella_voce(n)?;
+        let mut v: Voce = leggi_json(&d.join("voce.json")).map_err(|_| anyhow!(tr!("La voce «{n}» non esiste.", "The voice “{n}” doesn't exist.")))?;
+        v.nome = nome_valido(n)?;
+        // Voci arrivate dalla versione Python: il segno si calcola alla prima lettura.
+        if v.segno.y.is_empty() {
+            v.segno = audio::segno(&audio::leggi(&d.join("riferimento.wav"))?, PUNTI);
+            scrivi_json(&d.join("voce.json"), &v)?;
+        }
+        Ok(v)
+    }
+    pub fn voci(&self) -> Vec<Voce> {
+        let mut v: Vec<_> = sottocartelle(&dati().join("voci"))
+            .into_iter()
+            .filter(|n| dati().join("voci").join(n).join("voce.json").exists())
+            .filter_map(|n| self.voce(&n).ok())
+            .collect();
+        v.sort_by_key(|v| v.nome.to_lowercase());
+        v
+    }
+    pub fn salva_voce(&self, nome: &str, x: &[f32], testo: &str, descrizione: &str, lingua: &str) -> Result<()> {
+        let d = self.cartella_voce(nome)?;
+        let usati: Vec<usize> = self.voci().iter().map(|v| v.colore % 6).collect();
+        let colore = (0..6).min_by_key(|c| usati.iter().filter(|u| *u == c).count()).unwrap_or(0);
+        let mut x = audio::rifila(x);
+        audio::volume(&mut x, -20.0)?;
+        scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
+        scrivi_json(
+            &d.join("voce.json"),
+            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, lingua: testo::lingua_valida(lingua) },
+        )?;
+        if self.impostazioni.lock().unwrap().voce.is_empty() {
+            let n = nome_valido(nome)?;
+            self.salva_impostazioni(|i| i.voce = n)?;
+        }
+        self.cambiato();
+        Ok(())
+    }
+    /// Frasi d'esempio gia' registrate: impronta -> {tono, lingua, testo, durata, segno}.
+    pub fn provini(&self, nome: &str) -> Value {
+        self.cartella_voce(nome).and_then(|d| leggi_json(&d.join("provini/indice.json"))).unwrap_or_else(|_| json!({}))
+    }
+    pub fn salva_provino(&self, voce: &str, tono: &str, testo: &str, x: Pronta, o: &Opzioni) -> Result<()> {
+        let d = self.cartella_voce(voce)?.join("provini");
+        std::fs::create_dir_all(&d)?;
+        let k = impronta(&format!("{tono}/{}", x.lingua));
+        let tmp = d.join(format!("{k}.nuovo.wav"));
+        self.recita(x.lavoro(o, fastrand::u64(1..1 << 31), &tmp))?;
+        let y = audio::rifinisci(&tmp, Finitura { volume: if tono == "sussurrato" { -5.0 } else { 0.0 }, ..Default::default() })?;
+        std::fs::remove_file(&tmp)?;
+        scrivi(&d.join(format!("{k}.wav")), audio::wav(&y, audio::SR)?)?;
+        let mut i = self.provini(voce);
+        i[&k] = json!({"tono": tono, "lingua": x.lingua, "testo": testo, "durata": y.len() as f32 / audio::SR as f32,
+            "segno": audio::segno(&y, 80), "quando": crate::ora_ms()});
+        scrivi_json(&d.join("indice.json"), &i)
+    }
+    pub fn bozze(&self) -> Vec<Value> {
+        let base = dati().join("voci");
+        sottocartelle(&base)
+            .into_iter()
+            .filter(|n| !base.join(n).join("voce.json").exists())
+            .filter_map(|n| {
+                let mut j: Value = leggi_json(&base.join(&n).join("candidati/info.json")).ok()?;
+                j["nome"] = json!(n);
+                Some(j)
+            })
+            .collect()
+    }
+
+    pub fn toni(&self) -> Map<String, Value> {
+        leggi_json(&dati().join("toni.json")).unwrap_or_default()
+    }
+    /// Pronunce per lingua: {"it": {"SRL": "esse erre elle"}}.
+    pub fn pronunce(&self) -> HashMap<String, Vec<(String, String)>> {
+        let m: HashMap<String, Map<String, Value>> = leggi_json(&dati().join("pronunce.json")).unwrap_or_default();
+        m.into_iter()
+            .map(|(l, m)| (l, m.into_iter().filter_map(|(k, v)| Some((k, v.as_str()?.to_string()))).collect()))
+            .collect()
+    }
+
+    /// Testo, guida e firma. Se la firma cambia, i take esistenti non corrispondono piu'.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepara(&self, voce: &str, tono: &str, indicazione: &str, testo: &str, lingua: &str, o: &Opzioni, cx: &mut Contesto) -> Pronta {
+        let v = cx.voci.entry(voce.to_string()).or_insert_with(|| self.voce(voce).ok()).clone();
+        let base = cx.toni.get(&tono.to_lowercase()).and_then(Value::as_str).unwrap_or("");
+        let guida = [base, indicazione.trim()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ");
+        // Una parentesi chiuderebbe in anticipo l'indicazione.
+        let guida = guida.replace(['(', ')'], " ");
+        let lingua = if lingua.is_empty() { v.as_ref().map_or("it", |v| &v.lingua) } else { lingua }.to_string();
+        let detto = testo::prepara(testo, &lingua, cx.pronunce.get(&lingua).map_or(&[], Vec::as_slice));
+        let rif = self.cartella_voce(voce).map(|d| d.join("riferimento.wav")).unwrap_or_default();
+        let id_voce = v.as_ref().map(|v| impronta(&format!("{:?}{}", rif.metadata().map(|m| m.len()).ok(), v.testo) as &str) + &impronta(&format!("{:?}", v.segno.y)));
+        let firma = impronta(&json!([id_voce, guida, detto, o.cfg, o.passi, o.fedele]).to_string());
+        Pronta { voce: v, riferimento: rif, guida, detto, firma, lingua }
+    }
+    pub fn contesto(&self) -> Contesto {
+        Contesto { voci: HashMap::new(), toni: self.toni(), pronunce: self.pronunce() }
+    }
+
+    // -------------------------------------------------------- progetti
+
+    pub fn cartella_progetto(&self, p: &str) -> Result<PathBuf> {
+        Ok(dati().join("progetti").join(nome_valido(p)?))
+    }
+    pub fn progetti(&self) -> Vec<String> {
+        let mut v = sottocartelle(&dati().join("progetti"));
+        v.sort_by_key(|n| n.to_lowercase());
+        v
+    }
+    pub fn progetto(&self, p: &str) -> Result<Progetto> {
+        leggi_json(&self.cartella_progetto(p)?.join("progetto.json")).map_err(|_| anyhow!(tr!("Il progetto «{p}» non esiste.", "The project “{p}” doesn't exist.")))
+    }
+    /// Unico punto di scrittura: chi modifica vede sempre l'ultima versione.
+    pub fn modifica<T>(&self, p: &str, f: impl FnOnce(&mut Progetto) -> Result<T>) -> Result<T> {
+        let _g = self.disco.lock().unwrap_or_else(|e| e.into_inner());
+        let mut d = self.progetto(p)?;
+        let r = f(&mut d)?;
+        scrivi_json(&self.cartella_progetto(p)?.join("progetto.json"), &d)?;
+        Ok(r)
+    }
+    pub fn crea_progetto(&self, p: &str, d: &Progetto) -> Result<()> {
+        let c = self.cartella_progetto(p)?;
+        if c.exists() {
+            bail!(tr!("Il progetto «{p}» esiste già.", "The project “{p}” already exists."));
+        }
+        std::fs::create_dir_all(c.join("take"))?;
+        scrivi_json(&c.join("progetto.json"), d)
+    }
+    pub fn vista_progetto(&self, p: &str) -> Result<Progetto> {
+        let mut d = self.progetto(p)?;
+        let mut cx = self.contesto();
+        for r in &mut d.righe {
+            let x = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &d.opzioni, &mut cx);
+            r.takes.iter_mut().for_each(|t| t.attuale = t.firma == x.firma);
+            r.detto = x.detto;
+        }
+        Ok(d)
+    }
+
+    pub fn genera_righe(&self, p: &str, ids: &[String]) -> Result<()> {
+        let d = self.progetto(p)?;
+        let o = d.opzioni.clone().limita();
+        let mut cx = self.contesto();
+        let mut piano = Vec::new();
+        for r in d.righe.iter().filter(|r| ids.contains(&r.id) && !r.testo.trim().is_empty()) {
+            let x = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &o, &mut cx);
+            if x.voce.is_none() {
+                bail!(tr!("Scegli una voce per la battuta «{}».", "Choose a voice for the line “{}”.", r.testo.chars().take(40).collect::<String>()));
+            }
+            piano.push((r.id.clone(), x));
+        }
+        self.vedi(|v| v.totale = piano.len() * o.take);
+        let mut nuovi = Vec::new();
+        for (id, x) in &piano {
+            for k in 0..o.take {
+                if self.fermato() {
+                    return Ok(());
+                }
+                self.vedi(|v| v.ora = id.clone());
+                let seme = o.seme.map(|s| s + k as u64).unwrap_or_else(|| fastrand::u64(1..1 << 31));
+                let file = format!("{id}_{:06x}.wav", fastrand::u32(..1 << 24));
+                let f = self.cartella_progetto(p)?.join("take").join(&file);
+                self.recita(x.lavoro(&o, seme, &f))?;
+                let a = audio::rifila(&audio::leggi(&f)?);
+                let t = Take {
+                    file: file.clone(),
+                    firma: x.firma.clone(),
+                    seme,
+                    durata: a.len() as f32 / audio::SR as f32,
+                    segno: audio::segno(&a, 64),
+                    errore: None,
+                    sentito: String::new(),
+                    attuale: true,
+                };
+                self.modifica(p, |d| {
+                    if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {
+                        let valido = r.scelto.as_ref().and_then(|s| r.takes.iter().find(|t| t.file == *s)).is_some_and(|t| t.firma == x.firma);
+                        if !valido {
+                            (r.scelto, r.manuale) = (Some(file.clone()), false);
+                        }
+                        r.takes.push(t);
+                    }
+                    Ok(())
+                })?;
+                nuovi.push((id, file, x));
+                self.vedi(|v| v.fatto += 1);
+                self.cambiato();
+            }
+        }
+        if !o.verifica || self.modello_orecchio().is_none() {
+            return Ok(());
+        }
+        self.vedi(|v| (v.fatto, v.ora) = (0, String::new()));
+        for (id, file, x) in nuovi {
+            if self.fermato() {
+                return Ok(());
+            }
+            let a = audio::leggi(&self.cartella_progetto(p)?.join("take").join(&file))?;
+            let sentito = self.trascrivi(&a, &x.lingua).context(tr!("Gli audio sono pronti, ma il controllo delle parole non è riuscito", "The audio is ready, but the word check failed"))?;
+            let err = testo::errore(&x.detto, &sentito, &x.lingua);
+            self.modifica(p, |d| {
+                if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {
+                    if let Some(t) = r.takes.iter_mut().find(|t| t.file == file) {
+                        (t.errore, t.sentito) = (Some(err), sentito);
+                    }
+                    if !r.manuale {
+                        let migliore = r.takes.iter().filter(|t| t.firma == x.firma && t.errore.is_some());
+                        if let Some(t) = migliore.min_by(|a, b| a.errore.unwrap().total_cmp(&b.errore.unwrap())) {
+                            r.scelto = Some(t.file.clone());
+                        }
+                    }
+                }
+                Ok(())
+            })?;
+            self.vedi(|v| v.fatto += 1);
+            self.cambiato();
+        }
+        Ok(())
+    }
+
+    pub fn rendi(&self, p: &str, d: &Progetto, r: &Riga, file: &str) -> Result<Vec<f32>> {
+        let sussurro = if r.tono == "sussurrato" { -5.0 } else { 0.0 };
+        audio::rifinisci(
+            &self.cartella_progetto(p)?.join("take").join(file),
+            Finitura { velocita: r.velocita, altezza: r.altezza, volume: r.volume + sussurro, lufs: d.opzioni.lufs },
+        )
+    }
+
+    pub fn monta(&self, p: &str) -> Result<Value> {
+        let d = self.progetto(p)?;
+        let (mut x, mut inizi) = (Vec::new(), Vec::new());
+        let mut coda = 0;
+        for r in &d.righe {
+            if let Some(f) = &r.scelto {
+                inizi.push(json!([r.id, x.len() as f64 / audio::SR as f64]));
+                x.extend(self.rendi(p, &d, r, f)?);
+                coda = (r.pausa * audio::SR as f64) as usize;
+                x.resize(x.len() + coda, 0.0);
+            }
+        }
+        if x.is_empty() {
+            bail!(tr!("Non c'è ancora nessuna battuta generata da montare.", "There are no generated lines to put together yet."));
+        }
+        x.truncate(x.len() - coda);
+        let c = self.cartella_progetto(p)?;
+        let n = nome_valido(p)?;
+        scrivi(&c.join(format!("{n}.wav")), audio::wav(&x, audio::SR)?)?;
+        scrivi(&c.join(format!("{n}.mp3")), audio::mp3(&x, audio::SR)?)?;
+        Ok(json!({"inizi": inizi, "durata": x.len() as f64 / audio::SR as f64}))
+    }
+
+    /// Sposta nel cestino dell'app invece di cancellare.
+    pub fn butta(&self, p: &Path) -> Result<()> {
+        let c = dati().join("cestino");
+        std::fs::create_dir_all(&c)?;
+        std::fs::rename(p, c.join(format!("{}_{}", crate::ora_ms(), p.file_name().unwrap_or_default().to_string_lossy())))
+            .context(tr!("Il file è in uso: chiudi la riproduzione e riprova", "The file is in use: stop playback and try again"))
+    }
+}
+
+pub struct Contesto {
+    pub voci: HashMap<String, Option<Voce>>,
+    pub toni: Map<String, Value>,
+    pub pronunce: HashMap<String, Vec<(String, String)>>,
+}
+
+impl Pronta {
+    pub fn lavoro(&self, o: &Opzioni, seme: u64, uscita: &Path) -> Lavoro {
+        Lavoro {
+            testo: self.detto.clone(),
+            guida: self.guida.clone(),
+            riferimento: Some(self.riferimento.clone()),
+            riferimento_testo: self.voce.as_ref().map(|v| v.testo.clone()).unwrap_or_default(),
+            fedele: o.fedele,
+            cfg: o.cfg,
+            passi: o.passi,
+            seme,
+            uscita: uscita.into(),
+        }
+    }
+}
+
+pub fn impronta(s: &str) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(s.as_bytes()).iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+fn sottocartelle(d: &Path) -> Vec<String> {
+    std::fs::read_dir(d)
+        .map(|r| r.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
+        .unwrap_or_default()
+}
+fn finto() -> bool {
+    std::env::var_os("VOXARIUM_FINTO").is_some()
+}
+/// Niente finestre nere del terminale su Windows.
+pub fn nascosto(c: &mut Command) -> &mut Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    c
+}

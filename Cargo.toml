@@ -1,0 +1,51 @@
+[package]
+name = "voxarium"
+version = "1.0.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
+description = "Voci espressive in trenta lingue, generate sul tuo PC"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "macros"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
+ureq = { version = "3", features = ["json"] }
+fastrand = "2"
+getrandom = "0.3"
+qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+ebur128 = "0.1"
+regex = "1"
+sha2 = "0.10"
+log = "0.4"
+voxcpm-rs = { path = "vendor/voxcpm-rs", default-features = false, features = ["wgpu"] }
+burn = { version = "0.20.1", default-features = false, features = ["wgpu", "std"] }
+candle-core = "0.11"
+candle-nn = "0.11"
+candle-transformers = "0.11"
+tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
+mp3lame-encoder = "0.3"
+realfft = "3"
+fs4 = "0.13"
+base64 = "0.22"
+zip = { version = "7", default-features = false, features = ["deflate"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rfd = { version = "0.15", default-features = false }
+tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
+wry = { version = "0.58", default-features = false }
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+debug = false
+strip = true
+codegen-units = 16
+panic = "unwind"
+
+# Una riga corretta per la versione attuale di "zip": senza, burn-store 0.20.1 non compila.
+[patch.crates-io]
+burn-store = { path = "vendor/burn-store" }

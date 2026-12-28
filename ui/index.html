@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Voxarium</title><link rel="icon" href="/icona.png"><link rel="apple-touch-icon" href="/icona.png"><link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials"><meta name="theme-color" content="#4d0d1b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Voxarium">
+<style>
+@font-face{font-family:Titoli;src:url(/f/titoli.woff2) format("woff2");font-weight:200 800}
+@font-face{font-family:Marchio;src:url(/f/marchio.woff2) format("woff2");font-weight:400 900}
+@font-face{font-family:Copione;src:url(/f/copione.woff2) format("woff2");font-weight:200 900}
+:root{--nebbia:#f0e8d8;--foglio:#fffcf4;--ink:#2b1613;--tenue:#725a4c;--riga:#dccfb8;--velo:#f8f0de;--evid:#f7d774;--male:#a31621;--bene:#1f6b4a;--oro:#b98d38;--rail:#4d0d1b;--rail-t:#fbeedb;--rail-v:#7a2233;--tasto:#8f1726;--tasto-t:#fff8ea;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--nebbia:#1d1110;--foglio:#2b1b18;--ink:#f8ecd9;--tenue:#c3a993;--riga:#51382f;--velo:#38241f;--evid:#7d5a10;--male:#ff9a94;--bene:#86d3ae;--oro:#d9ae52;--rail:#35070f;--rail-v:#651827;--tasto:#d9ae52;--tasto-t:#2b1613;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--nebbia);color:var(--ink);font:400 15px/1.5 Titoli,"Segoe UI",sans-serif}
+button,input,select,textarea{font:inherit;color:inherit}
+h1{font-family:Copione,Georgia,serif}h1,h2,h3{margin:0;font-weight:700;line-height:1.1;letter-spacing:-.015em}h1{font-size:1.65rem;font-weight:650}h2{font-size:1.12rem;font-weight:650;letter-spacing:-.005em}h3{font-size:1rem;letter-spacing:0}
+p{margin:0}a{color:inherit}
+.aiuto{color:var(--tenue);font-size:.9rem}
+button{border:0;background:none;cursor:pointer;border-radius:6px;padding:.5rem .9rem}
+button:disabled{opacity:.4;cursor:default}
+.tasto{background:var(--tasto);color:var(--tasto-t);font-weight:600;padding:.55rem 1.1rem}
+.tasto:not(:disabled):hover{filter:brightness(1.35)}
+@media(prefers-color-scheme:dark){.tasto:not(:disabled):hover{filter:brightness(.88)}}
+.bordo{box-shadow:inset 0 0 0 1.5px var(--riga)}.bordo:not(:disabled):hover{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.piano{color:var(--tenue);padding:.35rem .5rem}.piano:hover{color:var(--ink);text-decoration:underline}
+input:not([type=range],[type=checkbox]),select,textarea{background:var(--foglio);border:1.5px solid var(--riga);border-radius:6px;padding:.5rem .65rem;width:100%}
+input:hover,select:hover,textarea:hover{border-color:var(--tenue)}
+input[type=range]{width:100%;accent-color:var(--ink);margin:.2rem 0}input[type=checkbox]{accent-color:var(--ink);width:1.1rem;height:1.1rem;margin:0}
+:focus-visible{outline:3px solid #3f7fb5;outline-offset:2px}
+::placeholder{color:var(--tenue);opacity:.75}
+/* impianto */
+#app{display:grid;grid-template-columns:218px minmax(0,1fr);height:100%}
+#rail{background:linear-gradient(90deg,#0000 62%,#0005),repeating-linear-gradient(90deg,#0004 0 3px,#0000 16px 26px,#fff1 34px,#0000 42px 48px,#0004 54px),var(--rail);box-shadow:inset -3px 0 0 var(--oro);color:var(--rail-t);display:flex;flex-direction:column;padding:1.4rem .9rem 1rem;gap:.25rem;overflow:auto}
+#rail .marchio{display:flex;align-items:center;gap:.55rem;flex-direction:column;font:600 1.22rem/1 Marchio,serif;letter-spacing:.06em;color:#f3d48c;padding:.2rem .5rem 1.4rem}#rail .marchio svg{width:104px;height:auto;filter:drop-shadow(0 4px 6px #0007)}
+#rail nav{display:grid;gap:.2rem}#rail nav button{text-align:left;padding:.6rem .7rem;font-weight:500;opacity:.82}
+#rail nav button:hover{opacity:1;background:var(--rail-v)}#rail nav button[aria-current]{background:var(--rail-v);box-shadow:inset 3px 0 0 #d9ae52;opacity:1;font-weight:700}
+#gpu{margin-top:auto;font-size:.88rem;line-height:1.35;padding:.6rem .7rem 0;display:grid;gap:.45rem}#gpu button{box-shadow:inset 0 0 0 1.5px #c79a4a99;padding:.35rem .6rem;justify-self:start}
+#gpu button:hover{background:var(--rail-v)}
+#palco{overflow:auto;padding:1.9rem 2.4rem 7.5rem;scroll-behavior:smooth}
+.vista{max-width:1080px;margin:0 auto;display:grid;gap:1.6rem}
+.testata{display:flex;align-items:end;gap:1rem;flex-wrap:wrap}.testata>:first-child{flex:1;min-width:14rem}
+.foglio{background:var(--foglio);border-radius:10px;padding:1.4rem 1.6rem}
+.fila{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+/* il tratto */
+.tratto{display:block;width:100%;color:var(--v,var(--ink));cursor:pointer;padding:0;border-radius:4px;line-height:0}
+.tratto svg{width:100%;height:100%;overflow:visible}.tratto .sotto{fill:currentColor;opacity:.24}.tratto .sopra{fill:currentColor}
+@media(prefers-color-scheme:dark){.tratto,.nome-v{filter:brightness(1.7) saturate(.85)}}
+/* galleria */
+.galleria{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:1rem}
+.ritratto{background:var(--foglio);border-radius:10px;padding:1.2rem 1.3rem 1rem;display:grid;gap:.5rem;align-content:start}
+.ritratto .tratto{height:72px}.ritratto h2{color:var(--v)}
+.ritratto h2 button{padding:0;font-weight:700;border-radius:3px}.ritratto h2 button:hover{text-decoration:underline;text-underline-offset:.15em}
+.due-righe{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.nuova{background:none;box-shadow:inset 0 0 0 2px var(--riga);display:grid;gap:.7rem;align-content:center}
+/* inventa */
+.frase{font:400 1.22rem/2.5 Copione,Georgia,serif;max-width:62ch}
+.frase select{display:inline;width:auto;border:1.5px solid var(--riga);border-radius:7px;background:var(--velo);padding:.22em 1.35em .22em .55em;line-height:1.35;font-weight:650;cursor:pointer;field-sizing:content;appearance:none;background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(-45deg,transparent 50%,currentColor 50%);background-size:5px 5px;background-repeat:no-repeat;background-position:right 11px center,right 6px center}
+.frase select:hover{border-color:var(--ink)}.frase option{font:1rem Titoli,sans-serif;background:var(--foglio);color:var(--ink)}
+.candidate{display:grid;gap:.2rem}.candidata{display:grid;grid-template-columns:minmax(0,1fr) 3.2rem auto;gap:1.2rem;align-items:center;padding:.7rem 0;border-top:1.5px solid var(--riga)}
+.candidata .tratto{height:56px}
+.campo>b,.campo>span{display:block;font-weight:600;margin-bottom:.25rem}
+details>summary{cursor:pointer;font-weight:600;padding:.2rem 0}details>summary:hover{text-decoration:underline}details[open]>summary{margin-bottom:.8rem}
+.griglia{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:1rem 1.6rem}
+/* voce */
+.grande .tratto{height:88px}.nome-v{color:var(--v)}
+.dire{font:400 1.1rem/1.5 Copione,Georgia,serif;border:0!important;background:none!important;padding:0!important;resize:none;overflow:hidden;min-height:1.7rem;display:block}
+.dire:focus-visible{outline:none}
+.toni{display:flex;flex-wrap:wrap;gap:.35rem}.toni button{padding:.35rem .8rem;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--riga)}
+.toni button:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}.toni button[aria-pressed=true]{background:var(--tasto);color:var(--tasto-t);box-shadow:none;font-weight:600}
+.risultato{display:grid;grid-template-columns:minmax(0,1fr) 14rem;gap:1.2rem;align-items:center;border-top:1.5px solid var(--riga);padding:.7rem 0}.risultato .tratto{height:48px}
+/* studio */
+.studio{display:grid;grid-template-columns:minmax(0,1fr) 250px;gap:1.6rem;align-items:start}
+.copione{padding:.4rem 1.6rem 1.3rem}
+.battuta{display:grid;grid-template-columns:8.6rem minmax(0,1fr);gap:1.2rem;padding:1.1rem 0;border-bottom:1.5px solid var(--riga)}
+.battuta.suona .dire{background:linear-gradient(transparent 6%,var(--evid) 6% 94%,transparent 94%)!important}
+.chi select{border:0;border-radius:0;border-bottom:3px solid var(--v);background:none;padding:.1rem 0 .15rem;font-weight:700;color:var(--ink)}
+.sposta{display:flex;margin:.25rem 0 0 -.5rem;opacity:.0}.battuta:hover .sposta,.battuta:focus-within .sposta{opacity:1}.sposta button{padding:.15rem .5rem}
+.regia{display:flex;gap:.5rem;margin-top:.6rem}.regia select{width:9.6rem;flex:none}.regia input{flex:1;min-width:5rem}
+.fini{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5rem,1fr));gap:.3rem 1.3rem;padding:.8rem 0 .2rem}
+.cursore span{display:flex;justify-content:space-between;gap:.5rem;font-weight:500}.cursore output{color:var(--tenue);font-variant-numeric:tabular-nums;font-weight:400;white-space:nowrap}
+.takes{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.7rem}
+.take{display:grid;grid-template-columns:1fr auto auto;align-items:center;width:15.4rem;border-radius:8px;padding:.35rem .4rem .2rem .6rem;box-shadow:inset 0 0 0 1.5px var(--riga);--v:inherit}
+.take .tratto{grid-column:1/-1;height:40px}.take.scelto{background:var(--velo);box-shadow:inset 0 0 0 2.5px var(--ink)}.take.vecchio{opacity:.5}
+.take small{color:var(--tenue)}.take small.male{color:var(--male);font-weight:700}.take small.bene{color:var(--bene)}.take button:not(.tratto){padding:.15rem .45rem;font-size:.92rem;font-weight:600}
+.lato{position:sticky;top:0;display:grid;gap:1.1rem}.spunta{display:flex;gap:.55rem;align-items:center;font-weight:500}
+/* cabina: cio' che sta succedendo */
+#cabina{position:fixed;left:218px;right:0;bottom:0;background:var(--foglio);box-shadow:0 -3px 0 var(--oro);padding:.8rem 2.6rem;z-index:5}
+#cabina>div{max-width:1080px;margin:0 auto;display:grid;grid-template-columns:auto minmax(9rem,1fr) auto;gap:1.3rem;align-items:center}
+#cabina .tratto{height:38px;cursor:default}
+#registro{max-width:1080px;margin:.7rem auto 0;max-height:11rem;overflow:auto;white-space:pre-wrap;font:.8rem/1.45 Consolas,monospace;color:var(--tenue)}
+#avviso{position:fixed;right:1.5rem;top:1.2rem;max-width:30rem;background:var(--male);color:var(--foglio);padding:.9rem 1.1rem;border-radius:8px;white-space:pre-wrap;z-index:20;max-height:60vh;overflow:auto;text-align:left}
+/* installazione */
+#installa{position:fixed;inset:0;background:var(--nebbia);z-index:10;overflow:auto;display:grid;align-content:center;padding:3rem 8vw}
+#installa>div{max-width:720px;width:100%;margin:0 auto;display:grid;gap:1.6rem}
+#installa h1{font-size:1.95rem;font-weight:700;max-width:26ch}
+
+#installa .numeri{display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#installa .numeri b{font-size:1.2rem}
+/* varie */
+table{width:100%;border-collapse:collapse}td,th{padding:.25rem .5rem .25rem 0;text-align:left}td:last-child{width:2rem;padding:0}
+pre.codice{background:var(--velo);border-radius:6px;padding:.9rem 1rem;margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:.86rem/1.5 Consolas,"Cascadia Mono",monospace}
+dialog{border:0;border-radius:12px;background:var(--foglio);color:var(--ink);padding:1.7rem;width:min(40rem,92vw)}dialog::backdrop{background:#1c0808b5}
+dialog form{display:grid;gap:1rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem}
+@media(max-width:940px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr}#rail{flex-direction:row;align-items:center;padding:.6rem .8rem}#rail .marchio{padding:0 .6rem 0 0}#rail nav{display:flex}#gpu{margin:0 0 0 auto;padding:0}#gpu span{display:none}#cabina{left:0;padding:.7rem 1rem calc(.7rem + env(safe-area-inset-bottom))}#cabina>div{grid-template-columns:1fr auto}#cabina .tratto{grid-row:2;grid-column:1/-1}#palco{padding:1.4rem 1rem 8rem}.studio,.battuta,.risultato{grid-template-columns:minmax(0,1fr)}.candidata{grid-template-columns:minmax(0,1fr) auto}.candidata>span{display:none}.lato{position:static}.sposta{opacity:1}.frase{font-size:1.1rem}h1{font-size:1.4rem}#installa{padding:1.6rem 1.1rem}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+@media(max-width:940px){#rail{box-shadow:inset 0 -3px 0 var(--oro)}#rail .marchio{flex-direction:row;font-size:1rem}#rail .marchio svg{width:44px}#rail nav button[aria-current]{box-shadow:none}}
+@media(max-width:620px){#rail .marchio{font-size:0;gap:0}#rail{padding-top:calc(.6rem + env(safe-area-inset-top))}#gpu{display:none}#rail nav button{padding:.6rem .8rem}.provini{grid-template-columns:1fr}}
+/* palcoscenico: il sipario si apre con l'avanzamento */
+.palco{position:relative;overflow:hidden;border-radius:8px;aspect-ratio:1100/560;box-shadow:0 0 0 3px var(--oro),0 14px 34px #2b161333;background:#2a0a10}
+.palco img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 38%}
+.tenda{position:absolute;inset:0 auto 0 0;width:51%;background:linear-gradient(#0000 70%,#0006),repeating-linear-gradient(90deg,#4a0c1a 0,#8a1c30 26px,#5b1020 44px,#4a0c1a 52px);box-shadow:0 0 22px #000a;transform:translateX(calc(var(--aperto,0)*-91%));transition:transform .5s ease-out}
+.tenda+.tenda{inset:0 0 0 auto;transform:translateX(calc(var(--aperto,0)*91%))}
+.palco::after{content:"";position:absolute;inset:0 0 auto;height:13%;background:linear-gradient(#0003,#0000 60%,#0006),radial-gradient(ellipse 50% 100% at 50% 0,#8a1c30 88%,#d9ae52 89% 97%,#0000 98%) 0 0/9.1% 100%;}
+.vetrina{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0;background:var(--foglio);border-radius:10px;overflow:hidden}.vetrina img{width:100%;height:100%;min-height:210px;object-fit:cover;display:block}.vetrina>div{padding:1.6rem 1.8rem;display:grid;gap:1rem;align-content:center}
+.maschera{width:44px;height:53px;flex:none}.provino .capo{display:flex;align-items:center;gap:.6rem}.provino .capo b{font:650 1.02rem Copione,serif}.risultato .capo{display:flex;gap:.6rem;align-items:center}.risultato .maschera{width:32px;height:38px}
+@media(max-width:700px){.vetrina{grid-template-columns:1fr}.vetrina img{max-height:190px}}
+@media(prefers-reduced-motion:reduce){.tenda{transition:none}}
+/* provini: una scheda per tono */
+.provini{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:.9rem}
+.provino{background:var(--foglio);border-radius:10px;padding:.95rem 1.05rem .7rem;display:grid;grid-template-rows:auto 1fr auto auto;gap:.5rem}
+.provino .dire{font-size:.98rem}.provino .tratto{height:44px}.provino .vuota{height:44px;display:grid;align-items:center}.provino .vuota::before{content:"";border-top:2px dashed var(--riga)}
+.provino .fila{gap:.2rem;margin:0 -.4rem}.provino .fila button{font-size:.9rem}
+.breve{width:auto;min-width:9rem}
+.qr{width:200px;background:#fff;padding:10px;border-radius:8px;line-height:0}.qr svg{width:100%;height:auto}
+.elenco label{display:flex;gap:.6rem;align-items:center;padding:.4rem 0;border-top:1.5px solid var(--riga)}.elenco{max-height:40vh;overflow:auto}
+#palco.posa{outline:3px dashed var(--ink);outline-offset:-12px}
+</style></head><body>
+<div id="app"><div id="rail"><div class="marchio"></div><nav></nav><div id="gpu"></div></div><main id="palco" tabindex="-1"></main></div>
+<div id="cabina" hidden><div></div><pre id="registro" hidden></pre></div>
+<div id="installa" hidden></div>
+<button id="avviso" hidden ></button>
+<dialog id="finestra"><form method="dialog"></form></dialog>
+<script src="/esempi.js"></script><script src="/maschere.js"></script>
+<script>
+'use strict';
+let EN=/^en/i.test(navigator.language)||!/^it/i.test(navigator.language);
+const _=(i,e)=>EN?e:i;
+const $=s=>document.querySelector(s);
+const el=(t,p={},...f)=>{const e=document.createElement(t);for(const[k,v]of Object.entries(p)){if(v==null)continue;if(k==='class')e.className=v;else if(k.startsWith('on'))e[k]=v;else if(k in e&&k!=='style'&&k!=='list')e[k]=v;else e.setAttribute(k,v)}e.append(...f.flat().filter(x=>x!=null&&x!==false));return e};
+const metti=(e,...f)=>e.replaceChildren(...f.flat().filter(x=>x!=null&&x!==false));
+const INCHIOSTRI=['#a81c28','#1f6b4a','#6b2a5b','#a8650f','#2f6690','#a3451d'];
+$('.marchio').innerHTML=MASCHERA.logo()+'<span>Voxarium</span>';
+const maschera=t=>{const x=el('span',{style:'display:contents'});x.innerHTML=MASCHERA.svg(t);return x};
+function scena(q){const p=el('div',{class:'palco'},el('img',{src:'/f/scena.webp',alt:_('Due attori in toga si scambiano un segreto sul palco','Two actors in togas share a secret on stage')}),el('i',{class:'tenda'}),el('i',{class:'tenda'}));p.punto=v=>p.style.setProperty('--aperto',Math.max(0,Math.min(1,v)));p.punto(q);return p}
+const num=(x,d=1)=>EN?x.toFixed(d):x.toFixed(d).replace('.',',');
+const dec=x=>EN?String(x):String(x).replace('.',',');
+const gb=b=>num(b/1e9)+' GB';
+const maiu=t=>t[0].toUpperCase()+t.slice(1);
+const bello=n=>n.replaceAll('_',' ');
+const TONI_EN={neutro:'Neutral',caldo:'Warm',narratore:'Storyteller',allegro:'Cheerful',entusiasta:'Excited',triste:'Sad',arrabbiato:'Angry',spaventato:'Scared',sussurrato:'Whispered',ironico:'Ironic',solenne:'Solemn',professionale:'Professional'};
+const nomeTono=t=>EN&&TONI_EN[t]||maiu(t);
+const nomeLingua=(l,min)=>{let n;try{n=new Intl.DisplayNames([EN?'en':'it'],{type:'language'}).of(l)}catch{n=l}return min?n:maiu(n)};
+const inInglese=l=>{try{return new Intl.DisplayNames(['en'],{type:'language'}).of(l)}catch{return l}};
+let T=null,S=null,vista='voci',arg=null,P=null,nomeP=null,versione=0,nErr=null,sporco=false,timer,catena=Promise.resolve(),prove={},registroAperto=false;
+const ricorda={get(k){try{return localStorage.getItem(k)}catch{return null}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const inchiostro=v=>INCHIOSTRI[(T.voci.find(x=>x.nome===v)?.colore||0)%INCHIOSTRI.length];
+
+async function api(n,c={}){const r=await fetch('/api/'+n,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(c)});const j=await r.json().catch(()=>({errore:_('Risposta non valida.','Invalid response.')}));if(!r.ok)throw Error(j.errore);return j}
+const spento=()=>_('Voxarium non risponde. Chiudila e riaprila.','Voxarium isn’t responding. Close it and open it again.');
+function avvisa(t){const a=$('#avviso');a.textContent=t;a.hidden=false}$('#avviso').onclick=()=>$('#avviso').hidden=true;
+const prova=f=>async(...a)=>{try{return await f(...a)}catch(e){avvisa(e instanceof TypeError&&/fetch|load/i.test(e.message)?spento():e.message)}};
+function dialogo(titolo,corpo,si,fatto){const f=$('#finestra form');const ok=el('button',{class:'tasto',type:'submit'},si);metti(f,el('h2',{},titolo),...corpo,el('footer',{},fatto?el('button',{type:'button',class:'bordo',onclick:()=>$('#finestra').close()},_('Annulla','Cancel')):null,ok));
+ f.onsubmit=prova(async e=>{e.preventDefault();ok.disabled=true;try{await fatto?.();$('#finestra').close()}finally{ok.disabled=false}});$('#finestra').showModal()}
+const conferma=(t,p,si,f)=>dialogo(t,[el('p',{},p)],si,f);
+
+/* ---------- il tratto: altezza = intonazione, spessore = forza ---------- */
+let nT=0;
+function forma(s,w=600,h=100){const n=s.y.length;if(!n)return'';const g=h*.085,m=g+2,X=i=>i*w/(n-1),Y=i=>m+(1-s.y[i])*(h-2*m),G=i=>.7+s.e[i]*g;
+ let su='',giu='';for(let i=0;i<n;i++){su+=`${i?'L':'M'}${X(i).toFixed(1)} ${(Y(i)-G(i)).toFixed(1)}`;const j=n-1-i;giu+=`L${X(j).toFixed(1)} ${(Y(j)+G(j)).toFixed(1)}`}return su+giu+'Z'}
+function tratto(s,o={}){const id='c'+ ++nT,w=o.w||600,h=o.h||100,d=forma(s,w,h),b=el(o.fermo?'div':'button',{class:'tratto','aria-label':o.fermo?null:o.etichetta||_('Ascolta','Listen'),title:o.fermo?null:_('Ascolta','Listen')});
+ b.innerHTML=`<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true"><clipPath id="${id}"><rect width="${w}" height="${h}"/></clipPath><path class="sotto" d="${d}"/><path class="sopra" d="${d}" clip-path="url(#${id})"/></svg>`;
+ const r=b.querySelector('rect');b.punto=q=>r.setAttribute('width',Math.max(0,Math.min(1,q))*w);if(o.punto!=null)b.punto(o.punto);if(o.suona)b.onclick=()=>suona(b,o.suona);return b}
+const onda=(()=>{const y=[],e=[];for(let i=0;i<220;i++){const t=i/219,p=Math.sin(t*41)*.5+Math.sin(t*17+1)*.5;y.push(.5+.3*Math.sin(t*9+.4)*Math.cos(t*3.3)+.1*Math.sin(t*37));e.push(Math.max(.03,(p*.5+.55)*Math.min(1,t*30,(1-t)*30)))}return{y,e}})();
+/* Un solo lettore: su iPhone resta sbloccato dopo il primo tocco. */
+const au=new Audio();let quale=null,giroA=0;
+function zitto(){giroA++;au.pause();if(quale){quale.punto(1);quale=null}document.querySelectorAll('.suona').forEach(x=>x.classList.remove('suona'))}
+function suona(b,url,passo){const stesso=quale===b&&b;zitto();if(stesso)return;quale=b;const mio=giroA,vivo=()=>mio===giroA,fine=()=>{if(vivo()){zitto();passo?.(null)}};
+ const giro=()=>{if(!vivo())return;b?.punto(au.duration?au.currentTime/au.duration:0);passo?.(au.currentTime);requestAnimationFrame(giro)};
+ au.onplay=giro;au.onended=fine;au.onerror=()=>{if(vivo()){fine();avvisa(_('Non riesco a riprodurre questo audio.','Can’t play this audio.'))}};au.src=typeof url==='function'?url():url;au.play().catch(e=>{if(e.name==='NotAllowedError')fine()})}
+
+/* ---------- navigazione ---------- */
+const VISTE=()=>({voci:_('Voci','Voices'),studio:'Studio',...(T.remoto?{}:{claude:'Claude',telefono:_('Telefono','Phone')}),impostazioni:_('Impostazioni','Settings')});
+function vai(v,a=null){zitto();invia();vista=v;arg=a;disegna();$('#palco').scrollTop=0}
+function disegna(){document.documentElement.lang=EN?'en':'it';$('#rail nav').replaceChildren(...Object.entries(VISTE()).map(([k,t])=>el('button',{onclick:()=>vai(k),'aria-current':(vista===k||(k==='voci'&&['voce','inventa','clona'].includes(vista)))?'page':null},t)));
+ $('#palco').replaceChildren(el('div',{class:'vista'},{voci:vVoci,inventa:vInventa,clona:vClona,voce:vVoce,studio:vStudio,claude:vClaude,telefono:vTelefono,impostazioni:vImpostazioni}[vista]()));document.querySelectorAll('.dire').forEach(alza)}
+const alza=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
+const testata=(t,s,...b)=>el('div',{class:'testata'},el('div',{},el('h1',{},t),s?el('p',{class:'aiuto'},s):null),...b);
+const indietro=()=>el('button',{class:'piano',style:'justify-self:start;margin:0 0 -1rem -.5rem',onclick:()=>vai('voci')},_('‹ Tutte le voci','‹ All voices'));
+const scelta=(v,x,p)=>{const s=el('select',p,v.map(([a,b])=>el('option',{value:a},b)));s.value=x;return s};
+const lingue=()=>{const p=[EN?'en':'it',EN?'it':'en'];return[...p,...T.lingue.filter(l=>!p.includes(l)).sort((a,b)=>nomeLingua(a).localeCompare(nomeLingua(b)))].map(l=>[l,nomeLingua(l)])};
+
+/* ---------- voci ---------- */
+function vVoci(){const n=T.voci.length;return[
+ testata(n?_('Le tue voci','Your voices'):_('Crea la tua prima voce','Create your first voice'),n?_('Tocca un tratto per ascoltare. Apri una voce per sentirla in ogni tono.','Tap a stroke to listen. Open a voice to hear it in every tone.'):_('Descrivila a parole, clonala da una registrazione o importa quelle di un amico.','Describe it in words, clone it from a recording, or import a friend’s.'),n?el('button',{class:'bordo',onclick:()=>vai('clona')},_('Clona da un audio','Clone from audio')):null,n?el('button',{class:'tasto',onclick:()=>vai('inventa')},_('Inventa una voce','Invent a voice')):null),
+ ...T.bozze.filter(b=>b.candidati.length).map(b=>el('div',{class:'foglio fila'},el('p',{style:'flex:1'},el('b',{},bello(b.nome)),b.candidati.length===1?_(': c’è una proposta da ascoltare.',': one proposal to listen to.'):_(`: ci sono ${b.candidati.length} proposte tra cui scegliere.`,`: ${b.candidati.length} proposals to choose from.`)),el('button',{class:'tasto',onclick:()=>vai('inventa',b.nome)},_('Scegli','Choose')))),
+ n?el('div',{class:'galleria'},T.voci.map(ritratto)):el('div',{class:'vetrina'},el('img',{src:'/f/maschere.webp',alt:_('Due maschere di teatro, una verde che piange e una rossa che ride','Two theatre masks, a green one crying and a red one laughing')}),
+  el('div',{},el('div',{},el('h2',{},_('Inventala','Invent it')),el('p',{class:'aiuto'},_('Dici che voce vuoi e scegli fra quattro proposte.','Say what voice you want and pick from four proposals.')),el('button',{class:'tasto',style:'margin-top:.6rem',onclick:()=>vai('inventa')},_('Inventa una voce','Invent a voice'))),
+   el('div',{},el('h2',{},_('Clonala','Clone it')),el('p',{class:'aiuto'},_('Bastano 10-20 secondi della tua voce, da file o dal microfono.','10-20 seconds of your voice are enough, from a file or the microphone.')),el('button',{class:'bordo',style:'margin-top:.6rem',onclick:()=>vai('clona')},_('Clona da un audio','Clone from audio'))))),
+ el('div',{class:'foglio fila'},el('div',{style:'flex:1;min-width:15rem'},el('h2',{},_('Condividi le voci','Share voices')),el('p',{class:'aiuto'},_('Un set è un solo file: chi lo riceve lo importa qui e può usare subito quelle voci. Puoi anche trascinarlo in questa pagina.','A set is a single file: whoever gets it imports it here and can use those voices straight away. You can also drop it on this page.'))),el('button',{class:'bordo',onclick:scegliSet},_('Importa un set','Import a set')),n?el('button',{class:'bordo',onclick:()=>esportaSet()},_('Esporta un set','Export a set')):null)]}
+function ritratto(v){const d=T.impostazioni.voce===v.nome;return el('article',{class:'ritratto',style:`--v:${inchiostro(v.nome)}`},tratto(v.segno,{h:110,suona:`/voce/${v.nome}/riferimento?${v.segno.y.join('').length}`,etichetta:_('Ascolta ','Listen to ')+bello(v.nome)}),
+ el('h2',{class:'nome-v'},el('button',{onclick:()=>vai('voce',v.nome)},bello(v.nome))),el('p',{class:'aiuto due-righe'},v.descrizione||_('Clonata da una registrazione','Cloned from a recording')),
+ el('div',{class:'fila'},el('button',{class:'bordo',onclick:()=>vai('voce',v.nome)},_('Falla recitare','Make it act')),el('span',{class:'aiuto'},nomeLingua(v.lingua)+(d?_(', predefinita',', default'):''))))}
+function esportaSet(sola){const c=T.voci.map(v=>[v,el('input',{type:'checkbox',checked:!sola||v.nome===sola})]),n=el('input',{value:sola||_('Le mie voci','My voices'),maxLength:60});
+ dialogo(_('Esporta un set di voci','Export a voice set'),[el('div',{class:'elenco'},c.map(([v,i])=>el('label',{},i,el('b',{},bello(v.nome)),el('span',{class:'aiuto'},v.descrizione?_('inventata','invented'):_('clonata da una persona','cloned from a person'))))),el('label',{class:'campo'},el('b',{},_('Nome del set','Set name')),n),el('p',{class:'aiuto'},_('Chi riceve il file può far dire qualsiasi cosa a queste voci. Condividi quelle clonate solo se la persona è d’accordo.','Whoever gets the file can make these voices say anything. Only share cloned ones if that person agrees.'))],_('Esporta','Export'),async()=>{const v=c.filter(x=>x[1].checked).map(x=>x[0].nome);if(!v.length)throw Error(_('Scegli almeno una voce.','Choose at least one voice.'));const nome=n.value.trim().replace(/[^\p{L}\p{N}_-]+/gu,'_')||'voci';const a=el('a',{href:'/set?'+new URLSearchParams({voci:v.join(','),nome}),download:nome+'.voxarium'});document.body.append(a);a.click();a.remove()})}
+const fSet=el('input',{type:'file',accept:'.voxarium',onchange:prova(async()=>{const f=fSet.files[0];fSet.value='';if(f)await importaSet(f)})});
+const scegliSet=()=>fSet.click();
+async function importaSet(f){const r=await fetch('/importa',{method:'POST',body:f}),j=await r.json();if(!r.ok)throw Error(j.errore);await ricarica();const a=j.aggiunte.map(bello),p=j.presenti.map(bello);dialogo(a.length?_('Voci importate','Voices imported'):_('Niente di nuovo','Nothing new'),[a.length?el('p',{},a.join(', ')):null,p.length?el('p',{class:'aiuto'},_('Avevi già: ','You already had: ')+p.join(', ')):null],_('Va bene','OK'))}
+{const p=$('#palco'),va=e=>vista==='voci'&&[...e.dataTransfer.types].includes('Files');p.ondragover=e=>{if(va(e)){e.preventDefault();p.classList.add('posa')}};p.ondragleave=e=>{if(!p.contains(e.relatedTarget))p.classList.remove('posa')};p.ondrop=prova(async e=>{if(!va(e))return;e.preventDefault();p.classList.remove('posa');await importaSet(e.dataTransfer.files[0])})}
+addEventListener('dragover',e=>e.preventDefault());addEventListener('drop',e=>e.preventDefault());
+
+const SCELTE={chi:[['female','femminile','female'],['male','maschile','male'],['little boy','di bambino','little boy’s'],['little girl','di bambina','little girl’s']],
+ eta:[['in the twenties','sui vent’anni','in the twenties'],['in the thirties','sui trent’anni','in the thirties'],['in the fifties','sui cinquant’anni','in the fifties'],['elderly','anziana','elderly']],
+ timbro:[['warm','caldo','warm'],['deep and resonant','profondo','deep'],['soft and gentle','delicato','gentle'],['bright and crisp','brillante','bright'],['raspy and textured','graffiato','raspy'],['high-pitched and playful','acuto e giocoso','high and playful']],
+ modo:[['an engaging audiobook narrator','chi racconta una storia','a storyteller'],['someone chatting naturally with a friend','un amico al telefono','a friend on the phone'],['a confident professional voice-over artist','uno speaker professionista','a professional announcer'],['a theatrical animated cartoon character','un personaggio dei cartoni','a cartoon character'],['a patient, encouraging teacher','un insegnante paziente','a patient teacher']]};
+const bozza={chi:'female',eta:'in the thirties',timbro:'warm',modo:SCELTE.modo[0][0],lingua:null,nome:'',descr:null,frase:null,quante:4};
+const opzioniVoce={cfg:2,passi:10};
+function descrizione(){if(bozza.descr!=null)return bozza.descr;const b=bozza.chi.startsWith('little');return`${maiu(bozza.chi)} native ${inInglese(bozza.lingua)} speaker${b?'':', '+bozza.eta}, ${bozza.timbro} voice, speaking like ${bozza.modo}`}
+function vInventa(){bozza.lingua??=EN?'en':'it';const nome=arg||(S.soggetto&&T.bozze.some(b=>b.nome===S.soggetto)?S.soggetto:null),b=nome&&T.bozze.find(x=>x.nome===nome);if(b&&(b.candidati.length||S.soggetto===b.nome))return vCandidate(b);
+ const etich={chi:_('Persona','Person'),eta:_('Età','Age'),timbro:_('Timbro','Timbre'),modo:_('Stile','Style')},scegli=k=>scelta(SCELTE[k].map(([v,i,e])=>[v,_(i,e)]),bozza[k],{'aria-label':etich[k],onchange:e=>{bozza[k]=e.target.value;bozza.descr=null;ta.value=descrizione();eta()}});
+ const e=scegli('eta'),pe=el('span',{},' ',e),eta=()=>pe.hidden=bozza.chi.startsWith('little');
+ const li=scelta(lingue().map(([a])=>[a,nomeLingua(a,true)]),bozza.lingua,{'aria-label':_('Lingua','Language'),onchange:()=>{bozza.lingua=li.value;bozza.descr=bozza.frase=null;ta.value=descrizione();fr.value=CAMPIONE[li.value]}});
+ const ta=el('textarea',{rows:2,value:descrizione(),oninput:()=>bozza.descr=ta.value}),fr=el('textarea',{rows:3,value:bozza.frase??CAMPIONE[bozza.lingua],oninput:()=>bozza.frase=fr.value});
+ const no=el('input',{value:bozza.nome,placeholder:_('Per esempio: Nonna Rosa','For example: Grandma Rose'),maxLength:60,oninput:()=>bozza.nome=no.value});
+ const frase=EN?['A ',scegli('chi'),' voice',pe,', ',scegli('timbro'),' in tone, speaking ',li,' like ',scegli('modo'),'.']:['Una voce ',scegli('chi'),pe,', dal timbro ',scegli('timbro'),', che parla ',li,' come ',scegli('modo'),'.'];
+ const r=[indietro(),testata(_('Che voce ti serve?','What voice do you need?'),_('Componi la frase: ogni parola evidenziata si può cambiare.','Build the sentence: every highlighted word can be changed.')),
+  el('div',{class:'foglio',style:'display:grid;gap:1.2rem'},el('p',{class:'frase'},frase),
+   el('div',{class:'fila',style:'align-items:end'},el('label',{class:'campo',style:'flex:1;min-width:13rem;max-width:22rem'},el('b',{},_('Come la chiamiamo?','What shall we call it?')),no),el('button',{class:'tasto',onclick:prova(async()=>{if(!no.value.trim()){no.focus();throw Error(_('Dai un nome alla voce.','Give the voice a name.'))}await api('crea_voce',{nome:no.value,descrizione:descrizione(),lingua:bozza.lingua,quante:bozza.quante,frase:fr.value,opzioni:opzioniVoce});arg=no.value.trim().replaceAll(' ','_');await guarda()})},_('Crea le proposte','Create proposals'))),
+   el('details',{},el('summary',{},_('Più controllo','More control')),el('div',{style:'display:grid;gap:1rem'},el('label',{class:'campo'},el('b',{},_('Descrizione inviata al modello','Description sent to the model')),ta,el('p',{class:'aiuto'},_('Scrivi pure a mano. In inglese di solito viene seguita meglio.','Feel free to edit it. English usually works best.'))),el('label',{class:'campo'},el('b',{},_('Che cosa dice nella prova','What it says in the test')),fr),
+    el('div',{class:'griglia'},cursore({etichetta:_('Proposte','Proposals'),min:1,max:8,passo:1,base:4},bozza.quante,v=>bozza.quante=v),...motore(opzioniVoce,()=>{})))))];eta();return r}
+function vCandidate(b){const via=()=>conferma(_('Scartare queste proposte?','Discard these proposals?'),_('Finiscono nel cestino dell’app.','They go to the app’s bin.'),_('Scarta','Discard'),async()=>{await api('elimina_voce',{nome:b.nome});arg=null;await ricarica()});
+ const attese=S.soggetto===b.nome?Math.max(0,b.quante-b.candidati.length):0;
+ return[indietro(),testata(b.candidati.length?_('Quale ti convince?','Which one do you like?'):_('Sto creando le proposte','Creating proposals'),b.descrizione,b.candidati.length&&!attese?el('button',{class:'bordo',onclick:via},_('Scarta e riprova','Discard and retry')):null),
+ el('div',{class:'foglio candidate'},b.candidati.map(c=>el('div',{class:'candidata',style:`--v:${INCHIOSTRI[(c.n-1)%6]}`},tratto(c.segno,{h:90,suona:`/voce/${b.nome}/${c.n}?${c.durata}`,etichetta:_('Ascolta la proposta ','Listen to proposal ')+c.n}),el('span',{class:'aiuto'},num(c.durata)+' s'),el('button',{class:'tasto',onclick:prova(async()=>{await api('scegli_voce',{nome:b.nome,n:c.n});bozza.nome='';await carica();vai('voce',b.nome)})},_('Scegli questa','Choose this')))),
+  Array.from({length:attese},(x,i)=>el('div',{class:'candidata',style:`--v:${INCHIOSTRI[(b.candidati.length+i)%6]}`,id:i?null:'nasce'},tratto(onda,{fermo:1,h:90,punto:0}),el('span'),el('span',{class:'aiuto',style:'display:inline'},i?_('In attesa','Waiting'):_('Sta nascendo','Coming to life')))))]}
+
+let campione=null,reg=null;
+function vClona(){campione=null;const no=el('input',{placeholder:_('Per esempio: Enrico','For example: Henry'),maxLength:60}),te=el('textarea',{rows:3,placeholder:S.orecchio?_('Lasciala vuota: la ricavo dall’audio','Leave empty: I’ll work it out from the audio'):_('Scrivi le parole esatte della registrazione','Type the exact words of the recording')}),box=el('div'),ok=el('button',{class:'tasto',disabled:true},_('Salva la voce','Save voice')),mic=!!navigator.mediaDevices?.getUserMedia,rec=el('button',{class:'tasto',hidden:!mic},_('Registra ora','Record now')),fi=el('input',{type:'file',accept:'audio/*,video/*',hidden:true}),leggio=el('blockquote',{style:'margin:0;font:1.05rem/1.6 Copione,serif;max-width:68ch'}),li=scelta(lingue(),EN?'en':'it',{onchange:()=>leggio.textContent=CAMPIONE[li.value]});leggio.textContent=CAMPIONE[li.value];
+ const pronto=async b=>{box.replaceChildren();ok.disabled=true;campione=await inWav(b);box.replaceChildren(el('audio',{controls:true,src:URL.createObjectURL(campione),style:'width:100%'}));ok.disabled=false};
+ fi.onchange=prova(async()=>{if(fi.files[0])await pronto(fi.files[0])});rec.onclick=prova(async()=>{if(reg){reg.stop();return}let m;try{m=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch{throw Error(_('Microfono non disponibile. Consenti l’accesso e controlla le impostazioni di privacy del sistema.','Microphone not available. Allow access and check your system’s privacy settings.'))}
+  const p=[],t0=Date.now();reg=new MediaRecorder(m);reg.ondataavailable=e=>p.push(e.data);const k=setInterval(()=>{const s=Math.floor((Date.now()-t0)/1000);rec.textContent=_(`Ferma (${s} s)`,`Stop (${s} s)`);if(s>=28)reg?.stop()},200);reg.onstop=prova(async()=>{clearInterval(k);m.getTracks().forEach(t=>t.stop());const b=new Blob(p,{type:reg.mimeType});reg=null;rec.textContent=_('Registra di nuovo','Record again');await pronto(b)});reg.start()});
+ ok.onclick=prova(async()=>{if(!no.value.trim()){no.focus();throw Error(_('Dai un nome alla voce.','Give the voice a name.'))}const q=new URLSearchParams({nome:no.value,testo:te.value,lingua:li.value}),r=await fetch('/clona?'+q,{method:'POST',body:campione}),j=await r.json();if(!r.ok)throw Error(j.errore);await guarda();vai('voci')});
+ return[indietro(),testata(_('Clona una voce','Clone a voice'),_('Usa la tua, o quella di chi ti ha dato il consenso.','Use your own, or that of someone who gave you permission.')),el('div',{class:'foglio',style:'display:grid;gap:1.2rem'},
+  el('div',{class:'fila'},el('div',{style:'flex:1;min-width:15rem'},el('h2',{},_('Il campione','The sample')),el('p',{class:'aiuto'},_('Da 10 a 20 secondi, una persona sola, niente eco. Leggi con espressione: la voce eredita il tono del campione.','10 to 20 seconds, one person, no echo. Read with expression: the voice inherits the sample’s tone.'))),el('label',{class:'campo'},el('b',{},_('Lingua','Language')),li)),
+  leggio,mic?null:el('p',{class:'aiuto'},_('Dal telefono registra con Memo Vocali e scegli il file.','On a phone, record with Voice Memos and choose the file.')),el('div',{class:'fila'},rec,el('button',{class:'bordo',onclick:()=>fi.click()},_('Scegli un file audio','Choose an audio file')),fi),box,
+  el('div',{class:'griglia'},el('label',{class:'campo'},el('b',{},_('Come la chiamiamo?','What shall we call it?')),no),el('label',{class:'campo'},el('b',{},_('Che cosa dice il campione','What the sample says')),te)),el('div',{},ok))]}
+async function inWav(b){const cx=new(window.AudioContext||webkitAudioContext)({sampleRate:48000});let a;try{a=await cx.decodeAudioData(await b.arrayBuffer())}catch{throw Error(_('Non riesco a leggere questo file. Prova con WAV, MP3 o M4A.','Can’t read this file. Try WAV, MP3 or M4A.'))}finally{cx.close()}
+ if(a.duration<3||a.duration>31)throw Error(_(`Il campione dura ${num(a.duration)} secondi: servono da 3 a 30, meglio 10-20.`,`The sample is ${num(a.duration)} seconds long: it should be 3 to 30, ideally 10-20.`));
+ const n=a.length,d=new DataView(new ArrayBuffer(44+n*2)),s=(o,t)=>[...t].forEach((c,i)=>d.setUint8(o+i,c.charCodeAt()));s(0,'RIFF');d.setUint32(4,36+n*2,true);s(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);d.setUint32(24,48000,true);d.setUint32(28,96000,true);d.setUint16(32,2,true);d.setUint16(34,16,true);s(36,'data');d.setUint32(40,n*2,true);
+ const ch=Array.from({length:a.numberOfChannels},(x,i)=>a.getChannelData(i));for(let i=0;i<n;i++){let v=0;for(const c of ch)v+=c[i];d.setInt16(44+i*2,Math.max(-1,Math.min(1,v/ch.length))*32767,true)}return new Blob([d],{type:'audio/wav'})}
+
+/* ---------- una voce: provini per tono e testo libero ---------- */
+const opzioniProva={cfg:2,passi:10};let testiP={},linguaP={};
+const esempi=(l,t)=>ESEMPI[l]?.[t]||[CAMPIONE[l]];
+function vVoce(){const v=T.voci.find(x=>x.nome===arg);if(!v){vista='voci';return vVoci()}const l=linguaP[v.nome]??=v.lingua,fatti={};for(const[k,x]of Object.entries(v.provini||{}))if(x.lingua===l)fatti[x.tono]={...x,k};
+ const chiave=t=>v.nome+'/'+l+'/'+t,testo=t=>testiP[chiave(t)]??fatti[t]?.testo??esempi(l,t)[0];
+ const registra=prova(async toni=>{await api('provino',{voce:v.nome,lingua:l,opzioni:opzioniProva,righe:toni.map(t=>({tono:t,testo:testo(t)}))});await guarda();disegna()});
+ const scheda=t=>{const f=fatti[t],nasce=S.titolo&&S.soggetto===v.nome&&S.ora==='tono-'+t,te=el('textarea',{class:'dire',rows:1,value:testo(t),lang:l,'aria-label':_('Frase per il tono ','Line for the tone ')+nomeTono(t),oninput:()=>{testiP[chiave(t)]=te.value;alza(te)}}),es=esempi(l,t);
+  return el('div',{class:'provino',id:nasce?'nasce':null},el('div',{class:'capo'},maschera(t),el('b',{},nomeTono(t))),te,nasce?tratto(onda,{fermo:1,w:400,h:70,punto:0}):f?tratto(f.segno,{w:400,h:70,suona:`/voce/${v.nome}/p_${f.k}?${f.quando}`,etichetta:_('Ascolta il tono ','Listen to the tone ')+nomeTono(t)}):el('div',{class:'vuota'}),
+   el('div',{class:'fila'},el('button',{class:'piano',onclick:()=>registra([t])},f?_('Rifai','Redo'):_('Registra','Record')),es.length>1?el('button',{class:'piano',onclick:()=>{testiP[chiave(t)]=es[(es.indexOf(te.value)+1)%es.length];te.value=testiP[chiave(t)];alza(te)}},_('Altra frase','Another line')):null))};
+ const toni=Object.keys(T.toni),mancano=toni.filter(t=>!fatti[t]),li=scelta(lingue(),l,{class:'breve','aria-label':_('Lingua dei provini','Audition language'),onchange:()=>{linguaP[v.nome]=li.value;disegna()}});
+ const p=prove[v.nome]??={tono:'neutro',indicazione:'',testo:'',fatte:[]},di=el('textarea',{class:'dire',rows:1,value:p.testo,placeholder:_('Scrivi qui la tua frase','Type your own line here'),'aria-label':_('Testo','Text'),oninput:()=>{p.testo=di.value;alza(di)},onkeydown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();vaiP()}}}),
+ to=scelta(toni.map(t=>[t,nomeTono(t)]),p.tono,{class:'breve','aria-label':_('Tono','Tone'),onchange:()=>p.tono=to.value}),ind=el('input',{value:p.indicazione,style:'flex:1;min-width:12rem;width:auto',placeholder:_('Indicazione in più, per esempio: tired but amused, slow','Extra direction, for example: tired but amused, slow'),'aria-label':_('Indicazione','Direction'),oninput:()=>p.indicazione=ind.value}),
+ vaiP=prova(async()=>{const r=await api('prova',{voce:v.nome,testo:p.testo,tono:p.tono,indicazione:p.indicazione,lingua:l,opzioni:opzioniProva});p.fatte.unshift({id:r.id,tono:p.tono,testo:p.testo});p.fatte.length=Math.min(8,p.fatte.length);await guarda();disegna()}),
+ tra=el('textarea',{rows:3,value:v.testo}),lv=scelta(lingue(),v.lingua,{class:'breve'}),salvaV=prova(async()=>{await api('cambia_voce',{nome:v.nome,testo:tra.value,lingua:lv.value});await carica()});tra.onchange=lv.onchange=salvaV;
+ return[indietro(),el('div',{class:'grande',style:`--v:${inchiostro(v.nome)};display:grid;gap:.4rem`},el('div',{class:'fila'},el('h1',{class:'nome-v',style:'flex:1'},bello(v.nome)),el('button',{class:'bordo',onclick:()=>esportaSet(v.nome)},_('Condividi','Share')),T.impostazioni.voce===v.nome?null:el('button',{class:'bordo',onclick:prova(async()=>{await api('impostazioni',{voce:v.nome});await ricarica()})},_('Usa come predefinita','Make default'))),el('p',{class:'aiuto'},v.descrizione||_('Clonata da una registrazione.','Cloned from a recording.')),tratto(v.segno,{h:88,w:1000,suona:`/voce/${v.nome}/riferimento`})),
+ testata(_('In ogni tono','In every tone'),_('Una frase pensata per ogni emozione. Cambiala se vuoi, poi registra.','A line written for each emotion. Change it if you like, then record.'),li,el('button',{class:'tasto',onclick:()=>registra(mancano.length?mancano:toni)},mancano.length===toni.length?_('Registra tutti i toni','Record every tone'):mancano.length?_(`Registra i ${mancano.length} che mancano`,`Record the ${mancano.length} missing`):_('Rifai tutti','Redo all'))),
+ el('div',{class:'provini',style:`--v:${inchiostro(v.nome)}`},toni.map(scheda)),
+ el('div',{class:'foglio',style:`display:grid;gap:1rem;--v:${inchiostro(v.nome)}`},el('h2',{},_('Falle dire quello che vuoi','Make it say anything')),di,el('div',{class:'fila'},to,ind,el('button',{class:'tasto',onclick:vaiP},_('Falla recitare','Make it act'))),
+  p.fatte.length?el('div',{},p.fatte.map(f=>el('div',{class:'risultato',id:f.segno?null:f.id},f.segno?tratto(f.segno,{h:80,suona:`/prova/${f.id}`}):tratto(onda,{fermo:1,h:80,punto:0}),el('div',{class:'capo'},maschera(f.tono),el('div',{},el('b',{},nomeTono(f.tono)),el('p',{class:'aiuto due-righe'},f.testo)))))):null,
+  el('details',{},el('summary',{},_('Parametri del modello','Model settings')),el('p',{class:'aiuto',style:'margin-bottom:.6rem'},_('Valgono anche per i provini.','They also apply to the auditions.')),el('div',{class:'griglia'},motore(opzioniProva,()=>{})))),
+ el('details',{class:'foglio'},el('summary',{},_('Dettagli della voce','Voice details')),el('div',{style:'display:grid;gap:1rem'},el('label',{class:'campo'},el('b',{},_('Che cosa dice il campione','What the sample says')),tra,el('p',{class:'aiuto'},_('Correggila se non corrisponde: serve alla massima somiglianza.','Fix it if it doesn’t match: it’s used for maximum likeness.'))),el('label',{class:'campo'},el('b',{},_('Lingua di partenza','Native language')),lv,el('p',{class:'aiuto'},_('Può parlare anche tutte le altre: la scegli a ogni frase.','It can speak all the others too: you choose per line.'))),el('div',{},el('button',{class:'piano',style:'margin-left:-.5rem',onclick:()=>conferma(_(`Eliminare «${bello(v.nome)}»?`,`Delete “${bello(v.nome)}”?`),_('Finisce nel cestino dell’app. Gli audio già creati restano.','It goes to the app’s bin. Audio you already made stays.'),_('Elimina','Delete'),async()=>{await api('elimina_voce',{nome:v.nome});await carica();vai('voci')})},_('Elimina la voce','Delete voice')))))]}
+
+/* ---------- parametri ---------- */
+function cursore(d,val,fatto){const f=d.formato||dec,o=el('output',{},f(+val)),i=el('input',{type:'range',min:d.min,max:d.max,step:d.passo,title:_('Doppio clic per il valore iniziale','Double-click to reset')});i.value=val;i.oninput=()=>{o.textContent=f(+i.value);fatto(+i.value)};i.ondblclick=()=>{i.value=d.base;i.oninput()};return el('label',{class:'cursore'},el('span',{},d.etichetta,o),i,d.aiuto?el('p',{class:'aiuto'},d.aiuto):null)}
+const motore=(o,f)=>[cursore({etichetta:_('Aderenza al tono','Tone adherence'),min:1,max:4,passo:.1,base:2,aiuto:_('Più alta recita di più, ma può suonare forzata.','Higher acts more, but can sound forced.')},o.cfg,v=>{o.cfg=v;f()}),cursore({etichetta:_('Rifinitura','Polish'),min:4,max:40,passo:1,base:10,aiuto:_('Più passi, suono più pulito e tempi più lunghi.','More steps, cleaner sound, longer waits.')},o.passi,v=>{o.passi=v;f()})];
+
+/* ---------- studio ---------- */
+function salva(){sporco=true;clearTimeout(timer);timer=setTimeout(prova(invia),450)}
+function invia(){clearTimeout(timer);if(!sporco||!P)return catena;sporco=false;const n=nomeP,c={nome:n,righe:P.righe,opzioni:P.opzioni};return catena=catena.catch(()=>{}).then(async()=>{const r=await api('salva_progetto',c);if(n===nomeP&&!sporco)unisci(r)})}
+function unisci(r){if(!P)return;for(const n of r.righe){const v=P.righe.find(x=>x.id===n.id);if(v){for(const k of['takes','scelto','manuale','detto'])v[k]=n[k];takes(v)}}conta()}
+const mancanti=()=>P?P.righe.filter(r=>r.testo.trim()&&!r.takes.some(t=>t.attuale)):[];
+function conta(){const b=$('#bGenera');if(!b)return;const n=mancanti().length;b.textContent=n?n===1?_('Genera 1 battuta','Generate 1 line'):_(`Genera ${n} battute`,`Generate ${n} lines`):_('Tutto generato','All generated');b.disabled=!n||!T.voci.length;$('#bMonta').disabled=!P.righe.some(r=>r.scelto)}
+const FINI=()=>[{k:'velocita',etichetta:_('Velocità','Speed'),min:.6,max:1.6,passo:.05,base:1,formato:v=>num(v,2)+'×'},{k:'altezza',etichetta:_('Altezza','Pitch'),min:-5,max:5,passo:.5,base:0,formato:v=>(v>0?'+':'')+dec(v)+' st'},{k:'volume',etichetta:'Volume',min:-12,max:6,passo:1,base:0,formato:v=>(v>0?'+':'')+v+' dB'},{k:'pausa',etichetta:_('Pausa dopo','Pause after'),min:0,max:5,passo:.05,base:.45,formato:v=>num(v,2)+' s'}];
+function nuovoProgetto(){const n=el('input',{required:true,placeholder:_('Per esempio: Favola del mulino','For example: The mill tale')}),t=el('textarea',{rows:8,placeholder:_('Se hai già il testo, incollalo: una battuta per riga.\n\nFacoltativi:\n@nome_voce\n[sussurrato] Non fare rumore.\n[pausa 1.5]','If you already have the text, paste it: one line per row.\n\nOptional:\n@voice_name\n[whispered] Don’t make a sound.\n[pause 1.5]')});dialogo(_('Nuovo progetto','New project'),[el('label',{class:'campo'},el('b',{},_('Nome','Name')),n),el('label',{class:'campo'},el('b',{},_('Copione','Script')),t)],_('Crea progetto','Create project'),async()=>{await invia();const r=await api('crea_progetto',{nome:n.value,testo:t.value});nomeP=r.nome;ricorda.set('progetto',nomeP);P=null;await carica();vai('studio')})}
+function vStudio(){if(!T.voci.length)return[testata('Studio'),el('div',{class:'foglio',style:'display:grid;gap:.8rem;justify-items:start'},el('h2',{},_('Prima serve una voce','You need a voice first')),el('p',{class:'aiuto'},_('Nello Studio scrivi le battute e le fai recitare alle voci che hai creato.','In the Studio you write lines and have your voices act them out.')),el('button',{class:'tasto',onclick:()=>vai('inventa')},_('Inventa una voce','Invent a voice')))];
+ if(!P)return[testata('Studio',_('Qui scrivi un copione e lo fai recitare, una battuta alla volta.','Write a script here and have it acted, one line at a time.')),el('div',{class:'foglio',style:'display:grid;gap:.8rem;justify-items:start'},el('h2',{},_('Nessun progetto','No projects')),el('p',{class:'aiuto'},_('Un progetto raccoglie le battute, le versioni registrate e il montaggio finale.','A project holds your lines, their takes and the final mix.')),el('button',{class:'tasto',onclick:nuovoProgetto},_('Nuovo progetto','New project')))];
+ const se=scelta(T.progetti.map(p=>[p,bello(p)]),nomeP,{'aria-label':_('Progetto','Project'),style:'width:auto;min-width:12rem;font-weight:600',onchange:prova(async()=>{const v=se.value;await invia();nomeP=v;ricorda.set('progetto',v);P=await api('progetto',{nome:v});disegna()})});
+ const f=el('div',{class:'foglio copione'},P.righe.map(riga),el('p',{style:'padding-top:1rem'},el('button',{class:'bordo',onclick:()=>aggiungi(P.righe.length)},_('Aggiungi una battuta','Add a line'))));
+ const r=[testata('Studio',null,se,el('button',{class:'bordo',onclick:nuovoProgetto},_('Nuovo progetto','New project'))),
+ el('div',{class:'fila'},el('button',{class:'tasto',id:'bGenera',onclick:prova(async()=>{await invia();await genera(mancanti().map(r=>r.id))})}),el('button',{class:'bordo',id:'bMonta',onclick:prova(monta)},_('Monta e ascolta','Mix and listen')),el('span',{id:'esporta',class:'fila'}),el('span',{style:'flex:1'}),el('button',{class:'piano',onclick:()=>conferma(_(`Eliminare «${bello(nomeP)}»?`,`Delete “${bello(nomeP)}”?`),_('Finisce nel cestino dell’app.','It goes to the app’s bin.'),_('Elimina','Delete'),async()=>{clearTimeout(timer);sporco=false;await api('elimina_progetto',{nome:nomeP});P=nomeP=null;await ricarica()})},_('Elimina progetto','Delete project'))),
+ el('div',{class:'studio'},f,lato())];queueMicrotask(conta);return r}
+function aggiungi(i){const p=P.righe[i-1],r={id:Math.random().toString(16).slice(2,10),voce:p?.voce||T.impostazioni.voce||T.voci[0].nome,tono:p?.tono||'neutro',indicazione:'',testo:'',lingua:p?.lingua||'',pausa:.45,velocita:p?.velocita||1,altezza:p?.altezza||0,volume:0,takes:[],scelto:null};P.righe.splice(i,0,r);salva();disegna();$(`#r${r.id} .dire`).focus()}
+function riga(r){const c=el('div',{class:'battuta',id:'r'+r.id,style:`--v:${inchiostro(r.voce)}`}),nomi=T.voci.map(v=>[v.nome,bello(v.nome)]);if(!T.voci.some(v=>v.nome===r.voce))nomi.unshift([r.voce,r.voce?r.voce+_(' (manca)',' (missing)'):_('Scegli','Choose')]);
+ const vo=scelta(nomi,r.voce,{'aria-label':_('Voce','Voice'),onchange:()=>{r.voce=vo.value;c.style.setProperty('--v',inchiostro(r.voce));salva()}}),mu=d=>()=>{const i=P.righe.indexOf(r),j=i+d;if(j<0||j>=P.righe.length)return;P.righe.splice(i,1);P.righe.splice(j,0,r);salva();disegna()},b=(t,l,f)=>el('button',{class:'piano',title:l,'aria-label':l,onclick:f},t);
+ const te=el('textarea',{class:'dire',rows:1,placeholder:_('Scrivi la battuta','Write the line'),'aria-label':_('Testo della battuta','Line text'),value:r.testo,oninput:()=>{r.testo=te.value;alza(te);salva()},onkeydown:e=>{if(e.key!=='Enter')return;e.preventDefault();if(e.ctrlKey||e.metaKey)prova(genera)([r.id]);else aggiungi(P.righe.indexOf(r)+1)}});
+ const to=scelta(Object.keys(T.toni).map(t=>[t,nomeTono(t)]),r.tono in T.toni?r.tono:'neutro',{'aria-label':_('Tono','Tone'),onchange:()=>{r.tono=to.value;salva()}}),ind=el('input',{value:r.indicazione,placeholder:_('Indicazione in più','Extra direction'),'aria-label':_('Indicazione','Direction'),oninput:()=>{r.indicazione=ind.value;salva()}});
+ const li=scelta([['',_('Quella della voce','The voice’s own')],...lingue()],r.lingua||'',{onchange:()=>{r.lingua=li.value;salva()}});
+ const fini=el('div',{hidden:true},el('div',{class:'fini'},FINI().map(d=>cursore(d,r[d.k],v=>{r[d.k]=v;salva()})),el('label',{class:'campo'},el('span',{},_('Lingua','Language')),li)),el('p',{class:'aiuto letto'})),re=el('button',{class:'piano','aria-expanded':'false',onclick:()=>{fini.hidden=!fini.hidden;re.setAttribute('aria-expanded',String(!fini.hidden))}},_('Regola','Adjust'));
+ const via=()=>{const f=()=>{P.righe.splice(P.righe.indexOf(r),1);salva();disegna()};r.takes.length?conferma(_('Togliere questa battuta?','Remove this line?'),_('Anche le sue versioni registrate escono dal progetto.','Its takes leave the project too.'),_('Togli','Remove'),async()=>f()):f()};
+ c.append(el('div',{class:'chi'},vo,el('div',{class:'sposta'},b('↑',_('Sposta su','Move up'),mu(-1)),b('↓',_('Sposta giù','Move down'),mu(1)),b(_('Togli','Remove'),_('Togli la battuta','Remove line'),via))),el('div',{},te,el('div',{class:'regia'},to,ind,el('button',{class:'bordo',title:_('Ctrl+Invio','Ctrl+Enter'),onclick:prova(()=>genera([r.id]))},_('Genera','Generate')),re),fini,el('div',{class:'takes'})));takes(r,c);return c}
+function takes(r,c=$('#r'+r.id)){if(!c)return;c.querySelector('.letto').textContent=_('Verrà letto così: ','It will be read as: ')+(r.detto||'');const usa=(t,elimina)=>prova(async()=>{await invia();unisci(await api('take',{nome:nomeP,riga:r.id,file:t.file,elimina}));$('#esporta')?.replaceChildren()});
+ const nasce=S.titolo&&S.ora===r.id?el('div',{class:'take',id:'nasce'},tratto(onda,{fermo:1,w:240,h:60,punto:0}),el('small',{},_('Sta recitando','Acting'))):null;
+ c.querySelector('.takes').replaceChildren(...r.takes.map((t,i)=>{const s=t.file===r.scelto,x=t.errore;return el('div',{class:'take'+(s?' scelto':'')+(t.attuale?'':' vecchio'),title:(t.attuale?'':_('Registrato con testo, voce o parametri diversi da quelli attuali. ','Recorded with a different text, voice or settings. '))+_('Seme ','Seed ')+t.seme},
+  tratto(t.segno,{w:240,h:60,etichetta:_('Ascolta la versione ','Listen to take ')+(i+1),suona:()=>`/ascolta/${nomeP}/${r.id}/${t.file}?${r.velocita}_${r.altezza}_${r.volume}_${P.opzioni.lufs}`}),
+  el('small',{class:x==null?null:x>.08?'male':'bene',title:t.sentito?_('Ho sentito: ','Heard: ')+t.sentito:null},x==null?num(t.durata)+' s':x>.08?_('Parole diverse','Words differ'):_('Parole giuste','Words match')),el('button',{disabled:s,onclick:usa(t,false)},s?_('Scelto','Chosen'):_('Usa','Use')),el('button',{'aria-label':_('Elimina','Delete'),title:_('Elimina','Delete'),onclick:usa(t,true)},'×'))}),...(nasce?[nasce]:[]))}
+async function genera(ids){const r=P.righe.filter(x=>ids.includes(x.id)&&x.testo.trim());if(!r.length)throw Error(_('Scrivi prima il testo della battuta.','Write the line first.'));await invia();await api('genera',{nome:nomeP,righe:r.map(x=>x.id)});await guarda()}
+async function monta(){const b=$('#bMonta'),pronto=()=>{delete b.dataset.on;b.textContent=_('Monta e ascolta','Mix and listen')};if(b.dataset.on){zitto();pronto();return}await invia();b.disabled=true;try{const m=await api('monta',{nome:nomeP}),q='?'+Date.now();
+ metti($('#esporta'),el('a',{href:`/montaggio/${nomeP}/mp3`+q,download:nomeP+'.mp3'},_('Scarica MP3','Download MP3')),el('a',{href:`/montaggio/${nomeP}/wav`+q,download:nomeP+'.wav'},'WAV'),T.remoto?null:el('button',{class:'piano',onclick:prova(()=>api('apri_cartella',{progetto:nomeP}))},_('Apri cartella','Open folder')));
+ b.dataset.on=1;b.textContent=_('Interrompi','Stop');suona(null,`/montaggio/${nomeP}/wav`+q,t=>{if(t==null){pronto();return}let k=null;for(const[id,s]of m.inizi)if(s<=t+.05)k=id;document.querySelectorAll('.battuta').forEach(x=>x.classList.toggle('suona',x.id==='r'+k))})}finally{b.disabled=false}}
+function lato(){const o=P.opzioni,sp=(k,t,a)=>{const i=el('input',{type:'checkbox',checked:o[k],onchange:()=>{o[k]=i.checked;salva()}});return el('div',{},el('label',{class:'spunta'},i,t),el('p',{class:'aiuto'},a))},se=el('input',{type:'number',min:0,placeholder:_('Casuale','Random'),value:o.seme??'',oninput:()=>{o.seme=se.value===''?null:Math.max(0,Math.floor(+se.value));salva()}});
+ return el('div',{class:'lato'},cursore({etichetta:_('Versioni per battuta','Takes per line'),min:1,max:8,passo:1,base:2},o.take,v=>{o.take=v;salva()}),...motore(o,salva),S.orecchio?sp('verifica',_('Controlla le parole','Check the words'),_('Riascolta ogni versione e sceglie la più fedele al testo.','Listens back to every take and picks the most faithful.')):null,
+ el('details',{},el('summary',{},_('Altro','More')),el('div',{style:'display:grid;gap:1.1rem'},sp('fedele',_('Massima somiglianza','Maximum likeness'),_('Solo per le battute con tono neutro e senza indicazioni.','Only for lines with a neutral tone and no direction.')),cursore({etichetta:_('Volume finale','Final loudness'),min:-24,max:-12,passo:1,base:-16,formato:v=>v+' LUFS',aiuto:_('-16 per web e podcast, -23 per la TV.','-16 for web and podcasts, -23 for TV.')},o.lufs,v=>{o.lufs=v;salva()}),el('label',{class:'campo'},el('b',{},_('Seme','Seed')),se,el('p',{class:'aiuto'},_('Un numero fisso ripete lo stesso risultato.','A fixed number repeats the same result.'))))))}
+
+/* ---------- Claude e telefono ---------- */
+const copia=t=>{const b=el('button',{class:'bordo',onclick:prova(async()=>{await navigator.clipboard.writeText(t);b.textContent=_('Copiato','Copied');setTimeout(()=>b.textContent=_('Copia','Copy'),1400)})},_('Copia','Copy'));return b};
+function vClaude(){const m=T.mcp,v=T.impostazioni.voce,es=_(`Genera le voci per questa app con Voxarium: usa la voce ${bello(v||'narratore')}, tono caldo, in italiano e in inglese, e salva gli mp3 nella cartella degli asset.`,`Generate the voices for this app with Voxarium: use the voice ${bello(v||'narrator')}, warm tone, in English and Italian, and save the mp3s in the assets folder.`);return[
+ testata(_('Le tue voci dentro Claude','Your voices inside Claude'),_('Quando crei un’app, un gioco o un video, Claude può generare le battute con le voci salvate qui.','When you build an app, game or video, Claude can generate its lines with the voices saved here.')),
+ el('div',{class:'foglio',style:'display:grid;gap:.8rem;justify-items:start'},el('h2',{},m.collegato?_('Claude Desktop è collegato','Claude Desktop is connected'):_('Collega Claude Desktop','Connect Claude Desktop')),el('p',{class:'aiuto'},m.collegato?_('Se non vedi ancora gli strumenti, chiudi del tutto Claude e riaprilo.','If you don’t see the tools yet, quit Claude completely and open it again.'):m.desktop?_('Aggiunge Voxarium agli strumenti di Claude. Il resto della configurazione non cambia e ne resta una copia.','Adds Voxarium to Claude’s tools. The rest of the configuration is untouched and a copy is kept.'):_('Non trovo Claude Desktop su questo computer. Usa la configurazione manuale.','Claude Desktop isn’t on this computer. Use the manual setup.')),
+  m.desktop&&!m.collegato?el('button',{class:'tasto',onclick:prova(async()=>{T.mcp=await api('collega');disegna()})},_('Collega','Connect')):null),
+ el('div',{class:'foglio',style:'display:grid;gap:.8rem'},el('h2',{},_('Collega Claude Code','Connect Claude Code')),el('p',{class:'aiuto'},_('Esegui questo comando in un terminale:','Run this command in a terminal:')),el('pre',{class:'codice'},m.code),el('div',{},copia(m.code)),el('details',{},el('summary',{},_('Configurazione manuale per altri programmi','Manual setup for other programs')),el('pre',{class:'codice'},m.json),el('p',{style:'padding-top:.6rem'},copia(m.json)))),
+ el('div',{class:'foglio',style:'display:grid;gap:.8rem'},el('h2',{},_('Prova a chiedere','Try asking')),el('p',{style:'font:1.05rem/1.6 Copione,serif;max-width:68ch'},_('«','“')+es+_('»','”')),el('div',{},copia(es)),
+  T.voci.length?el('label',{class:'campo',style:'max-width:20rem'},el('b',{},_('Voce predefinita','Default voice')),(()=>{const s=scelta(T.voci.map(x=>[x.nome,bello(x.nome)]),v,{onchange:prova(async()=>{await api('impostazioni',{voce:s.value});await ricarica()})});return s})(),el('p',{class:'aiuto'},_('Claude la usa quando non ne indichi un’altra.','Claude uses it when you don’t name another.'))):el('p',{class:'aiuto'},_('Crea prima una voce: Claude usa solo quelle salvate.','Create a voice first: Claude only uses saved ones.')))]}
+function vTelefono(){const box=el('div',{class:'foglio',style:'display:grid;gap:1rem;justify-items:start'},el('p',{class:'aiuto'},'…')),mostra=i=>{const att=a=>prova(async()=>mostra(await api('telefono',{attivo:a})));
+  if(!i.attivo)metti(box,el('h2',{},_('Accesso dal telefono spento','Phone access is off')),el('p',{style:'max-width:62ch'},_('Accendendolo, il telefono può creare voci e battute attraverso questo computer, che resta quello che lavora. Funziona solo con il telefono sulla stessa rete Wi-Fi e con Voxarium aperta.','When on, your phone can create voices and lines through this computer, which still does the work. It only works with the phone on the same Wi-Fi and Voxarium open.')),el('p',{class:'aiuto',style:'max-width:62ch'},_('Usalo su una rete di cui ti fidi: il collegamento non è cifrato. Windows può chiederti di autorizzare Voxarium sulle reti private.','Use it on a network you trust: the connection isn’t encrypted. Windows may ask you to allow Voxarium on private networks.')),el('button',{class:'tasto',onclick:att(true)},_('Accendi','Turn on')));
+  else{const q=el('div',{class:'qr'});if(i.qr)q.innerHTML=i.qr;metti(box,el('h2',{},_('Inquadra il codice con il telefono','Scan the code with your phone')),i.url?q:el('p',{},_('Questo computer non è collegato a nessuna rete.','This computer isn’t connected to any network.')),i.url?el('pre',{class:'codice'},i.url):null,el('p',{style:'max-width:62ch'},_('Su iPhone apri il collegamento in Safari, poi Condividi e «Aggiungi alla schermata Home»: Voxarium si comporta come un’app.','On iPhone open the link in Safari, then Share and “Add to Home Screen”: Voxarium behaves like an app.')),el('p',{class:'aiuto',style:'max-width:62ch'},_('Chi ha questo collegamento può usare le tue voci: non pubblicarlo. Spegnendo, tutti i telefoni si scollegano.','Anyone with this link can use your voices: don’t post it. Turning it off disconnects every phone.')),el('button',{class:'bordo',onclick:att(false)},_('Spegni','Turn off')))}};
+ prova(async()=>mostra(await api('invito')))();return[testata(_('Usala dal telefono','Use it from your phone'),_('iPhone, iPad e Android diventano un telecomando di Voxarium.','iPhone, iPad and Android become a remote for Voxarium.')),box]}
+
+/* ---------- impostazioni ---------- */
+function tabella(testa,righe,ph,fisso){const t=el('table',{},el('tr',{},testa.map(x=>el('th',{},x)),el('th')));const add=(a='',b='')=>{const i=el('input',{value:fisso?.(a)??a,'aria-label':testa[0]});i.chiave=()=>i.value===(fisso?.(a)??a)?a:i.value;const r=el('tr',{},el('td',{style:'width:34%'},i),el('td',{},el('input',{value:b,placeholder:ph,'aria-label':testa[1]})),el('td',{},el('button',{class:'piano','aria-label':_('Togli','Remove'),onclick:()=>r.remove()},'×')));t.append(r);return r};righe.forEach(([a,b])=>add(a,b));t.add=()=>add().querySelector('input').focus();t.leggi=()=>Object.fromEntries([...t.querySelectorAll('tr')].slice(1).map(r=>{const[a,b]=r.querySelectorAll('input');return[a.chiave(),b.value]}));return t}
+let linguaPron=null;
+function vImpostazioni(){linguaPron??=EN?'en':'it';const blocco=(tit,aiuto,t,salvaT,piu,extra)=>{const s=el('button',{class:'tasto',onclick:prova(async()=>{await salvaT(t.leggi());s.textContent=_('Salvato','Saved');setTimeout(()=>s.textContent=_('Salva','Save'),1400);await carica()})},_('Salva','Save'));return el('div',{class:'foglio',style:'display:grid;gap:.9rem'},el('div',{class:'fila'},el('div',{style:'flex:1;min-width:15rem'},el('h2',{},tit),el('p',{class:'aiuto'},aiuto)),extra),t,el('div',{class:'fila'},el('button',{class:'bordo',onclick:()=>t.add()},piu),s))};
+ const lui=scelta([['it','Italiano'],['en','English']],EN?'en':'it',{class:'breve','aria-label':_('Lingua dell’interfaccia','Interface language'),onchange:prova(async()=>{EN=lui.value==='en';ricorda.set('lingua',lui.value);if(!T.remoto)await api('impostazioni',{lingua:lui.value});faseI='';trC=null;$('#gpu').dataset.k='';disegna();disegnaCabina()})});
+ const lp=scelta(lingue(),linguaPron,{class:'breve','aria-label':_('Lingua delle pronunce','Pronunciation language'),onchange:()=>{linguaPron=lp.value;disegna()}});
+ const sc=scelta([['',_('Automatica','Automatic')],['DiscreteGpu(0)',_('Scheda dedicata','Dedicated GPU')],['DiscreteGpu(1)',_('Seconda scheda dedicata','Second dedicated GPU')],['IntegratedGpu(0)',_('Scheda integrata','Integrated GPU')]],T.impostazioni.scheda,{onchange:prova(async()=>{await api('impostazioni',{scheda:sc.value});dialogo(_('Scheda cambiata','GPU changed'),[el('p',{},_('Vale dal prossimo caricamento del modello. Per usarla subito premi «Libera la GPU».','It applies the next time the model loads. To use it now, press “Free the GPU”.'))],_('Va bene','OK'))})});
+ return[testata(_('Impostazioni','Settings'),null,el('label',{class:'fila'},el('span',{},_('Lingua','Language')),lui)),blocco(_('Pronunce','Pronunciations'),linguaPron==='it'?_('Come leggere nomi e sigle. Numeri, ore, date e importi vengono già letti bene.','How to read names and acronyms. Numbers, times, dates and amounts are already handled.'):_('Come leggere nomi e sigle in questa lingua.','How to read names and acronyms in this language.'),tabella([_('Scritto','Written'),_('Si legge','Read as')],Object.entries(T.pronunce[linguaPron]||{})),v=>api('pronunce',{lingua:linguaPron,voci:v}),_('Aggiungi parola','Add word'),lp),
+ blocco(_('Toni','Tones'),_('L’indicazione che il modello riceve per ogni tono. In inglese viene seguita meglio.','The direction the model gets for each tone. English works best.'),tabella([_('Tono','Tone'),_('Indicazione','Direction')],Object.entries(T.toni),_('Nessuna','None'),t=>t?nomeTono(t):''),v=>api('toni',v),_('Aggiungi tono','Add tone')),
+ T.remoto?null:el('div',{class:'foglio',style:'display:grid;gap:1.1rem'},el('h2',{},'Computer'),el('div',{class:'griglia'},el('label',{class:'campo'},el('b',{},_('Scheda grafica','Graphics card')),sc,el('p',{class:'aiuto'},S.gpu?_('In uso: ','In use: ')+S.gpu:_('Cambiala solo se viene scelta quella sbagliata.','Only change it if the wrong one is picked.'))),
+  el('div',{class:'campo'},el('b',{},_('Controllo delle parole','Word check')),S.orecchio?el('p',{class:'aiuto'},_('Installato.','Installed.')):el('button',{class:'bordo',onclick:prova(async()=>{await api('installa',{cartella:T.impostazioni.modelli,orecchio:true});installazione=true;await guarda()})},_('Installa Whisper (1,6 GB)','Install Whisper (1.6 GB)')))),
+  el('div',{class:'campo'},el('b',{},_('Cartelle','Folders')),el('p',{class:'aiuto',style:'overflow-wrap:anywhere'},_('Voci e progetti: ','Voices and projects: ')+T.dati,el('br'),_('Modelli: ','Models: ')+T.impostazioni.modelli)),el('div',{},el('button',{class:'bordo',onclick:prova(()=>api('apri_cartella'))},_('Apri la cartella dei dati','Open the data folder'))))].filter(Boolean)}
+
+/* ---------- installazione ---------- */
+let installazione=false,cart=null,orec=true,trI=null,faseI='';
+function disegnaInstalla(){const box=$('#installa'),d=S.scarico,attivo=!['fermo','fatto','pausa','errore'].includes(d.fase),serve=!S.installata||installazione;box.hidden=!serve;if(!serve){faseI='';return}
+ if(T.remoto){metti(box,el('div',{},el('h1',{},'Voxarium'),el('p',{},_('Completa prima l’installazione sul computer.','Finish the setup on the computer first.'))));return}
+ const f=attivo?'scarica':d.fase;
+ if(f==='fatto'){installazione=false;if(S.installata){box.hidden=true;faseI='';return}}
+ const quota=d.totali?d.fatti/d.totali:0;
+ if(f!==faseI){faseI=f;trI=scena(f==='fermo'?0:quota);
+  const chiudi=S.installata?el('button',{class:'piano',onclick:prova(async()=>{installazione=false;await api('pausa');disegnaInstalla()})},_('Chiudi','Close')):null;
+  if(f==='scarica')metti(box,el('div',{},el('h1',{},_('Sto portando le voci sul tuo computer','Bringing the voices to your computer')),trI,el('div',{class:'numeri'},el('b',{id:'iQ'}),el('span',{id:'iV'})),el('p',{class:'aiuto',id:'iF'}),el('div',{class:'fila'},el('button',{class:'bordo',onclick:prova(async()=>{await api('pausa');await guarda()})},_('Metti in pausa','Pause')),el('span',{class:'aiuto'},_('Puoi anche chiudere: riprende da dove era arrivato.','You can close the app too: it picks up where it left off.')))));
+  else{const inp=el('input',{value:cart??T.impostazioni.modelli,spellcheck:false,oninput:()=>{cart=inp.value;spazio()}}),sp=el('p',{class:'aiuto'}),spazio=async()=>{try{const r=await api('spazio',{cartella:inp.value});sp.textContent=_('Liberi su questo disco: ','Free on this drive: ')+gb(r.liberi)}catch(e){sp.textContent=e.message}};spazio();
+   const ck=el('input',{type:'checkbox',checked:orec,onchange:()=>orec=ck.checked}),ripresa=f==='pausa'||f==='errore',lui=scelta([['it','Italiano'],['en','English']],EN?'en':'it',{class:'breve','aria-label':'Lingua / Language',onchange:prova(async()=>{EN=lui.value==='en';await api('impostazioni',{lingua:lui.value});faseI='';disegna();disegnaInstalla()})});
+   metti(box,el('div',{},el('div',{class:'fila'},el('h1',{style:'flex:1'},ripresa?f==='errore'?_('Il download si è fermato','The download stopped'):_('Download in pausa','Download paused'):_('Voci che recitano davvero, sul tuo computer','Voices that really act, on your computer')),lui),trI,
+    ripresa?el('div',{class:'numeri'},el('b',{},d.totali?_(`${gb(d.fatti)} di ${gb(d.totali)}`,`${gb(d.fatti)} of ${gb(d.totali)}`):'')):el('p',{style:'max-width:62ch'},_('Prima di cominciare scarico il modello che le genera. Succede una volta sola: poi funziona senza internet, senza abbonamenti e senza mandare nulla fuori da questo computer.','First I download the model that generates them. This happens once: after that it works without internet, subscriptions, or sending anything off this computer.')),
+    d.errore&&f==='errore'?el('p',{style:'color:var(--male);max-width:70ch'},d.errore):null,
+    el('div',{class:'griglia'},el('div',{class:'campo'},el('b',{},_('Dove salvarlo','Where to save it')),inp,sp,el('button',{class:'piano',style:'margin-left:-.5rem',onclick:prova(async()=>{const r=await api('scegli_cartella');if(r.cartella){inp.value=cart=r.cartella;spazio()}})},_('Scegli cartella','Choose folder'))),
+     el('div',{class:'campo'},el('b',{},_('Che cosa scarico','What gets downloaded')),el('p',{},_('VoxCPM2, le voci: circa 4,7 GB','VoxCPM2, the voices: about 4.7 GB')),el('label',{class:'spunta',style:'margin-top:.3rem'},ck,_('Whisper, controlla le parole: 1,6 GB','Whisper, checks the words: 1.6 GB')))),
+    el('div',{class:'fila'},el('button',{class:'tasto',onclick:prova(async()=>{await api('installa',{cartella:inp.value,orecchio:orec});await guarda()})},ripresa?_('Riprendi','Resume'):_('Scarica e comincia','Download and start')),chiudi)))}}
+ if(f==='fermo')setTimeout(()=>trI.punto(.45),350);else trI.punto(quota);
+ if(f==='scarica'&&$('#iQ')){const di=_('di','of');$('#iQ').textContent=d.totali?`${Math.floor(quota*100)}%`:_('Mi collego','Connecting');const m=d.velocita?(d.totali-d.fatti)/d.velocita/60:0;$('#iV').textContent=d.velocita?`${gb(d.fatti)} ${di} ${gb(d.totali)}, ${num(d.velocita/1e6,0)} MB/s, ${m<1?_('meno di un minuto','less than a minute'):m<1.5?_('circa un minuto','about a minute'):_(`circa ${Math.round(m)} minuti`,`about ${Math.round(m)} minutes`)}`:d.totali?`${gb(d.fatti)} ${di} ${gb(d.totali)}`:'';
+  $('#iF').textContent=d.fase==='riprovo'?d.errore+_('. Riprovo tra poco.','. Retrying shortly.'):d.fase==='verifico'?_('Controllo ciò che avevo già scaricato: ','Checking what was already downloaded: ')+d.file:d.file}}
+
+/* ---------- cabina e stato ---------- */
+let trC=null;
+function disegnaCabina(){const c=$('#cabina'),on=!!S.titolo||S.coda>0;c.hidden=!on&&!registroAperto;const box=c.firstElementChild;
+ if(on){let q,testo=S.titolo||_('In coda','Queued'),sotto='';if(S.fase==='carico'||S.fase==='scaldo'){const t=S.adesso-S.da_ms,st=S.carico_ms||30000;q=Math.min(.96,t/st);testo=S.fase==='carico'?_('Porto il modello nella scheda grafica','Loading the model onto the GPU'):_('Riscaldo la voce','Warming up the voice');sotto=S.carico_ms?_(`Di solito ${Math.round(st/1000)} secondi`,`Usually ${Math.round(st/1000)} seconds`):_('La prima volta può volerci un minuto','The first time can take a minute')}
+  else{q=S.totale?(S.fatto+(S.fase==='recito'?S.parte:0))/S.totale:0;const conto=_(`${S.fatto} di ${S.totale}`,`${S.fatto} of ${S.totale}`);if(S.totale>1)sotto=conto;if(S.fase==='ascolto')sotto=_('Controllo le parole','Checking the words')+(S.totale>1?', '+conto:'')}
+  if(S.fermo)sotto=_('Mi fermo','Stopping');if(S.lenta)sotto+=_(' (senza scheda grafica: sarà molto lento)',' (no GPU: this will be very slow)');if(S.coda)sotto+=(sotto?', ':'')+_(`altri ${S.coda} in coda`,`${S.coda} more queued`);
+  if(!trC||!box.contains(trC)){trC=tratto(onda,{fermo:1,w:800,h:38,punto:0});metti(box,el('div',{role:'status'},el('b',{id:'cT'}),el('p',{class:'aiuto',id:'cS'})),trC,el('div',{class:'fila'},el('button',{class:'bordo',id:'cF',onclick:prova(async()=>{await api('ferma');await guarda()})},_('Ferma','Stop')),T.remoto?null:el('button',{class:'piano',onclick:mostraReg},_('Dettagli','Details'))))}
+  $('#cT').textContent=bello(testo);$('#cS').textContent=sotto;$('#cF').disabled=S.fermo;trC.punto(q);
+  $('#nasce .tratto')?.punto(S.fase==='recito'?S.parte:0);if(S.ora)document.getElementById(S.ora)?.querySelector('.tratto')?.punto?.(S.fase==='recito'?S.parte:0)}
+ else if(registroAperto){trC=null;box.replaceChildren(el('b',{},_('Dettagli tecnici','Technical details')),el('span'),el('button',{class:'bordo',onclick:mostraReg},_('Chiudi','Close')))}
+ const g=$('#gpu'),k=[S.pronto,S.gpu,on,EN].join();if(g.dataset.k!==k){g.dataset.k=k;g.replaceChildren(el('span',{},S.pronto?_('Modello pronto','Model ready')+(S.gpu?_(' su ',' on ')+S.gpu.replace('NVIDIA GeForce ',''):''):_('Il modello si carica alla prima richiesta','The model loads on first use')),...(S.pronto?[el('button',{disabled:on,onclick:prova(async()=>{await api('libera');await guarda()})},_('Libera la GPU','Free the GPU'))]:[]))}}
+const mostraReg=prova(async()=>{registroAperto=!registroAperto;$('#registro').hidden=!registroAperto;await leggiReg();disegnaCabina()});
+async function leggiReg(){if(!registroAperto)return;const r=$('#registro'),t=(await api('registro')).righe.join('\n')||_('Ancora nessun messaggio dal motore.','No messages from the engine yet.');if(r.textContent!==t){r.textContent=t;r.scrollTop=1e9}}
+async function carica(){const primo=!T;T=await api('tutto');if(primo){const u=T.remoto?ricorda.get('lingua'):T.impostazioni.lingua;if(u)EN=u==='en';else if(!T.remoto)await api('impostazioni',{lingua:EN?'en':'it'})}if(!T.progetti.includes(nomeP)){const u=ricorda.get('progetto');nomeP=T.progetti.includes(u)?u:T.progetti[0]||null;P=null}if(nomeP&&!P)P=await api('progetto',{nome:nomeP})}
+async function ricarica(){await invia();P=null;await carica();disegna()}
+let giro=null,dentro=null;
+const firmaT=()=>JSON.stringify([T.voci,T.bozze,T.toni,T.impostazioni,T.progetti]);
+const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{const prima=S;S=await api('stato');if(!T)await carica();disegnaInstalla();disegnaCabina();await leggiReg();
+ if(nErr!==null&&S.n_errore!==nErr)avvisa(S.errore);nErr=S.n_errore;let rifai=false;
+ for(const p of Object.values(prove))for(const f of[...p.fatte])if(!f.segno&&S.ora!==f.id){const r=await api('esito_prova',{id:f.id});if(r){f.segno=r.segno;if(vista==='voce'){disegna();if(p.fatte[0]===f)$('.risultato button.tratto')?.click()}}else if(!S.titolo&&!S.coda){p.fatte.splice(p.fatte.indexOf(f),1);rifai=vista==='voce'}}
+ if(S.versione!==versione){const primo=!versione;versione=S.versione;if(!primo){const v=firmaT(),n=nomeP;T=await api('tutto');const cambiate=firmaT()!==v;if(P&&!sporco&&T.progetti.includes(n)){const r=await api('progetto',{nome:n});if(n===nomeP)unisci(r)}if(cambiate&&['voci','inventa','voce'].includes(vista))rifai=true}}
+ else if(prima&&prima.ora!==S.ora){if(vista==='studio'&&P)P.righe.filter(r=>r.id===prima.ora||r.id===S.ora).forEach(r=>takes(r));if(vista==='voce'&&(prima.ora+S.ora).includes('tono-'))rifai=true}
+ /* non ridisegnare sotto le dita di chi scrive */
+ if(rifai&&!(document.activeElement?.matches('#palco textarea,#palco input,#palco select')&&vista==='voce'))disegna();
+ if(S.titolo||S.coda)attesa=250;else if(!$('#installa').hidden)attesa=400}
+ catch(e){$('#avviso').hidden&&avvisa(/fetch|load/i.test(e.message)?spento():e.message)}finally{dentro=null;giro=setTimeout(guarda,attesa)}})();
+addEventListener('beforeunload',()=>{if(sporco)navigator.sendBeacon('/api/salva_progetto',new Blob([JSON.stringify({nome:nomeP,righe:P.righe,opzioni:P.opzioni})],{type:'application/json'}))});
+(async()=>{await guarda();if(T)disegna()})();
+</script></body></html>
