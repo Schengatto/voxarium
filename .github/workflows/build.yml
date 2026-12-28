@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["site/**", ".github/workflows/pages.yml"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  notices:
+    name: Third-party licences
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-about
+          key: cargo-about-0.9.3
+      - run: test -x ~/.cargo/bin/cargo-about || cargo install cargo-about --version 0.9.3 --locked --features cli
+      - run: cargo about generate --locked --fail about.hbs -o THIRD-PARTY.txt
+      - uses: actions/upload-artifact@v7
+        with: { name: notices, path: THIRD-PARTY.txt }
+
+  build:
+    name: ${{ matrix.os }}
+    needs: notices
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest image available, so the program also runs on older distributions.
+          - { os: linux, runner: ubuntu-22.04, exe: voxarium, file: voxarium-linux.tar.gz }
+          - { os: windows, runner: windows-2022, exe: voxarium.exe, file: voxarium-windows.zip }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults:
+      run: { shell: bash }
+    env:
+      # Windows: no Visual C++ runtime to install.
+      RUSTFLAGS: ${{ matrix.os == 'windows' && '-C target-feature=+crt-static' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.runner }}-${{ hashFiles('Cargo.lock', 'vendor/**') }}
+      - name: Test
+        run: |
+          cargo test --release --locked 2>&1 | tee build.log || { grep -m5 -A6 -E '^error|FAILED|panicked' build.log | sed 's/^/::error::/'; exit 1; }
+      - name: Build
+        run: |
+          cargo build --release --locked 2>&1 | tee build.log || { grep -m5 -A6 -E '^error' build.log | sed 's/^/::error::/'; exit 1; }
+      - name: Start the program
+        run: .github/scripts/smoke.sh "./target/release/${{ matrix.exe }}"
+      - uses: actions/download-artifact@v8
+        with: { name: notices, path: notices }
+      - name: Package
+        run: .github/scripts/package.sh ${{ matrix.os }} notices/THIRD-PARTY.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.file }}
+          path: dist/${{ matrix.file }}
+          if-no-files-found: error
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false }
+      - name: Check that the tag matches the version
+        run: test "v$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v8
+        with: { pattern: voxarium-*, path: dist, merge-multiple: true }
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum voxarium-windows.zip voxarium-linux.tar.gz > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Voxarium ${GITHUB_REF_NAME#v}" --generate-notes \
+            voxarium-windows.zip voxarium-linux.tar.gz SHA256SUMS.txt

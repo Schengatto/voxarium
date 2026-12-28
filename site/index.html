@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Voxarium: voci che recitano, sul tuo computer</title>
+<meta name="description" content="Scarica Voxarium per Windows e Linux: voci espressive in 30 lingue, inventate o clonate, generate sul tuo computer senza abbonamenti.">
+<meta name="theme-color" content="#4d0d1b">
+<meta property="og:title" content="Voxarium">
+<meta property="og:description" content="Voci espressive in 30 lingue, generate sul tuo computer.">
+<meta property="og:image" content="https://schengatto.github.io/voxarium/icona.png">
+<link rel="icon" href="icona.png">
+<style>
+@font-face{font-family:Marchio;src:url(marchio.woff2) format("woff2");font-weight:400 900;font-display:swap}
+@font-face{font-family:Copione;src:url(copione.woff2) format("woff2");font-weight:200 900;font-display:swap}
+@font-face{font-family:Titoli;src:url(titoli.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{--carta:#f0e8d8;--foglio:#fffcf4;--ink:#2b1613;--tenue:#6b5346;--riga:#dccfb8;--vino:#4d0d1b;--rosso:#8f1726;--oro:#d9ae52;--crema:#fbeedb}
+*{box-sizing:border-box}
+html:lang(en) [data-l=it],html:lang(it) [data-l=en]{display:none!important}
+body{margin:0;background:var(--carta);color:var(--ink);font:400 1.05rem/1.6 Titoli,system-ui,sans-serif}
+h1,h2,h3,p{margin:0}
+h1{font:650 clamp(2rem,4.4vw,3.3rem)/1.1 Copione,Georgia,serif;text-wrap:balance}
+h2{font:650 clamp(1.5rem,2.6vw,2rem)/1.2 Copione,Georgia,serif}
+h3{font-size:1.1rem;font-weight:700}
+a{color:inherit;text-underline-offset:.2em}
+:focus-visible{outline:3px solid #6fb1e4;outline-offset:3px;border-radius:4px}
+.dentro{width:min(1120px,100% - 2.5rem);margin-inline:auto}
+header{color:var(--crema);background:linear-gradient(#0000 72%,#0006),repeating-linear-gradient(90deg,#0004 0 4px,#0000 22px 38px,#fff1 48px,#0000 60px 68px,#0004 76px),var(--vino);border-bottom:4px solid var(--oro)}
+.testa{display:flex;align-items:center;justify-content:space-between;padding:1.2rem 0}
+.marchio{display:flex;align-items:center;gap:.7rem;font:600 1.35rem/1 Marchio,serif;letter-spacing:.05em;color:#f3d48c}
+.marchio svg{width:68px;height:auto}
+.lingua{font:600 .95rem Titoli,sans-serif;color:inherit;background:none;border:1.5px solid #d9ae5299;border-radius:6px;padding:.45rem .8rem;cursor:pointer}
+.lingua:hover{background:#ffffff14}
+.apertura{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:3.2rem;align-items:center;padding:2.2rem 0 4rem}
+.apertura .testo{display:grid;gap:1.2rem}
+.apertura .testo>p{max-width:46ch;color:#f2dcc4}
+.scarica{display:flex;flex-wrap:wrap;gap:.8rem}
+.tasto{display:grid;gap:.1rem;padding:.8rem 1.3rem;border-radius:7px;text-decoration:none;border:2px solid var(--oro);color:var(--crema)}
+.tasto b{font-size:1.08rem}.tasto small{font-size:.86rem;opacity:.85}
+.tasto:hover{background:#ffffff14}
+.tasto.primo{background:var(--oro);color:#2b1613}.tasto.primo:hover{background:#e8c274}
+.nota{font-size:.94rem}#versione:not(:empty){margin-right:.6rem}
+.palco{position:relative;overflow:hidden;border-radius:8px;aspect-ratio:1100/640;box-shadow:0 0 0 4px var(--oro),0 20px 44px #0007}
+.palco img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 38%}
+.tenda{position:absolute;inset:0 auto 0 0;width:51%;background:linear-gradient(#0000 70%,#0006),repeating-linear-gradient(90deg,#4a0c1a 0,#8a1c30 26px,#5b1020 44px,#4a0c1a 52px);box-shadow:0 0 22px #000a;transform:translateX(-84%);animation:apri 2.2s .25s cubic-bezier(.5,0,.2,1) backwards}
+.tenda+.tenda{inset:0 0 0 auto;transform:translateX(84%);animation-name:apri2}
+@keyframes apri{from{transform:none}}@keyframes apri2{from{transform:none}}
+.palco::after{content:"";position:absolute;inset:0 0 auto;height:12%;background:radial-gradient(ellipse 50% 100% at 50% 0,#8a1c30 88%,#d9ae52 89% 97%,#0000 98%) 0 0/9.1% 100%}
+main{display:grid;gap:5rem;padding:4.5rem 0}
+.intro{display:grid;gap:.5rem;max-width:62ch;margin-bottom:1.8rem}.intro p{color:var(--tenue)}
+.copione{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2rem 2.4rem;margin:0;padding:0;list-style:none}
+.copione li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:1rem;align-items:start}
+.copione svg{width:62px;height:auto}
+.copione q{display:block;font:400 1.06rem/1.5 Copione,Georgia,serif;quotes:none}
+.studio{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:3rem;align-items:center}
+.studio img{display:block;width:100%;height:auto;border-radius:8px;border:1.5px solid var(--riga)}
+.punti{display:grid;gap:1.3rem}.punti p{color:var(--tenue)}
+.installa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--foglio);border-radius:10px}
+.installa>div{padding:2rem 2.2rem;display:grid;gap:1rem;align-content:start}
+.installa>div+div{border-left:1.5px solid var(--riga)}
+.installa ol{margin:0;padding-left:1.3rem;display:grid;gap:.6rem}
+pre{margin:.4rem 0 0;padding:.8rem 1rem;background:var(--carta);border-radius:6px;overflow-x:auto;font-size:.9rem;line-height:1.55}
+.giu{justify-self:start;font-weight:700;background:var(--rosso);color:#fff8ea;text-decoration:none;padding:.7rem 1.2rem;border-radius:7px}.giu:hover{background:#a91d30}
+.serve{margin:1.4rem 0 0;color:var(--tenue);max-width:78ch}
+footer{border-top:1.5px solid var(--riga);padding:1.8rem 0 2.4rem;color:var(--tenue)}
+footer .dentro{display:flex;flex-wrap:wrap;gap:.6rem 1.8rem}
+footer .chi{flex:1;min-width:14rem}
+@media(max-width:860px){.apertura,.studio,.installa{grid-template-columns:1fr}.apertura{gap:2rem;padding:1rem 0 3rem}.copione{grid-template-columns:repeat(auto-fit,minmax(260px,1fr))}.installa>div+div{border-left:0;border-top:1.5px solid var(--riga)}.installa>div{padding:1.6rem 1.3rem}main{gap:3.6rem;padding:3.2rem 0}}
+@media(max-width:480px){.scarica{display:grid}}
+@media(prefers-reduced-motion:reduce){.tenda{animation:none}}
+</style>
+</head>
+<body>
+<header><div class="dentro">
+  <div class="testa"><div class="marchio" id="marchio"><span>Voxarium</span></div><button class="lingua" id="lingua" type="button">English</button></div>
+  <div class="apertura">
+    <div class="testo">
+      <h1><span data-l="it">Voci che recitano, sul tuo computer</span><span data-l="en">Voices that act, on your computer</span></h1>
+      <p data-l="it">Inventa una voce o clonane una, scegli il tono e falla parlare in 30 lingue. Niente abbonamenti: dopo il primo download funziona anche senza internet.</p>
+      <p data-l="en">Invent a voice or clone one, choose the tone and make it speak 30 languages. No subscriptions: after the first download it also works offline.</p>
+      <div class="scarica" id="scarica">
+        <a class="tasto primo" data-os="win" href="https://github.com/Schengatto/voxarium/releases/latest/download/voxarium-windows.zip"><b><span data-l="it">Scarica per Windows</span><span data-l="en">Download for Windows</span></b><small>Windows 10, 11 (64 bit)</small></a>
+        <a class="tasto" data-os="linux" href="https://github.com/Schengatto/voxarium/releases/latest/download/voxarium-linux.tar.gz"><b><span data-l="it">Scarica per Linux</span><span data-l="en">Download for Linux</span></b><small>Ubuntu 22.04+ (64 bit)</small></a>
+      </div>
+      <p class="nota"><span id="versione"></span><a href="https://github.com/Schengatto/voxarium/releases"><span data-l="it">Tutte le versioni</span><span data-l="en">All versions</span></a></p>
+    </div>
+    <div class="palco"><img src="scena.webp" width="1100" height="733" alt="Due attori in toga si scambiano un segreto sul palco"><i class="tenda"></i><i class="tenda"></i></div>
+  </div>
+</div></header>
+<main class="dentro">
+  <section>
+    <div class="intro"><h2><span data-l="it">Una maschera per ogni tono</span><span data-l="en">A mask for every tone</span></h2>
+      <p data-l="it">Dodici toni pronti, più quelli che aggiungi tu. Per ognuno c’è una battuta di prova scritta apposta.</p>
+      <p data-l="en">Twelve tones ready to use, plus the ones you add. Each comes with a test line written for it.</p></div>
+    <ul class="copione" id="copione"></ul>
+  </section>
+  <section class="studio">
+    <img src="app-studio.webp" width="1101" height="786" loading="lazy" alt="Lo studio di Voxarium: un copione con voce, tono e due versioni registrate per ogni battuta">
+    <div class="punti">
+      <h2><span data-l="it">Dal copione al file audio</span><span data-l="en">From script to audio file</span></h2>
+      <div><h3 data-l="it">Studio</h3><h3 data-l="en">Studio</h3><p data-l="it">Assegna una voce e un tono a ogni battuta, confronta le versioni ed esporta in MP3 o WAV.</p><p data-l="en">Give each line a voice and a tone, compare takes and export to MP3 or WAV.</p></div>
+      <div><h3><span data-l="it">Dentro Claude</span><span data-l="en">Inside Claude</span></h3><p data-l="it">Collegalo via MCP: Claude genera le voci delle app che costruisci con quelle che hai salvato.</p><p data-l="en">Connect it over MCP: Claude generates the voices for the apps you build with the ones you saved.</p></div>
+      <div><h3><span data-l="it">Da condividere</span><span data-l="en">Made to share</span></h3><p data-l="it">Un set di voci è un solo file: chi lo riceve lo importa e lo usa.</p><p data-l="en">A set of voices is a single file: whoever gets it imports it and uses it.</p></div>
+    </div>
+  </section>
+  <section>
+    <div class="intro"><h2><span data-l="it">Installazione</span><span data-l="en">Installation</span></h2></div>
+    <div class="installa">
+      <div><h3>Windows</h3>
+        <ol data-l="it"><li>Estrai lo zip in una cartella.</li><li>Apri <b>voxarium.exe</b>. L’app non è firmata: se Windows avvisa, scegli «Ulteriori informazioni» e poi «Esegui comunque».</li><li>Scegli dove salvare il modello e avvia il download.</li></ol>
+        <ol data-l="en"><li>Extract the zip into a folder.</li><li>Open <b>voxarium.exe</b>. The app isn’t signed: if Windows warns you, choose “More info”, then “Run anyway”.</li><li>Choose where to save the model and start the download.</li></ol>
+        <a class="giu" href="https://github.com/Schengatto/voxarium/releases/latest/download/voxarium-windows.zip">voxarium-windows.zip</a></div>
+      <div><h3>Linux</h3>
+        <div><p data-l="it">Estrai l’archivio e avvia il programma:</p><p data-l="en">Extract the archive and start the program:</p><pre>tar xzf voxarium-linux.tar.gz
+./voxarium/voxarium</pre></div>
+        <p data-l="it">Si apre in una finestra di Chrome, Chromium, Edge o Brave, altrimenti nel browser predefinito.</p>
+        <p data-l="en">It opens in a Chrome, Chromium, Edge or Brave window, otherwise in your default browser.</p>
+        <a class="giu" href="https://github.com/Schengatto/voxarium/releases/latest/download/voxarium-linux.tar.gz">voxarium-linux.tar.gz</a></div>
+    </div>
+    <p class="serve" data-l="it"><b>Che cosa serve:</b> una scheda video con Vulkan e circa 10 GB di memoria libera, più circa 6 GB su disco per i modelli, scaricati al primo avvio. Clona una voce solo se la persona è d’accordo e dichiara che l’audio è sintetico quando lo pubblichi.</p>
+    <p class="serve" data-l="en"><b>What you need:</b> a graphics card with Vulkan and about 10 GB of free memory, plus about 6 GB of disk space for the models, downloaded on first start. Clone a voice only with that person’s consent, and say the audio is synthetic when you publish it.</p>
+  </section>
+</main>
+<footer><div class="dentro"><span class="chi"><span data-l="it">Creato da</span><span data-l="en">Created by</span> <a href="https://enricoschintu.com">Enrico Schintu</a></span><a href="https://github.com/Schengatto/voxarium"><span data-l="it">Codice sorgente</span><span data-l="en">Source code</span></a><a href="https://github.com/Schengatto/voxarium/issues"><span data-l="it">Segnala un problema</span><span data-l="en">Report a problem</span></a></div></footer>
+<script src="maschere.js"></script>
+<script>
+const $=q=>document.querySelector(q),html=document.documentElement;
+$('#marchio').insertAdjacentHTML('afterbegin',MASCHERA.logo());
+const BATTUTE=[
+ ['narratore','Narratore','Storyteller','C’era una volta, in fondo al bosco, una porta che nessuno aveva mai aperto.','Once upon a time, deep in the woods, there was a door no one had ever opened.'],
+ ['allegro','Allegro','Cheerful','Indovina chi ha imparato a fischiare? Io! Senti qua!','Guess who learned to whistle? Me! Listen to this!'],
+ ['triste','Triste','Sad','Ho aspettato tutta la sera alla finestra. Ma non è tornato nessuno.','I waited at the window all evening. But no one came back.'],
+ ['arrabbiato','Arrabbiato','Angry','Te l’ho chiesto tre volte. Tre! E tu fai finta di niente!','I asked you three times. Three! And you keep pretending nothing happened!'],
+ ['sussurrato','Sussurrato','Whispered','Piano, fai piano. Se si sveglia adesso, siamo finiti.','Quiet, go slowly. If he wakes up now, we’re finished.'],
+ ['solenne','Solenne','Solemn','Oggi scriviamo una pagina che i nostri figli leggeranno.','Today we write a page that our children will read.']];
+$('#copione').innerHTML=BATTUTE.map(([t,ni,ne,i,e])=>`<li>${MASCHERA.svg(t)}<div><h3><span data-l="it">${ni}</span><span data-l="en">${ne}</span></h3><q data-l="it">${i}</q><q data-l="en">${e}</q></div></li>`).join('');
+function lingua(l){html.lang=l;$('#lingua').textContent=l==='it'?'English':'Italiano';document.title=l==='it'?'Voxarium: voci che recitano, sul tuo computer':'Voxarium: voices that act, on your computer'}
+lingua(/^it/i.test(navigator.language)?'it':'en');
+$('#lingua').onclick=()=>lingua(html.lang==='it'?'en':'it');
+if(/Linux/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent)){const s=$('#scarica'),l=s.querySelector('[data-os=linux]');s.querySelector('.primo').classList.remove('primo');l.classList.add('primo');s.prepend(l)}
+fetch('https://api.github.com/repos/Schengatto/voxarium/releases/latest').then(r=>r.ok?r.json():null).then(r=>{if(r)$('#versione').textContent=r.tag_name+' '}).catch(()=>{});
+</script>
+</body>
+</html>

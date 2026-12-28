@@ -7,10 +7,10 @@ Creato da [Enrico Schintu](https://enricoschintu.com).
 
 ## Per cominciare
 
-**Windows**: estrai la cartella e apri `voxarium.exe` (`WebView2Loader.dll` deve restargli accanto). L'app non è firmata: se Windows avvisa,
+**Windows**: estrai la cartella e apri `voxarium.exe`. L'app non è firmata: se Windows avvisa,
 "Ulteriori informazioni", poi "Esegui comunque".
 
-**Linux** (Ubuntu 24.04 o successivo): `chmod +x voxarium && ./voxarium`. Si apre in una finestra di Chrome, Chromium, Edge o Brave, altrimenti nel browser predefinito.
+**Linux** (Ubuntu 22.04 o successivo): `chmod +x voxarium && ./voxarium`. Si apre in una finestra di Chrome, Chromium, Edge o Brave, altrimenti nel browser predefinito.
 
 **iPhone, iPad, Android**: il modello è troppo grande per un telefono, quindi lavora il computer. Dalla pagina "Telefono" accendi l'accesso,
 inquadra il codice QR e aggiungi la pagina alla schermata Home. Serve la stessa rete Wi-Fi. È spento finché non lo accendi tu.
