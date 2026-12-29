@@ -40,12 +40,12 @@ header{color:var(--crema);background:linear-gradient(#0000 72%,#0006),repeating-
 .tasto:hover{background:#ffffff14}
 .tasto.primo{background:var(--oro);color:#2b1613}.tasto.primo:hover{background:#e8c274}
 .nota{font-size:.94rem}#versione:not(:empty){margin-right:.6rem}
-.palco{position:relative;overflow:hidden;border-radius:8px;aspect-ratio:1100/640;box-shadow:0 0 0 4px var(--oro),0 20px 44px #0007}
-.palco img{display:block;width:100%;height:100%;object-fit:cover;object-position:50% 38%}
-.tenda{position:absolute;inset:0 auto 0 0;width:51%;background:linear-gradient(#0000 70%,#0006),repeating-linear-gradient(90deg,#4a0c1a 0,#8a1c30 26px,#5b1020 44px,#4a0c1a 52px);box-shadow:0 0 22px #000a;transform:translateX(-84%);animation:apri 2.2s .25s cubic-bezier(.5,0,.2,1) backwards}
-.tenda+.tenda{inset:0 0 0 auto;transform:translateX(84%);animation-name:apri2}
+.palco{position:relative;overflow:hidden;border-radius:8px;aspect-ratio:1344/756;box-shadow:0 20px 44px #0007}
+.palco img{display:block;width:100%;height:100%;object-fit:cover;object-position:center}
+.tenda{position:absolute;inset:0 auto 0 9.5%;width:41%;background:linear-gradient(#0000 70%,#0006),repeating-linear-gradient(90deg,#4a0c1a 0,#8a1c30 26px,#5b1020 44px,#4a0c1a 52px);box-shadow:0 0 22px #000a;transform:translateX(-102%);animation:apri 2.2s .25s cubic-bezier(.5,0,.2,1) backwards}
+.tenda+.tenda{inset:0 9.5% 0 auto;transform:translateX(102%);animation-name:apri2}
 @keyframes apri{from{transform:none}}@keyframes apri2{from{transform:none}}
-.palco::after{content:"";position:absolute;inset:0 0 auto;height:12%;background:radial-gradient(ellipse 50% 100% at 50% 0,#8a1c30 88%,#d9ae52 89% 97%,#0000 98%) 0 0/9.1% 100%}
+.arco{position:absolute;inset:0;clip-path:polygon(9.9% 80.4%,9.9% 24.5%,11.6% 19%,16% 13.6%,23% 9.4%,32% 6.6%,41% 5.3%,50% 4.9%,59% 5.3%,68% 6.6%,77% 9.4%,84% 13.6%,88.4% 19%,90.1% 24.5%,90.1% 80.4%,75% 83.5%,50% 84.8%,25% 83.5%)}
 main{display:grid;gap:5rem;padding:4.5rem 0}
 .intro{display:grid;gap:.5rem;max-width:62ch;margin-bottom:1.8rem}.intro p{color:var(--tenue)}
 .copione{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2rem 2.4rem;margin:0;padding:0;list-style:none}
@@ -54,6 +54,7 @@ main{display:grid;gap:5rem;padding:4.5rem 0}
 .copione q{display:block;font:400 1.06rem/1.5 Copione,Georgia,serif;quotes:none}
 .studio{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:3rem;align-items:center}
 .studio img{display:block;width:100%;height:auto;border-radius:8px;border:1.5px solid var(--riga)}
+.scena-app{display:block;width:min(820px,100%);margin-inline:auto;height:auto;border-radius:10px}
 .punti{display:grid;gap:1.3rem}.punti p{color:var(--tenue)}
 .installa{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));background:var(--foglio);border-radius:10px}
 .installa>div{padding:2rem 2.2rem;display:grid;gap:1rem;align-content:start}
@@ -84,7 +85,7 @@ footer .chi{flex:1;min-width:14rem}
       </div>
       <p class="nota"><span id="versione"></span><a href="https://github.com/Schengatto/voxarium/releases"><span data-l="it">Tutte le versioni</span><span data-l="en">All versions</span></a></p>
     </div>
-    <div class="palco"><img src="scena.webp" width="1100" height="733" alt="Due attori in toga si scambiano un segreto sul palco"><i class="tenda"></i><i class="tenda"></i></div>
+    <div class="palco"><img src="scena.webp" width="1344" height="756" alt="Una compagnia di attori recita sul palco di un teatro davanti al pubblico"><div class="arco"><i class="tenda"></i><i class="tenda"></i></div></div>
   </div>
 </div></header>
 <main class="dentro">
@@ -93,6 +94,12 @@ footer .chi{flex:1;min-width:14rem}
       <p data-l="it">Dodici toni pronti, più quelli che aggiungi tu. Per ognuno c’è una battuta di prova scritta apposta.</p>
       <p data-l="en">Twelve tones ready to use, plus the ones you add. Each comes with a test line written for it.</p></div>
     <ul class="copione" id="copione"></ul>
+  </section>
+  <section>
+    <div class="intro"><h2><span data-l="it">Ogni voce ha il suo attore</span><span data-l="en">Every voice has its actor</span></h2>
+      <p data-l="it">Settantadue personaggi: Voxarium sceglie il più adatto alla voce che descrivi, e puoi cambiarlo. Quando la provi, sale sul palco e recita.</p>
+      <p data-l="en">Seventy-two characters: Voxarium picks the best match for the voice you describe, and you can change it. When you try the voice, the actor walks on stage and performs.</p></div>
+    <img class="scena-app" src="app-palco.webp" width="1400" height="636" loading="lazy" alt="La Nonna cantastorie sul palco di Voxarium recita la battuta scritta nella nuvoletta">
   </section>
   <section class="studio">
     <img src="app-studio.webp" width="1101" height="786" loading="lazy" alt="Lo studio di Voxarium: un copione con voce, tono e due versioni registrate per ogni battuta">

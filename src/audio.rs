@@ -211,6 +211,33 @@ pub struct Segno {
     pub e: Vec<f32>,
 }
 
+/// Intonazione media in hertz, dai soli tratti in cui la voce vibra.
+pub fn intonazione(x: &[f32]) -> Option<f32> {
+    const R: usize = 8000;
+    const FIN: usize = 360;
+    const LAG: usize = R / 65;
+    let x = ricampiona(x, SR, R as u32).ok()?;
+    let mut v: Vec<f32> = Vec::new();
+    for i in (0..x.len().saturating_sub(FIN + LAG)).step_by(400) {
+        let a = &x[i..i + FIN];
+        let ea: f32 = a.iter().map(|v| v * v).sum();
+        if ea / (FIN as f32) < 1e-4 {
+            continue;
+        }
+        let corr: Vec<f32> = (0..=LAG).map(|lag| {
+            let b = &x[i + lag..i + lag + FIN];
+            let eb: f32 = b.iter().map(|v| v * v).sum();
+            a.iter().zip(b).map(|(p, q)| p * q).sum::<f32>() / (ea * eb).sqrt().max(1e-9)
+        }).collect();
+        let max = corr[R / 420..].iter().fold(0f32, |m, v| m.max(*v));
+        if max > 0.6 && let Some(l) = (R / 420 + 1..LAG).find(|&l| corr[l] > 0.9 * max && corr[l] >= corr[l - 1] && corr[l] >= corr[l + 1]) {
+            v.push(R as f32 / l as f32);
+        }
+    }
+    v.sort_by(f32::total_cmp);
+    v.get(v.len() / 2).copied()
+}
+
 pub fn segno(x: &[f32], punti: usize) -> Segno {
     const R: usize = 8000;
     let Ok(x) = ricampiona(x, SR, R as u32) else { return Segno::default() };

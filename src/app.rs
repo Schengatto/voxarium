@@ -91,6 +91,9 @@ pub struct Voce {
     /// Inchiostro con cui l'interfaccia la disegna: assegnato una volta sola.
     #[serde(default)]
     pub colore: usize,
+    /// Chi la recita sul palco, da 1 a 72. Zero: ancora da assegnare.
+    #[serde(default)]
+    pub personaggio: u8,
     #[serde(default = "italiano")]
     pub lingua: String,
 }
@@ -607,16 +610,17 @@ impl App {
         v.sort_by_key(|v| v.nome.to_lowercase());
         v
     }
-    pub fn salva_voce(&self, nome: &str, x: &[f32], testo: &str, descrizione: &str, lingua: &str) -> Result<()> {
+    pub fn salva_voce(&self, nome: &str, x: &[f32], testo: &str, descrizione: &str, lingua: &str, personaggio: u8) -> Result<()> {
         let d = self.cartella_voce(nome)?;
         let usati: Vec<usize> = self.voci().iter().map(|v| v.colore % 6).collect();
         let colore = (0..6).min_by_key(|c| usati.iter().filter(|u| *u == c).count()).unwrap_or(0);
+        let personaggio = if personaggio > 0 { personaggio } else { self.suggerisci(nome, descrizione, audio::intonazione(x)) };
         let mut x = audio::rifila(x);
         audio::volume(&mut x, -20.0)?;
         scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
         scrivi_json(
             &d.join("voce.json"),
-            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, lingua: testo::lingua_valida(lingua) },
+            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua) },
         )?;
         if self.impostazioni.lock().unwrap().voce.is_empty() {
             let n = nome_valido(nome)?;
@@ -624,6 +628,19 @@ impl App {
         }
         self.cambiato();
         Ok(())
+    }
+    pub fn suggerisci(&self, nome: &str, descrizione: &str, hz: Option<f32>) -> u8 {
+        let usati: Vec<u8> = self.voci().iter().filter(|v| v.nome != nome).map(|v| v.personaggio).collect();
+        crate::personaggi::scegli(nome, descrizione, hz, &usati)
+    }
+    /// Voci nate prima dei personaggi, o copiate a mano nella cartella.
+    pub fn assegna_personaggi(&self) {
+        for mut v in self.voci().into_iter().filter(|v| crate::personaggi::di(v.personaggio).is_none()) {
+            let Ok(d) = self.cartella_voce(&v.nome) else { continue };
+            let hz = audio::leggi(&d.join("riferimento.wav")).ok().and_then(|x| audio::intonazione(&x));
+            v.personaggio = self.suggerisci(&v.nome, &v.descrizione, hz);
+            let _ = scrivi_json(&d.join("voce.json"), &v);
+        }
     }
     /// Frasi d'esempio gia' registrate: impronta -> {tono, lingua, testo, durata, segno}.
     pub fn provini(&self, nome: &str) -> Value {

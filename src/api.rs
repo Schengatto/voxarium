@@ -34,6 +34,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/icona.png", get(|| async { ([(header::CONTENT_TYPE, "image/png")], include_bytes!("../risorse/icona.png").as_slice()) }))
         .route("/app.webmanifest", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json")], include_str!("../ui/app.webmanifest")) }))
         .route("/maschere.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/maschere.js")) }))
+        .route("/personaggio/{n}", get(personaggio))
         .route("/esempi.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/esempi.js")) }))
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
@@ -87,6 +88,13 @@ async fn font(P(n): P<String>) -> Response {
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     ([(header::CONTENT_TYPE, if n.ends_with("webp") { "image/webp" } else { "font/woff2" }), (header::CACHE_CONTROL, "max-age=86400")], b).into_response()
+}
+
+async fn personaggio(P(n): P<String>) -> Response {
+    match n.strip_suffix(".webp").and_then(|n| n.parse().ok()).and_then(crate::personaggi::figura) {
+        Some(b) => ([(header::CONTENT_TYPE, "image/webp"), (header::CACHE_CONTROL, "max-age=86400")], b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn blocca<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
@@ -224,7 +232,7 @@ async fn clona(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, 
             let lingua = lingua_valida(q.get("lingua").map_or("it", String::as_str));
             app.accoda(tr!("Clono la voce {nome}", "Cloning the voice {nome}"), move |app| {
                 let testo = if testo.is_empty() { app.trascrivi(&x, &lingua)? } else { testo };
-                app.salva_voce(&nome, &x, &testo, "", &lingua)
+                app.salva_voce(&nome, &x, &testo, "", &lingua, 0)
             })?;
             Ok(json!({}))
         })
@@ -304,6 +312,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         }
         "registro" => Ok(json!({"righe": &*app.registro.lock().unwrap()})),
         "tutto" => Ok(json!({
+            "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
             "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
@@ -396,6 +405,10 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             if testo.is_empty() {
                 bail!(tr!("Scrivi che cosa deve dire.", "Type what it should say."));
             }
+            let personaggio = match c["personaggio"].as_u64() {
+                Some(n) if crate::personaggi::esiste(n) => n as u8,
+                _ => app.suggerisci(&nome, &descr, None),
+            };
             let o: Opzioni = tipo::<Opzioni>(&c["opzioni"]).unwrap_or_default().limita();
             app.accoda(tr!("Creo la voce {nome}", "Creating the voice {nome}"), move |app| {
                 let d = app.cartella_voce(&nome)?.join("candidati");
@@ -403,7 +416,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                     app.butta(&d)?;
                 }
                 std::fs::create_dir_all(&d)?;
-                let mut info = json!({"testo": testo, "descrizione": descr, "lingua": lingua, "quante": quante, "candidati": []});
+                let mut info = json!({"testo": testo, "descrizione": descr, "lingua": lingua, "quante": quante, "personaggio": personaggio, "candidati": []});
                 let salva = |i: &Value| scrivi(&d.join("info.json"), i.to_string());
                 salva(&info)?;
                 app.vedi(|v| (v.totale, v.soggetto) = (quante as usize, nome.clone()));
@@ -436,7 +449,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let d = app.cartella_voce(s(&c, "nome"))?.join("candidati");
             let i: Value = serde_json::from_slice(&std::fs::read(d.join("info.json"))?)?;
             let x = audio::leggi(&d.join(format!("{}.wav", c["n"].as_u64().unwrap_or(0))))?;
-            app.salva_voce(s(&c, "nome"), &x, s(&i, "testo"), s(&i, "descrizione"), s(&i, "lingua"))?;
+            app.salva_voce(s(&c, "nome"), &x, s(&i, "testo"), s(&i, "descrizione"), s(&i, "lingua"), i["personaggio"].as_u64().unwrap_or(0) as u8)?;
             ok
         }
         "cambia_voce" => {
@@ -446,6 +459,22 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 v.lingua = lingua_valida(s(&c, "lingua"));
             }
             scrivi(&app.cartella_voce(&v.nome)?.join("voce.json"), serde_json::to_string_pretty(&v)?)?;
+            app.cambiato();
+            ok
+        }
+        "suggerisci" => Ok(json!({"personaggio": app.suggerisci(s(&c, "nome"), s(&c, "descrizione"), None)})),
+        "cambia_personaggio" => {
+            let n = c["personaggio"].as_u64().filter(|n| crate::personaggi::esiste(*n)).context(tr!("Questo personaggio non esiste.", "This character doesn't exist."))?;
+            let d = app.cartella_voce(s(&c, "nome"))?;
+            // Una voce finita, oppure proposte ancora da scegliere.
+            let f = [d.join("voce.json"), d.join("candidati/info.json")].into_iter().find(|f| f.exists())
+                .context(tr!("Questa voce non esiste più.", "This voice no longer exists."))?;
+            if app.occupata() && f.ends_with("info.json") {
+                bail!(tr!("Aspetta che le proposte siano pronte.", "Wait until the proposals are ready."));
+            }
+            let mut v: Value = serde_json::from_slice(&std::fs::read(&f)?)?;
+            v["personaggio"] = json!(n);
+            scrivi(&f, serde_json::to_string_pretty(&v)?)?;
             app.cambiato();
             ok
         }
@@ -618,7 +647,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let i = app.impostazioni.lock().unwrap().voce.clone();
             Ok(json!({
                 "voci": app.voci().iter().map(|v| json!({"nome": v.nome, "predefinita": v.nome == i,
-                    "lingua": v.lingua,
+                    "lingua": v.lingua, "personaggio": crate::personaggi::di(v.personaggio).map(|p| &p.en),
                     "descrizione": if v.descrizione.is_empty() { "cloned from a recording" } else { &v.descrizione }})).collect::<Vec<_>>(),
                 "toni": app.toni().iter().map(|(k, v)| json!({"nome": tono_en(k).unwrap_or(k), "indicazione": v})).collect::<Vec<_>>(),
                 "lingue": LINGUE.iter().map(|(c, n)| (c.to_string(), json!(n))).collect::<Map<_, _>>(), "modello_installato": app.modello().is_some(), "controllo_parole": app.modello_orecchio().is_some(),

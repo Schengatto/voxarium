@@ -8,6 +8,7 @@ mod demone;
 mod mcp;
 mod motore;
 mod orecchio;
+mod personaggi;
 mod scarica;
 mod testo;
 
@@ -61,6 +62,7 @@ type Avviata = (u16, std::sync::Arc<app::App>, tokio::runtime::Runtime);
 fn server() -> Result<Avviata> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(3).enable_all().build()?;
     let stato = app::App::nuova(rt.handle().clone())?;
+    stato.assegna_personaggi();
     let ascolto = rt.block_on(async {
         match tokio::net::TcpListener::bind(("127.0.0.1", PORTA)).await {
             Ok(l) => Ok(l),

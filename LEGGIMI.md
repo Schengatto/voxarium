@@ -19,6 +19,12 @@ inquadra il codice QR e aggiungi la pagina alla schermata Home. Serve la stessa 
 
 Al primo avvio scegli dove salvare i modelli (circa 6 GB). Serve una scheda video con Vulkan e circa 10 GB di memoria libera.
 
+## I personaggi
+
+Ogni voce ha un attore, scelto fra 72 in base a età, sesso, timbro e stile che hai chiesto (per una voce clonata conta l'intonazione della
+registrazione). Puoi cambiarlo quando vuoi: è solo l'aspetto, la voce resta la stessa. Quando provi una voce il suo personaggio sale sul palco
+e recita, con il testo nella nuvoletta. Nello Studio, ascoltando tutto il copione, gli attori si danno il cambio.
+
 ## Condividere le voci
 
 "Esporta un set" crea un file `.voxarium` con le voci scelte. Chi lo riceve usa "Importa un set" o lo trascina nella pagina Voci.

@@ -99,7 +99,7 @@ fn usa(porta: impl Fn() -> Result<u16>, nome: &str, a: &Value) -> Result<Value> 
         "list_voices" => {
             let v = chiama(porta, "mcp_voci", &json!({}))?;
             let voci: Vec<Value> = v["voci"].as_array().into_iter().flatten()
-                .map(|x| json!({"name": x["nome"], "description": x["descrizione"], "language": x["lingua"], "default": x["predefinita"]})).collect();
+                .map(|x| json!({"name": x["nome"], "description": x["descrizione"], "language": x["lingua"], "character": x["personaggio"], "default": x["predefinita"]})).collect();
             let toni: Vec<Value> = v["toni"].as_array().into_iter().flatten()
                 .map(|x| json!({"name": x["nome"], "direction": x["indicazione"]})).collect();
             let mut r = json!({"voices": voci, "tones": toni, "languages": v["lingue"], "model_installed": v["modello_installato"],
