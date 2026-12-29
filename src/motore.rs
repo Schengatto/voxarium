@@ -167,7 +167,7 @@ fn scrivi(p: &Path, x: &[f32], sr: u32) -> Result<(), Error> {
 fn finto() -> Result<()> {
     let (tx, rx) = mpsc::channel::<Lavoro>();
     std::thread::spawn(move || ascolta(tx));
-    di(json!({"gpu": "Scheda di prova"}));
+    di(json!({"gpu": "Test engine"}));
     di(json!({"fase": "carico"}));
     std::thread::sleep(Duration::from_millis(1500));
     di(json!({"fase": "scaldo"}));

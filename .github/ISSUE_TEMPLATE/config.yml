@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem
+    url: https://github.com/Schengatto/voxarium/security/advisories/new
+    about: Report it privately, not in an issue
+  - name: Commercial use
+    url: https://enricoschintu.com
+    about: The license covers noncommercial use only. Contact the author for anything else

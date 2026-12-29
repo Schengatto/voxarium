@@ -1,0 +1,42 @@
+name: Bug report
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what you got instead. Screenshots help.
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Voices
+        2. Press Invent a voice
+        3. ...
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Voxarium version
+      description: From `voxarium status`, or the release you downloaded
+    validations: { required: true }
+  - type: dropdown
+    id: system
+    attributes:
+      label: System
+      options: [Windows 11, Windows 10, Linux, macOS (built from source)]
+    validations: { required: true }
+  - type: input
+    id: gpu
+    attributes:
+      label: Graphics card and video memory
+      placeholder: NVIDIA GeForce RTX 4070, 12 GB
+  - type: textarea
+    id: details
+    attributes:
+      label: Technical details
+      description: While a job runs, press Details in the bar at the bottom and paste the text here. Remove anything private.
+      render: text

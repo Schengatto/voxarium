@@ -2,10 +2,13 @@
 name = "voxarium"
 version = "1.0.0"
 edition = "2024"
-rust-version = "1.89"
+rust-version = "1.92"
 authors = ["Enrico Schintu (https://enricoschintu.com)"]
-license = "MIT OR Apache-2.0"
-description = "Voci espressive in trenta lingue, generate sul tuo PC"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "Expressive voices in 30 languages, generated on your own computer"
+repository = "https://github.com/Schengatto/voxarium"
+homepage = "https://schengatto.github.io/voxarium/"
+publish = false
 
 [dependencies]
 anyhow = "1"
