@@ -80,9 +80,14 @@ fn test_server() -> Option<String> {
 pub fn reachable() -> bool {
     !crate::app::finto() || test_server().is_some()
 }
+/// The certificates the system trusts, so downloads also work behind an antivirus or a company proxy that checks the traffic.
+pub fn system_certificates() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build()
+}
 fn client() -> ureq::Agent {
     ureq::Agent::config_builder()
         .https_only(test_server().is_none())
+        .tls_config(system_certificates())
         .timeout_connect(Some(Duration::from_secs(15)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
         .user_agent(format!("voxarium/{VERSION}"))

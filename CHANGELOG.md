@@ -5,6 +5,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Downloads and updates also work behind an antivirus or a company proxy that checks the traffic with its own certificate.
+
 ## [1.0.0] - 2026-12-29
 
 The first public release, for Windows and Linux. Extract the package and open the program: the models, 6.3 GB, are downloaded on first start.

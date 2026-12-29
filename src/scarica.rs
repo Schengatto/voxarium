@@ -67,7 +67,8 @@ fn agente() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
-        .user_agent("voxarium/1.0")
+        .user_agent(format!("voxarium/{}", crate::update::VERSION))
+        .tls_config(crate::update::system_certificates())
         .build()
         .into()
 }
