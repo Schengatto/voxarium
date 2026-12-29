@@ -33,7 +33,7 @@ tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
 mp3lame-encoder = "0.3"
 realfft = "3"
 fs4 = "0.13"
-base64 = "0.22"
+base64 = "0.23"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 semver = "1"
 flacenc = "0.5"
