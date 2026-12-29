@@ -80,14 +80,28 @@ jobs:
         run: .github/scripts/package.sh ${{ matrix.os }} notices/THIRD-PARTY.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: ${{ matrix.file }}
           path: dist/${{ matrix.file }}
+          # The package as it is, not inside another zip.
+          archive: false
           if-no-files-found: error
+
+  packages:
+    name: Packages
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: voxarium-*, path: dist, merge-multiple: true, skip-decompress: true }
+      - name: Check that the program is directly inside each package
+        run: |
+          ls -l dist
+          unzip -l dist/voxarium-windows.zip | grep -q ' Voxarium/voxarium.exe$'
+          tar tzf dist/voxarium-linux.tar.gz | grep -qx voxarium/voxarium
 
   release:
     name: Release
     if: inputs.publish && github.ref == 'refs/heads/main'
-    needs: build
+    needs: packages
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -95,7 +109,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with: { pattern: voxarium-*, path: dist, merge-multiple: true }
+        with: { pattern: voxarium-*, path: dist, merge-multiple: true, skip-decompress: true }
       # Creates the tag on this exact commit. Fails if the version was already published or has no notes in the changelog.
       - name: Publish
         env:
