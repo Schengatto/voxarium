@@ -29,7 +29,7 @@ burn = { version = "0.20.1", default-features = false, features = ["wgpu", "std"
 candle-core = "0.11"
 candle-nn = "0.11"
 candle-transformers = "0.11"
-tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 mp3lame-encoder = "0.3"
 realfft = "3"
 fs4 = "0.13"
