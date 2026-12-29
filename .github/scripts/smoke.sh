@@ -18,7 +18,7 @@ agent() { printf '%s\n%s\n' "$init" "$list" | timeout 60 "$exe" mcp; }
 agent > second.txt & second=$!
 first=$(agent) || fail "The first agent failed or hung"
 wait $second || fail "The second agent failed or hung"
-grep -q storyteller <<< "$first" || fail "The first agent got no tones"
+grep -q storyteller <<< "$first" || fail "The first agent got no tones: $(tail -c 300 <<< "$first" | tr '\n' ' ')"
 grep -q storyteller second.txt || fail "The second agent got no tones"
 rm second.txt
 
