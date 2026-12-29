@@ -26,7 +26,10 @@ pub fn same(a: &str, b: &str) -> bool {
 
 /// The secret, if the service has already created it.
 pub fn token() -> Option<String> {
-    std::fs::read_to_string(dati().join(FILE)).ok().map(|t| t.trim().to_string()).filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit()))
+    read(&dati().join(FILE))
+}
+fn read(file: &Path) -> Option<String> {
+    std::fs::read_to_string(file).ok().map(|t| t.trim().to_string()).filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 /// Called once by the service: closes the data folder to other users and creates the secret the first time.
 pub fn prepare() -> Result<String> {
@@ -37,12 +40,33 @@ pub fn prepare() -> Result<String> {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700)).with_context(|| tr!("Non posso proteggere {}", "Can't protect {}", d.display()))?;
     }
-    if let Some(t) = token() {
+    create(&d.join(FILE), token)
+}
+/// Two programs that start together must end up with the same secret: only one can create the file, the other waits for it.
+fn create(file: &Path, read: impl Fn() -> Option<String>) -> Result<String> {
+    if let Some(t) = read() {
         return Ok(t);
     }
-    let t = random();
-    crate::app::scrivi(&d.join(FILE), &t)?;
-    Ok(t)
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(file) {
+        Ok(mut f) => {
+            let t = random();
+            std::io::Write::write_all(&mut f, t.as_bytes())?;
+            Ok(t)
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            for _ in 0..100 {
+                if let Some(t) = read() {
+                    return Ok(t);
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            // Not half written: damaged. Everyone will have to open Voxarium again.
+            let t = random();
+            crate::app::scrivi(file, &t)?;
+            Ok(t)
+        }
+        Err(e) => Err(e).with_context(|| tr!("non posso scrivere {}", "can't write {}", file.display())),
+    }
 }
 /// What the browser keeps instead of the secret itself.
 pub fn cookie(token: &str) -> String {
@@ -116,6 +140,18 @@ mod tests {
         let c = new_code();
         assert!(!redeem("") && !redeem("wrong"));
         assert!(redeem(&c) && !redeem(&c));
+    }
+    #[test]
+    fn programs_that_start_together_share_the_secret() {
+        let d = std::env::temp_dir().join(format!("voxarium-{}", random()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join(FILE);
+        let all: Vec<String> = std::thread::scope(|s| {
+            let t: Vec<_> = (0..16).map(|_| s.spawn(|| create(&f, || read(&f)).unwrap())).collect();
+            t.into_iter().map(|t| t.join().unwrap()).collect()
+        });
+        assert!(all.iter().all(|t| *t == all[0]));
+        std::fs::remove_dir_all(d).unwrap();
     }
     #[test]
     fn network_and_relative_folders_are_refused() {
