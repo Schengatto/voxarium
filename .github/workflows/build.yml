@@ -74,6 +74,8 @@ jobs:
           cargo build --release --locked 2>&1 | tee build.log || { grep -m5 -A6 -E '^error' build.log | sed 's/^/::error::/'; exit 1; }
       - name: Start the program
         run: .github/scripts/smoke.sh "./target/release/${{ matrix.exe }}"
+      - name: Update from the published versions
+        run: python .github/scripts/update.py "./target/release/${{ matrix.exe }}" 1.0.0 1.1.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: notices, path: notices }
       - name: Package

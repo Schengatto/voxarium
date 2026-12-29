@@ -15,6 +15,11 @@ fn file_porta() -> PathBuf {
     app::dati().join("porta")
 }
 
+/// Where the service answered last time. The versions before 1.1.1 only wrote the first file, and delete it when they close.
+pub fn last_port() -> Option<u16> {
+    [file_porta(), app::dati().join("last-port")].iter().find_map(|f| std::fs::read_to_string(f).ok()?.trim().parse().ok()).filter(|p| *p >= 1024)
+}
+
 /// Porta e versione del demone in funzione.
 pub fn attivo() -> Option<(u16, String)> {
     let p = std::fs::read_to_string(file_porta()).ok()?.trim().parse().ok()?;
@@ -30,6 +35,7 @@ pub fn avvia(after_update: bool) -> Result<()> {
     let blocco = std::fs::File::create(app::dati().join("demone.lock"))?;
     // Due agenti che partono insieme non devono creare due demoni. Il sistema toglie il blocco anche dopo un arresto brusco.
     // Dopo un aggiornamento si aspetta che il vecchio programma esca.
+    let before = if after_update { last_port() } else { None };
     let mut attese = if after_update { 300 } else { 0 };
     while !matches!(fs4::fs_std::FileExt::try_lock_exclusive(&blocco), Ok(true)) {
         if attese == 0 {
@@ -44,8 +50,9 @@ pub fn avvia(after_update: bool) -> Result<()> {
     update::mark_data()?;
     update::clean();
     update::tell_windows();
-    let (porta, stato, _rt) = crate::server(token)?;
+    let (porta, stato, _rt) = crate::server(token, before)?;
     app::scrivi(&file_porta(), porta.to_string())?;
+    let _ = app::scrivi(&app::dati().join("last-port"), porta.to_string());
     println!("Voxarium: http://127.0.0.1:{porta}");
     let mut next_check = Instant::now() + Duration::from_secs(20);
     loop {

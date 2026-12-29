@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-29
+
+### Fixed
+
+- After an update the open window could wait forever for the old version, when the service came back at another address. Now the service keeps its
+  address, and the window follows it if it changes. Updating from an earlier version is fixed too.
+- When port 8765 belongs to another program, Voxarium keeps the same port at every start, so the address given to the agents stays valid.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
@@ -67,6 +75,7 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.1.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.1.1...main
+[1.1.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.0.0

@@ -74,15 +74,30 @@ fn main() {
 
 type Avviata = (u16, std::sync::Arc<app::App>, tokio::runtime::Runtime);
 
-fn server(token: String) -> Result<Avviata> {
+/// `before`: the port of the version that this one replaces. The windows and the agents still open are looking for it there.
+fn server(token: String, before: Option<u16>) -> Result<Avviata> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(3).enable_all().build()?;
     let stato = app::App::nuova(rt.handle().clone(), token)?;
     stato.assegna_personaggi();
     let ascolto = rt.block_on(async {
-        match tokio::net::TcpListener::bind(("127.0.0.1", PORTA)).await {
-            Ok(l) => Ok(l),
-            Err(_) => tokio::net::TcpListener::bind(("127.0.0.1", 0)).await,
+        let on = |p: u16| tokio::net::TcpListener::bind(("127.0.0.1", p));
+        // The system can take a while to give back the port of a program that has just closed.
+        for _ in 0..before.map_or(0, |_| 100) {
+            if let Ok(l) = on(before.unwrap_or(PORTA)).await {
+                return Ok(l);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
         }
+        if let Ok(l) = on(PORTA).await {
+            return Ok(l);
+        }
+        // Taken by another program: keep the port of last time, so the addresses given to the agents stay valid.
+        if let Some(p) = demone::last_port()
+            && let Ok(l) = on(p).await
+        {
+            return Ok(l);
+        }
+        on(0).await
     }).context(tr!("Non riesco ad aprire una porta locale", "Can't open a local port"))?;
     let porta = ascolto.local_addr()?.port();
     LOCAL_PORT.store(porta, std::sync::atomic::Ordering::Relaxed);
@@ -172,7 +187,10 @@ fn apri() -> Result<()> {
         .with_url(&url)
         .with_background_color((240, 232, 216, 255))
         .with_ipc_handler(move |r| {
-            let _ = messaggi.send_event(r.into_body());
+            // Where to go is decided only by this program, never by the page.
+            if !r.body().starts_with("go ") {
+                let _ = messaggi.send_event(r.into_body());
+            }
         })
         // I collegamenti esterni vanno nel browser, non in una seconda finestra dell'app.
         .with_new_window_req_handler(|url, _| {
@@ -191,10 +209,30 @@ fn apri() -> Result<()> {
             return Ok(());
         }
     };
+    // The service can move to another port, after an update or a restart: the window follows it.
+    let news = ev.create_proxy();
+    std::thread::spawn(move || {
+        let mut here = url.rsplit(':').next().and_then(|t| t.split('/').next()).and_then(|t| t.parse::<u16>().ok());
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            if let Some((p, _)) = demone::attivo()
+                && Some(p) != here
+                && let Ok(u) = demone::link(p)
+            {
+                here = Some(p);
+                if news.send_event(format!("go {u}")).is_err() {
+                    return;
+                }
+            }
+        }
+    });
     ev.run(move |e, _, flusso| {
         *flusso = ControlFlow::Wait;
         match e {
             Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => *flusso = ControlFlow::Exit,
+            Event::UserEvent(m) if m.starts_with("go http://127.0.0.1:") => {
+                let _ = vista.load_url(&m[3..]);
+            }
             Event::UserEvent(m) if m == "chiudi" => *flusso = ControlFlow::Exit,
             // Il selettore di cartelle si apre da qui: dal demone resterebbe nascosto dietro la finestra.
             Event::UserEvent(m) if m == "cartella" => {

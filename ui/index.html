@@ -506,9 +506,9 @@ const mostraReg=prova(async()=>{registroAperto=!registroAperto;$('#registro').hi
 async function leggiReg(){if(!registroAperto)return;const r=$('#registro'),t=(await api('registro')).righe.join('\n')||_('Ancora nessun messaggio dal motore.','No messages from the engine yet.');if(r.textContent!==t){r.textContent=t;r.scrollTop=1e9}}
 async function carica(){const primo=!T;T=await api('tutto');if(primo){const u=T.remoto?ricorda.get('lingua'):T.impostazioni.lingua;if(u)EN=u==='en';else if(!T.remoto)await api('impostazioni',{lingua:EN?'en':'it'})}if(!T.progetti.includes(nomeP)){const u=ricorda.get('progetto');nomeP=T.progetti.includes(u)?u:T.progetti[0]||null;P=null}if(nomeP&&!P)P=await api('progetto',{nome:nomeP})}
 async function ricarica(){await invia();P=null;await carica();disegna()}
-let giro=null,dentro=null;
+let giro=null,dentro=null,silenzio=null;
 const firmaT=()=>JSON.stringify([T.voci,T.bozze,T.toni,T.impostazioni,T.progetti]);
-const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{const prima=S;S=await api('stato');if(!T)await carica();disegnaInstalla();disegnaCabina();disegnaVersione();mostraTermini();await leggiReg();
+const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{const prima=S;S=await api('stato');silenzio=null;if(!T)await carica();disegnaInstalla();disegnaCabina();disegnaVersione();mostraTermini();await leggiReg();
  if(nErr!==null&&S.n_errore!==nErr)avvisa(S.errore);nErr=S.n_errore;let rifai=false;
  for(const p of Object.values(prove))for(const f of[...p.fatte])if(!f.segno&&S.ora!==f.id){const r=await api('esito_prova',{id:f.id});if(r){f.segno=r.segno;if(vista==='voce'){disegna();if(p.fatte[0]===f)$('.risultato button.tratto')?.click()}}else if(!S.titolo&&!S.coda){p.fatte.splice(p.fatte.indexOf(f),1);rifai=vista==='voce'}}
  if(S.versione!==versione){const primo=!versione;versione=S.versione;if(!primo){const v=firmaT(),n=nomeP;T=await api('tutto');const cambiate=firmaT()!==v;if(P&&!sporco&&T.progetti.includes(n)){const r=await api('progetto',{nome:n});if(n===nomeP)unisci(r)}if(cambiate&&['voci','inventa','voce'].includes(vista))rifai=true}}
@@ -516,7 +516,7 @@ const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{cons
  /* non ridisegnare sotto le dita di chi scrive */
  if(rifai&&!(document.activeElement?.matches('#palco textarea,#palco input,#palco select')&&vista==='voce'))disegna();
  if(S.titolo||S.coda)attesa=250;else if(!$('#installa').hidden)attesa=400}
- catch(e){S?.update?.phase!=='installing'&&$('#avviso').hidden&&avvisa(/fetch|load/i.test(e.message)?spento():e.message)}finally{dentro=null;giro=setTimeout(guarda,attesa)}})();
+ catch(e){silenzio??=Date.now();const lungo=Date.now()-silenzio>30000;if((S?.update?.phase!=='installing'||lungo)&&$('#avviso').hidden)avvisa(/fetch|load/i.test(e.message)?S?.update?.phase==='installing'?_('L’aggiornamento è stato installato, ma questa finestra non trova la nuova versione. Chiudila e riapri Voxarium.','The update was installed, but this window can’t find the new version. Close it and open Voxarium again.'):spento():e.message)}finally{dentro=null;giro=setTimeout(guarda,attesa)}})();
 addEventListener('beforeunload',()=>{if(sporco)navigator.sendBeacon('/api/salva_progetto',new Blob([JSON.stringify({nome:nomeP,righe:P.righe,opzioni:P.opzioni,output:P.output||''})],{type:'application/json'}))});
 (async()=>{await guarda();if(T)disegna()})();
 </script></body></html>
