@@ -18,7 +18,7 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "macros"] }
 axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 ureq = { version = "3", features = ["json"] }
 fastrand = "2"
-getrandom = "0.3"
+getrandom = "0.4"
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 ebur128 = "0.1"
 regex = "1"
