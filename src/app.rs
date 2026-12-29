@@ -74,12 +74,14 @@ pub struct Impostazioni {
     /// Accesso dal telefono nella rete di casa.
     pub telefono: bool,
     pub chiave: String,
+    /// Date of the terms of use that were accepted.
+    pub terms: String,
     /// Look for new versions once a day.
     pub check_updates: bool,
 }
 impl Default for Impostazioni {
     fn default() -> Self {
-        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), check_updates: true }
+        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true }
     }
 }
 
@@ -897,6 +899,14 @@ impl App {
     }
 
     /// Sposta nel cestino dell'app invece di cancellare.
+    /// Copies of a voice that were deleted earlier, all at once.
+    pub fn svuota_cestino(&self, nome: &str) {
+        for e in std::fs::read_dir(dati().join("cestino")).into_iter().flatten().flatten() {
+            if e.file_name().to_str().and_then(|n| n.split_once('_')).is_some_and(|(_, n)| n == nome) {
+                let _ = std::fs::remove_dir_all(e.path());
+            }
+        }
+    }
     pub fn butta(&self, p: &Path) -> Result<()> {
         let c = dati().join("cestino");
         std::fs::create_dir_all(&c)?;

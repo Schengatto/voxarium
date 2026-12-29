@@ -78,6 +78,12 @@ jobs:
         with: { name: notices, path: notices }
       - name: Package
         run: .github/scripts/package.sh ${{ matrix.os }} notices/THIRD-PARTY.txt
+      - name: Installer
+        if: matrix.os == 'windows'
+        run: .github/scripts/installer.sh dist/installer dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: matrix.os == 'windows'
+        with: { path: dist/voxarium-setup.exe, archive: false, if-no-files-found: error }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           path: dist/${{ matrix.file }}
@@ -95,6 +101,7 @@ jobs:
       - name: Check that the program is directly inside each package
         run: |
           ls -l dist
+          test -s dist/voxarium-setup.exe
           unzip -l dist/voxarium-windows.zip | grep -q ' Voxarium/voxarium.exe$'
           tar tzf dist/voxarium-linux.tar.gz | grep -qx voxarium/voxarium
 
@@ -118,7 +125,7 @@ jobs:
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           .github/scripts/release-notes.sh "$version" > notes.md
           ! gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || { echo "::error::Version $version is already published"; exit 1; }
-          (cd dist && sha256sum voxarium-windows.zip voxarium-linux.tar.gz > SHA256SUMS.txt)
+          (cd dist && sha256sum voxarium-setup.exe voxarium-windows.zip voxarium-linux.tar.gz > SHA256SUMS.txt)
           case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Voxarium $version" --notes-file notes.md $kind \
-            dist/voxarium-windows.zip dist/voxarium-linux.tar.gz dist/SHA256SUMS.txt
+            dist/voxarium-setup.exe dist/voxarium-windows.zip dist/voxarium-linux.tar.gz dist/SHA256SUMS.txt

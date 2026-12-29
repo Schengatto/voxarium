@@ -35,12 +35,14 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/update.rs` | Version, update check and installation, format of the data |
 | `src/audio.rs` | Resampling, loudness, trimming, pitch |
 | `src/tuning.rs` | Shaping of a voice: tone, pace, room and the other effects |
-| `src/output.rs` | Output profiles and encoders |
+| `src/output.rs` | Output profiles and encoders, notes in the files, check of a file |
+| `src/watermark.rs` | The mark inside the sound, and its detection |
 | `src/testo.rs` | Sentence splitting, Italian numbers, comparison with the transcription |
 | `src/scarica.rs` | Model download with resume and checksum |
 | `src/condividi.rs` | `.voxarium` voice sets |
 | `src/personaggi.rs` | The 72 characters and how one is chosen |
-| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views |
+| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views, `sample.js` the choice of the sample, `spectrum.js` the spectrum |
+| `installer/` | Windows installer, for Inno Setup |
 | `site/` | Download page |
 | `vendor/` | Two patched libraries, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
 

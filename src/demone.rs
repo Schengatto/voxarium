@@ -43,6 +43,7 @@ pub fn avvia(after_update: bool) -> Result<()> {
     update::check_data()?;
     update::mark_data()?;
     update::clean();
+    update::tell_windows();
     let (porta, stato, _rt) = crate::server(token)?;
     app::scrivi(&file_porta(), porta.to_string())?;
     println!("Voxarium: http://127.0.0.1:{porta}");
@@ -135,6 +136,13 @@ pub fn network(what: Option<&str>) -> Result<()> {
     };
     let on = v["attivo"] == true;
     println!("{}", serde_json::to_string_pretty(&if on { json!({"network": true, "open_in_a_browser": v["url"], "agents": v["mcp"]}) } else { json!({"network": false}) })?);
+    Ok(())
+}
+/// `voxarium check <file>`: was this audio made with Voxarium?
+pub fn check(file: Option<&str>) -> Result<()> {
+    console();
+    let Some(f) = file else { bail!("Use: voxarium check <audio file>") };
+    println!("{}", serde_json::to_string_pretty(&crate::output::origin(&std::fs::read(f)?))?);
     Ok(())
 }
 /// `voxarium update`: looks for a new version and installs it.
@@ -294,7 +302,7 @@ pub fn comando(quale: &str) -> Result<()> {
                 voxarium mcp --server http://<server>:8766\n                    the same, with the voices of another computer; the key goes in VOXARIUM_KEY\n\
                 voxarium network [on|off]\n                    share this computer's voices with the other devices of the network\n\
                 voxarium status     show the state of the service, as JSON\nvoxarium link       print a link that opens the interface once\n\
-                voxarium stop       stop the service\nvoxarium update     install the latest version\nvoxarium --version  print the version");
+                voxarium stop       stop the service\nvoxarium check <file>\n                    tell whether an audio file was made with Voxarium\nvoxarium update     install the latest version\nvoxarium --version  print the version");
             return Ok(());
         }
         "link" => {

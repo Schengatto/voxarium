@@ -195,6 +195,21 @@ pub fn clean() {
     }
 }
 
+/// The list of installed apps of Windows shows the version written by the installer: after an update from inside, correct it.
+#[cfg(windows)]
+pub fn tell_windows() {
+    const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B1D0E52-5C2F-4B0E-9C57-0E6F2A7C9D41}_is1";
+    let reg = |a: &[&str]| crate::app::nascosto(std::process::Command::new(crate::access::windows_program("reg.exe")).args(a)).output().ok();
+    let Some(q) = reg(&["query", KEY, "/v", "InstallLocation"]).filter(|o| o.status.success()) else { return };
+    let here = exe().ok().and_then(|e| e.parent().map(|p| p.display().to_string().to_lowercase()));
+    // Only if this is the installed copy, and not another one kept elsewhere.
+    if here.is_some_and(|h| String::from_utf8_lossy(&q.stdout).to_lowercase().contains(&h)) {
+        reg(&["add", KEY, "/v", "DisplayVersion", "/t", "REG_SZ", "/d", VERSION, "/f"]);
+    }
+}
+#[cfg(not(windows))]
+pub fn tell_windows() {}
+
 fn download(version: &str) -> Result<Vec<u8>> {
     let base = test_server().unwrap_or_else(|| "https://github.com".into());
     let base = format!("{base}/{REPOSITORY}/releases/download/v{version}");

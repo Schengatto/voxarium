@@ -21,8 +21,12 @@
 **Invent a voice** builds a description from a sentence: who speaks, age, timbre, language and style. **More control** lets you write the
 description yourself, in English, and change the test line. Voxarium proposes several versions; the one you choose becomes the voice.
 
-**Clone from audio** needs 10 to 20 seconds of one person speaking, without music or noise, from a file or the microphone. Clone a voice only
-if the person agrees.
+**Clone from audio** needs one person speaking, without music or noise, from a file or the microphone. The recording can be long: drag the two
+edges on the waveform to choose the part to use, 10 to 20 seconds is ideal, and listen to it before saving. Under **The exact words of the
+sample** leave the field empty if Whisper is installed, or type what is heard: it is a transcription, not a title. Clone a voice only if the
+person agrees.
+
+**Delete** is on the Voices page and in each voice. It can also skip the bin.
 
 ## Shape the voice
 
@@ -131,6 +135,7 @@ listening.
 | `voxarium link` | Prints a link that opens the interface in a browser, once |
 | `voxarium network [on\|off]` | Shows or changes network access |
 | `voxarium update` | Installs the latest version |
+| `voxarium check <file>` | Tells whether an audio file was made with Voxarium |
 | `voxarium --version` | Prints version and commit |
 
 The HTTP address `http://127.0.0.1:8765/mcp` answers only on this computer, and only with the header shown in **Agents**. If port 8765 is taken, Voxarium uses another one: the **Agents**
@@ -270,6 +275,7 @@ fails, the version you have stays in place. `voxarium update` does the same from
 
 - Voices, projects, settings and connected agents stay as they are. Data saved by a newer version is never opened by an older one.
 - Beta versions, such as 1.2.0-beta.1, are published on GitHub but never offered automatically.
+- The Windows installer can be used to update too: it finds the installed version and asks before replacing it.
 - If the folder of the program is read-only, or on macOS, download the new package and replace the program yourself, after `voxarium stop`.
 
 ## Troubleshooting

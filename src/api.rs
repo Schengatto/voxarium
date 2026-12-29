@@ -43,7 +43,10 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/personaggio/{n}", get(personaggio))
         .route("/shaping.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../ui/shaping.css")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
+        .route("/sample.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/sample.js")) }))
         .route("/spectrum.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/spectrum.js")) }))
+        .route("/legal/{n}", get(legal))
+        .route("/check", post(check))
         .route("/esempi.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/esempi.js")) }))
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
@@ -345,7 +348,7 @@ async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<Ha
             let id = format!("{:03}_{}_{}", i + 1, r.voce.to_lowercase(), words.chars().take(40).collect::<String>());
             z.start_file(format!("{id}.{e}"), opt)?;
             z.write_all(&o.encode(&x)?)?;
-            index.insert(id.clone(), json!({"text": r.testo, "voice": r.voce, "tone": tono_en(&r.tono).unwrap_or(&r.tono), "file": format!("{id}.{e}"),
+            index.insert(id.clone(), json!({"text": r.testo, "voice": r.voce, "ai_generated": true, "tone": tono_en(&r.tono).unwrap_or(&r.tono), "file": format!("{id}.{e}"),
                 "duration": (x.len() as f64 / audio::SR as f64 * 100.0).round() / 100.0}));
         }
         if index.is_empty() {
@@ -356,6 +359,23 @@ async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<Ha
         Ok((format!("{project}.zip"), "application/zip", z.finish()?.into_inner()))
     });
     download(r.await)
+}
+
+/// Was this audio made with Voxarium? The file is examined in memory and forgotten.
+async fn check(corpo: Bytes) -> Response {
+    esito(blocca(move || Ok(json!(crate::output::origin(&corpo)))).await)
+}
+
+/// The documents that come with this version, readable without the internet.
+async fn legal(P(n): P<String>) -> Response {
+    let t = match n.as_str() {
+        "terms" => include_str!("../TERMS.md"),
+        "privacy" => include_str!("../PRIVACY.md"),
+        "license" => include_str!("../LICENSE"),
+        "notices" => include_str!("../THIRD_PARTY_NOTICES.md"),
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], t).into_response()
 }
 
 /// Files made for an agent on another computer.
@@ -396,6 +416,12 @@ async fn clona(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, 
                 bail!(tr!("Il campione dura {s:.0} secondi: servono da 3 a 30, meglio 10-20.", "The sample is {s:.0} seconds long: it should be 3 to 30, ideally 10-20."));
             }
             let lingua = lingua_valida(q.get("lingua").map_or("it", String::as_str));
+            // Un titolo al posto della trascrizione confonde il modello: nessuno parla cosi' piano.
+            let breve = !testo.is_empty() && (testo.chars().count() as f32) < s * if matches!(lingua.as_str(), "zh" | "ja" | "ko") { 1.5 } else { 4.0 };
+            if breve && app.modello_orecchio().is_none() {
+                bail!(tr!("Il testo è troppo corto per {s:.0} secondi di audio: scrivi tutte le parole che si sentono.", "The text is too short for {s:.0} seconds of audio: type every word that is heard."));
+            }
+            let testo = if breve { String::new() } else { testo };
             app.accoda(tr!("Clono la voce {nome}", "Cloning the voice {nome}"), move |app| {
                 let testo = if testo.is_empty() { app.trascrivi(&x, &lingua)? } else { testo };
                 app.salva_voce(&nome, &x, &testo, "", &lingua, 0)
@@ -530,6 +556,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 if let Some(x) = c["voce"].as_str() {
                     i.voce = x.into();
                 }
+                if let Some(x) = c["terms"].as_str() {
+                    i.terms = x.chars().take(20).collect();
+                }
                 if let Some(x) = c["check_updates"].as_bool() {
                     i.check_updates = x;
                 }
@@ -660,7 +689,14 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             if app.occupata() {
                 bail!(tr!("C'è un lavoro in corso: aspetta che finisca o fermalo.", "Something is still running: wait for it to finish or stop it."));
             }
-            app.butta(&app.cartella_voce(s(&c, "nome"))?)?;
+            let d = app.cartella_voce(s(&c, "nome"))?;
+            if c["per_sempre"] == true {
+                // Una voce e' un dato personale: chi l'ha prestata puo' chiedere che sparisca davvero, cestino compreso.
+                std::fs::remove_dir_all(&d).context(tr!("Il file è in uso: chiudi la riproduzione e riprova", "The file is in use: stop playback and try again"))?;
+                app.svuota_cestino(s(&c, "nome"));
+            } else {
+                app.butta(&d)?;
+            }
             if app.impostazioni.lock().unwrap().voce == s(&c, "nome") {
                 let prima = app.voci().first().map(|v| v.nome.clone()).unwrap_or_default();
                 app.salva_impostazioni(|i| i.voce = prima)?;
@@ -975,8 +1011,8 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             velocita: n("velocita", 1.0).clamp(0.5, 2.0), altezza: n("altezza", 0.0).clamp(-6.0, 6.0),
             lufs: out.voice_loudness(), picco: out.peak, ..x.finitura(&tono)
         };
-        let firma = impronta(&json!([x.firma, f, Output { name: String::new(), ..out.clone() }]).to_string());
-        piano.push((id, x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x})));
+        let firma = impronta(&json!([x.firma, f, Output { name: String::new(), ..out.clone() }, "marked"]).to_string());
+        piano.push((id, x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
     }
     let indice = cartella.join("voices.json");
     let vecchio = match crate::network::own_index(&indice) {

@@ -7,7 +7,7 @@ mkdir -p dist
 
 if [ "$os" = windows ]; then dir=$work/Voxarium exe=voxarium.exe; else dir=$work/voxarium exe=voxarium; fi
 mkdir -p "$dir/licenses"
-cp "target/release/$exe" LICENSE NOTICE "$dir/"
+cp "target/release/$exe" LICENSE NOTICE TERMS.md PRIVACY.md "$dir/"
 cp docs/user-guide.md "$dir/USER-GUIDE.md"
 cp THIRD_PARTY_NOTICES.md ui/LICENSE-*.txt "$notices" "$dir/licenses/"
 cp vendor/voxcpm-rs/LICENSE "$dir/licenses/LICENSE-voxcpm-rs.txt"
@@ -16,6 +16,7 @@ lame=$(find "${CARGO_HOME:-$HOME/.cargo}/registry/src" -path '*/mp3lame-sys-*/la
 cp "$lame" "$dir/licenses/LICENSE-LAME-LGPL.txt"
 
 if [ "$os" = windows ]; then
+  mkdir -p dist/installer && cp -r "$dir/." dist/installer/
   (cd "$work" && 7z a -tzip -bso0 "$(cygpath -w "$root/dist/voxarium-windows.zip")" Voxarium)
 else
   cp risorse/icona.png "$dir/"

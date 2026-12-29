@@ -16,6 +16,7 @@ mod scarica;
 mod testo;
 mod tuning;
 mod update;
+mod watermark;
 
 use anyhow::{Context, Result};
 use std::path::PathBuf;
@@ -52,6 +53,7 @@ fn main() {
         Some("mcp") => mcp::avvia((a.get(1).is_some_and(|x| x == "--server")).then(|| a.get(2).cloned().unwrap_or_default())),
         Some("network") => demone::network(a.get(1).map(String::as_str)),
         Some("update") => demone::update_now(),
+        Some("check") => demone::check(a.get(1).map(String::as_str)),
         Some("daemon") => demone::avvia(a.get(1).is_some_and(|x| x == "--after-update")),
         Some(c @ ("status" | "stop" | "link" | "--version" | "--help")) => demone::comando(c),
         _ => apri(),
