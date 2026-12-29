@@ -26,8 +26,7 @@ pub fn attivo() -> Option<(u16, String)> {
 
 /// Gira finche' qualcuno non lo ferma. Se ce n'e' gia' uno, esce senza fare nulla.
 pub fn avvia(after_update: bool) -> Result<()> {
-    let token = access::prepare()?;
-    update::check_data()?;
+    std::fs::create_dir_all(app::dati())?;
     let blocco = std::fs::File::create(app::dati().join("demone.lock"))?;
     // Due agenti che partono insieme non devono creare due demoni. Il sistema toglie il blocco anche dopo un arresto brusco.
     // Dopo un aggiornamento si aspetta che il vecchio programma esca.
@@ -39,6 +38,10 @@ pub fn avvia(after_update: bool) -> Result<()> {
         attese -= 1;
         std::thread::sleep(Duration::from_millis(100));
     }
+    // Da qui il demone e' uno solo.
+    let token = access::prepare()?;
+    update::check_data()?;
+    update::mark_data()?;
     update::clean();
     let (porta, stato, _rt) = crate::server(token)?;
     app::scrivi(&file_porta(), porta.to_string())?;
