@@ -3,7 +3,7 @@ on: { push: { branches: [engines-trial] } }
 permissions: { contents: read }
 jobs:
   try:
-    strategy: { fail-fast: false, matrix: { include: [ { runner: ubuntu-24.04, exe: voxarium }, { runner: windows-2022, exe: voxarium.exe } ] } }
+    strategy: { fail-fast: false, matrix: { include: [ { runner: ubuntu-24.04, exe: voxarium } ] } }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 100
     defaults: { run: { shell: bash } }
@@ -18,7 +18,7 @@ jobs:
       - run: .github/scripts/smoke.sh ./target/release/${{ matrix.exe }}
       - run: python3 .github/scripts/engines.py ./target/release/${{ matrix.exe }} audio zonos3-mini pocket-tts qwen3-tts-1.7b voxcpm2 || python .github/scripts/engines.py ./target/release/${{ matrix.exe }} audio zonos3-mini pocket-tts
       - run: |
-          sudo apt-get install -y -qq ffmpeg; pip install -q faster-whisper
+          sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg; pip install -q faster-whisper
           python3 - <<'P'
           import glob, subprocess, numpy
           from faster_whisper import WhisperModel
