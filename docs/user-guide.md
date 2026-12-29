@@ -4,6 +4,7 @@
 - [Shape the voice](#shape-the-voice)
 - [Characters](#characters)
 - [Tones and directions](#tones-and-directions)
+- [Trace and spectrum](#trace-and-spectrum)
 - [Studio](#studio)
 - [Output tracks](#output-tracks)
 - [Share voices](#share-voices)
@@ -55,6 +56,9 @@ recording, so you hear it immediately and can always go back; auditions, Studio 
 
 ## Characters
 
+The **Voices** page is a little theatre: choose a voice and its character walks on stage and performs. If the voice has auditions, you can
+also choose the tone, and the gestures change with it.
+
 Every voice has one of 72 characters. Voxarium picks it from the age, sex, timbre, style and name of the voice, or from the pitch of the
 recording for a cloned voice. Click the portrait to change it: only the look changes, never the sound.
 
@@ -62,6 +66,14 @@ recording for a cloned voice. Click the portrait to change it: only the look cha
 
 A tone is a short direction in English that the model follows. There are twelve, and you can edit them or add more in **Settings**. In the
 Studio you can add an extra direction to a single line, such as "tired but amused, slow".
+
+## Trace and spectrum
+
+A switch at the top of the pages changes how recordings are drawn. The **trace** follows the performance: the line rises with the pitch of the
+voice and thickens with its strength. The **spectrum** shows all the frequencies, low ones at the bottom, and is useful to see what the controls
+of **Shape the voice** do.
+
+![The spectrum of a voice](images/spectrum.webp)
 
 ## Studio
 
@@ -245,8 +257,9 @@ folder.
 
 ## Versions and updates
 
-Voxarium follows [Semantic Versioning](https://semver.org/). **Settings** and `voxarium --version` show the version and the commit it was built
-from; the [changelog](../CHANGELOG.md) lists what changed.
+Voxarium follows [Semantic Versioning](https://semver.org/). The version is always at the bottom of the menu, with
+**Check for updates** under it. **Settings** and `voxarium --version` also show the commit it was built from, and the
+[changelog](../CHANGELOG.md) lists what changed.
 
 Once a day the service asks GitHub whether there is a newer version. GitHub sees your address, as with any site you visit, and nothing about your
 voices is sent. Turn the check off in **Settings** if you prefer.

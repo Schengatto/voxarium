@@ -78,7 +78,7 @@ function viewShape() {
   const saved = { ...NEUTRAL, ...v.tuning }, t = drafts[v.nome] ??= { ...saved }, k = KNOBS();
   const st = shapeState[v.nome] ??= { source: '', shaped: true, auto: true, tone: 'neutro', text: '', takes: [] };
   const same = (a, b, keys) => keys.every(x => a[x] === b[x]), keys = Object.keys(NEUTRAL);
-  const sources = [['', _('Il campione della voce', 'The sample of the voice')], ...st.takes.map(x => [x.id, _('Prova: ', 'Test: ') + x.text.slice(0, 34)]), ...Object.entries(v.provini || {}).map(([id, p]) => ['p_' + id, _('Tono: ', 'Tone: ') + nomeTono(p.tono)])];
+  const sources = [['', _('Il campione della voce', 'The sample of the voice')], ...st.takes.map(x => [x.id, _('Prova: ', 'Test: ') + (x.text.length > 26 ? x.text.slice(0, 25).trim() + '…' : x.text)]), ...Object.entries(v.provini || {}).map(([id, p]) => ['p_' + id, _('Tono: ', 'Tone: ') + nomeTono(p.tono)])];
   if (!sources.some(s => s[0] === st.source)) st.source = '';
   const take = () => st.takes.find(x => x.id === st.source), stroke = () => take()?.segno || (st.source ? v.provini[st.source.slice(2)]?.segno : v.segno) || onda;
   const url = () => `/preview/${encodeURIComponent(v.nome)}?source=${st.source}&tuning=${encodeURIComponent(JSON.stringify(st.shaped ? t : NEUTRAL))}`;
@@ -95,10 +95,10 @@ function viewShape() {
     note.textContent = _('Hai cambiato la recitazione: registra una prova per sentirla.', 'You changed the acting: record a test to hear it.');
     curve.replaceChildren(toneCurve(t));
   };
-  let wait; const changed = (key, value, done) => { t[key] = value; refresh(); if (done && !ACTING.includes(key) && st.auto) { st.shaped = true; compare(); clearTimeout(wait); wait = setTimeout(play, 120) } };
+  let wait, redraw; const changed = (key, value, done) => { t[key] = value; refresh(); if (done && !ACTING.includes(key)) { clearTimeout(redraw); redraw = setTimeout(() => wave.firstElementChild?.drawView?.(true), 150) } if (done && !ACTING.includes(key) && st.auto) { st.shaped = true; compare(); clearTimeout(wait); wait = setTimeout(play, 120) } };
   const put = key => knob(k[key], t[key], (x, done) => changed(key, x, done));
   const card = (title, help, tag, ...body) => el('section', { class: 'foglio shape' }, el('header', {}, el('h2', {}, title), el('span', { class: 'tag ' + tag }, tag === 'live' ? _('Si sente subito', 'Heard at once') : _('Serve una nuova registrazione', 'Needs a new recording')), el('p', { class: 'aiuto' }, help)), ...body);
-  const versus = el('div'), compare = () => versus.replaceChildren(segments([[false, _('Originale', 'Original')], [true, _('Modellata', 'Shaped')]], st.shaped, x => { st.shaped = x; play() }, _('Confronto', 'Compare')));
+  const versus = el('div'), compare = () => versus.replaceChildren(segments([[false, _('Originale', 'Original')], [true, _('Modellata', 'Shaped')]], st.shaped, x => { st.shaped = x; wave.firstElementChild?.drawView?.(true); play() }, _('Confronto', 'Compare')));
   compare();
   async function record() {
     if (!line.value.trim()) line.value = esempi(v.lingua, st.tone)[0];
@@ -107,8 +107,8 @@ function viewShape() {
     for (;;) { await guarda(); const x = await api('esito_prova', { id: r.id }); if (x) { st.takes.unshift({ id: r.id, text: st.text, tuning, segno: x.segno, seed: x.seed }); st.takes.length = Math.min(6, st.takes.length); break } if (!S.titolo && !S.coda) throw Error(S.errore || _('Registrazione interrotta.', 'Recording stopped.')); await new Promise(f => setTimeout(f, 350)) }
     st.source = r.id; st.shaped = true; if (vista === 'shape' && arg === v.nome) { disegna(); document.querySelector('.listen .tratto')?.click() }
   }
-  const line = el('textarea', { rows: 2, value: st.text || esempi(v.lingua, st.tone)[0], 'aria-label': _('Frase di prova', 'Test line'), oninput: () => st.text = line.value });
-  const tone = scelta(Object.keys(T.toni).map(x => [x, nomeTono(x)]), st.tone, { 'aria-label': _('Tono', 'Tone'), onchange: () => { const old = esempi(v.lingua, st.tone); if (!st.text || old.includes(line.value)) { line.value = esempi(v.lingua, tone.value)[0]; st.text = '' } st.tone = tone.value } });
+  const line = el('textarea', { rows: 2, value: st.text || esempi(v.lingua, st.tone)[0], 'aria-label': _('Frase di prova', 'Test line'), oninput: () => { st.text = line.value; alza(line) } });
+  const tone = scelta(Object.keys(T.toni).map(x => [x, nomeTono(x)]), st.tone, { 'aria-label': _('Tono', 'Tone'), onchange: () => { const old = esempi(v.lingua, st.tone); if (!st.text || old.includes(line.value)) { line.value = esempi(v.lingua, tone.value)[0]; st.text = ''; alza(line) } st.tone = tone.value } });
   const src = scelta(sources, st.source, { 'aria-label': _('Che cosa ascolti', 'What you listen to'), onchange: () => { st.source = src.value; zitto(); drawWave(); refresh() } });
   const direction = el('input', { value: t.direction, maxLength: 200, placeholder: _('Per esempio: slightly out of breath, always smiling', 'For example: slightly out of breath, always smiling'), oninput: () => changed('direction', direction.value, false) });
   const last = st.takes[0]?.seed;

@@ -43,6 +43,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/personaggio/{n}", get(personaggio))
         .route("/shaping.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../ui/shaping.css")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
+        .route("/spectrum.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/spectrum.js")) }))
         .route("/esempi.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/esempi.js")) }))
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
