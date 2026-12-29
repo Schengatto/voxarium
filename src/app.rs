@@ -5,7 +5,8 @@ use crate::output::Output;
 use crate::tuning::Tuning;
 use crate::motore::{Lavoro, SECONDI_A_PASSO};
 use crate::orecchio::Orecchio;
-use crate::scarica::{ORECCHIO, Scaricatore, VOCE};
+use crate::catalog::{self, FULL, Model};
+use crate::scarica::{Cosa, ORECCHIO, Scaricatore, VOCE};
 use crate::testo;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
@@ -78,10 +79,14 @@ pub struct Impostazioni {
     pub terms: String,
     /// Look for new versions once a day.
     pub check_updates: bool,
+    /// The speech model in use. Empty: the one of the first versions, when it is there.
+    pub model: String,
+    /// Models that appeared in the list and the user has not seen yet.
+    pub new_models: Vec<String>,
 }
 impl Default for Impostazioni {
     fn default() -> Self {
-        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true }
+        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![] }
     }
 }
 
@@ -205,6 +210,8 @@ pub struct Progetto {
 // ------------------------------------------------------------ motore
 
 struct Acceso {
+    /// Which model, and which language when each one has its own files.
+    chi: String,
     child: Child,
     ingresso: ChildStdin,
     righe: mpsc::Receiver<String>,
@@ -343,11 +350,77 @@ impl App {
         f(&mut i);
         scrivi_json(&dati().join("impostazioni.json"), &*i)
     }
-    pub fn modello(&self) -> Option<PathBuf> {
-        if finto() {
-            return Some(PathBuf::new());
+    /// The model in use, if it can speak now.
+    pub fn modello(&self) -> Option<Model> {
+        let (id, base) = { let i = self.impostazioni.lock().unwrap(); (i.model.clone(), i.modelli.clone()) };
+        let m = catalog::model(if id.is_empty() { FULL } else { &id })?;
+        (self.ready(&m, &base) || (finto() && id.is_empty())).then_some(m)
+    }
+    /// Everything it needs is on this computer, at least for one language.
+    pub fn ready(&self, m: &Model, base: &Path) -> bool {
+        if m.id == FULL { VOCE.trova(base).is_some() } else { !m.installed_languages(base).is_empty() && catalog::engine(base, m.build).is_some() }
+    }
+    /// Downloads what is missing of a model, then starts using it.
+    pub fn install(&self, m: Option<Model>, languages: Vec<String>, whisper: bool, base: &Path) -> Result<()> {
+        let mut what = vec![];
+        let mut engine = None;
+        if let Some(m) = &m {
+            if m.id == FULL {
+                what.push(Cosa::Hub(&VOCE));
+            } else {
+                if m.separate() && !languages.iter().any(|l| m.languages.contains(l)) {
+                    bail!(tr!("Scegli almeno una lingua.", "Choose at least one language."));
+                }
+                if catalog::engine(base, m.build).is_none() {
+                    let (p, build) = catalog::pack()?;
+                    if build < m.build {
+                        bail!(tr!("Questo modello non è ancora disponibile per il tuo sistema.", "This model isn't available for your system yet."));
+                    }
+                    what.push(Cosa::File(vec![crate::scarica::of_engine(&p, base)]));
+                    engine = Some((p, build));
+                }
+                what.push(Cosa::File(crate::scarica::of_model(m, &languages, base)));
+            }
         }
-        VOCE.trova(&self.impostazioni.lock().unwrap().modelli)
+        if whisper {
+            what.push(Cosa::Hub(&ORECCHIO));
+        }
+        self.scaricatore.vai(what, base, || {
+            if let Some((p, build)) = &engine {
+                catalog::unpack(base, p, *build)?;
+            }
+            match &m {
+                Some(m) => self.salva_impostazioni(|i| i.model = m.id.clone()),
+                None => Ok(()),
+            }
+        });
+        self.cambiato();
+        Ok(())
+    }
+    pub fn remove(&self, m: &Model) -> Result<()> {
+        if self.occupata() || self.scaricatore.running() {
+            bail!(tr!("Aspetta che finisca il lavoro in corso.", "Wait for the current job to finish."));
+        }
+        let base = self.impostazioni.lock().unwrap().modelli.clone();
+        self.libera()?;
+        let d = if m.id == FULL { VOCE.cartella(&base) } else { m.folder(&base) };
+        if d.exists() {
+            std::fs::remove_dir_all(&d).with_context(|| tr!("Non riesco a eliminare {}", "Can't delete {}", d.display()))?;
+        }
+        if m.id == FULL && VOCE.trova(&base).is_some() {
+            bail!(tr!("Questa copia sta nella cartella di Hugging Face, che anche altri programmi possono usare: eliminala da lì.", "This copy is in the folder of Hugging Face, which other programs may use too: delete it from there."));
+        }
+        if m.mine {
+            catalog::forget(&m.id)?;
+        }
+        let mut next = self.impostazioni.lock().unwrap().model.clone();
+        if next == m.id || (next.is_empty() && m.id == FULL) {
+            // Another one that is already here takes its place.
+            next = catalog::catalog().models.into_iter().filter(|x| x.id != m.id && self.ready(x, &base)).max_by_key(|x| x.quality).map(|x| x.id).unwrap_or_default();
+        }
+        self.salva_impostazioni(|i| i.model = next)?;
+        self.cambiato();
+        Ok(())
     }
     pub fn modello_orecchio(&self) -> Option<PathBuf> {
         ORECCHIO.trova(&self.impostazioni.lock().unwrap().modelli)
@@ -471,13 +544,24 @@ impl App {
         Ok(())
     }
 
-    fn accendi(&self) -> Result<Acceso> {
-        let modello = self.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
+    fn accendi(&self, m: &Model, lingua: &str) -> Result<Acceso> {
         let inizio = Instant::now();
         self.vedi(|v| (v.fase, v.pronto, v.da_ms) = ("carico", false, crate::ora_ms()));
         let mut c = Command::new(crate::update::exe()?);
-        c.arg("--motore").arg(&modello).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let scheda = self.impostazioni.lock().unwrap().scheda.clone();
+        let (scheda, base) = { let i = self.impostazioni.lock().unwrap(); (i.scheda.clone(), i.modelli.clone()) };
+        if m.id == FULL {
+            let d = if finto() { PathBuf::new() } else { VOCE.trova(&base).context(tr!("Il modello non è installato.", "The model isn't installed."))? };
+            c.arg("--motore").arg(d);
+        } else {
+            let file = |role| m.files_for(lingua).into_iter().find(|f| f.role == role).map(|f| m.folder(&base).join(f.name()));
+            let spec = crate::llama::Spec {
+                server: catalog::engine(&base, m.build).context(tr!("Il motore dei modelli non è installato.", "The engine of the models isn't installed."))?,
+                model: file("model").context("model")?, mmproj: file("mmproj"),
+                device: if scheda == "Cpu" { "none".into() } else { String::new() }, about: m.clone(),
+            };
+            c.arg("--motore-llama").env(crate::llama::VARIABLE, serde_json::to_string(&spec)?);
+        }
+        c.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         if !scheda.is_empty() {
             c.env("CUBECL_WGPU_DEFAULT_DEVICE", scheda);
         }
@@ -499,7 +583,7 @@ impl App {
             });
         }
         let ingresso = child.stdin.take().unwrap();
-        let mut m = Acceso { child, ingresso, righe };
+        let mut m = Acceso { chi: slot_key(m, lingua), child, ingresso, righe };
         self.attendi(&mut m, 0)?;
         self.vedi(|v| v.pronto = true);
         let ms = inizio.elapsed().as_millis() as u64;
@@ -526,8 +610,8 @@ impl App {
                     let t = ultime.into_iter().collect::<Vec<_>>().join("\n");
                     let b = t.to_lowercase();
                     if b.contains("out of memory") || b.contains("outofmemory") {
-                        bail!(tr!("Memoria della GPU esaurita: servono circa 10 GB liberi. Chiudi altri programmi che la usano \
-                             (Ollama, Chatterbox, giochi) e riprova.", "Out of GPU memory: about 10 GB must be free. Close other programs that use it (Ollama, Chatterbox, games) and try again."
+                        bail!(tr!("Memoria della GPU esaurita: chiudi altri programmi che la usano \
+                             (Ollama, Chatterbox, giochi) e riprova, oppure scegli un modello più piccolo.", "Out of GPU memory: close other programs that use it (Ollama, Chatterbox, games) and try again, or choose a smaller model."
                         ));
                     }
                     if b.contains("no possible adapter") || b.contains("no adapter") {
@@ -560,20 +644,36 @@ impl App {
         }
     }
 
+    fn can_say(&self, m: &Model, l: &str) -> Result<()> {
+        if l.is_empty() || (finto() && m.id == FULL) {
+            return Ok(());
+        }
+        let name = testo::LINGUE.iter().find(|x| x.0 == l).map_or(l, |x| x.1);
+        if !m.languages.iter().any(|x| x == l) {
+            bail!(tr!("{} non parla questa lingua ({l}): scegli un altro modello nelle Impostazioni.", "{} doesn't speak {name}: choose another model in Settings.", m.name));
+        }
+        if m.separate() && !m.installed(&self.impostazioni.lock().unwrap().modelli, l) {
+            bail!(tr!("Per questa lingua ({l}) {} ha bisogno di un altro file: aggiungilo dalle Impostazioni.", "{} needs another file for {name}: add it from Settings.", m.name));
+        }
+        Ok(())
+    }
     pub fn recita(&self, mut l: Lavoro) -> Result<()> {
         if self.fermato() {
             bail!(tr!("Interrotto.", "Stopped."));
         }
         l.passi = l.passi.clamp(4, 50);
         l.cfg = l.cfg.clamp(1.0, 5.0);
+        let modello = self.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
+        self.can_say(&modello, &l.lingua)?;
+        l.fedele &= modello.can.faithful;
         let mut slot = self.motore.lock().unwrap();
         if let Some(m) = slot.as_mut()
-            && m.child.try_wait()?.is_some()
+            && (m.child.try_wait()?.is_some() || m.chi != slot_key(&modello, &l.lingua))
         {
             *slot = None;
         }
         if slot.is_none() {
-            *slot = Some(self.accendi()?);
+            *slot = Some(self.accendi(&modello, &l.lingua)?);
         }
         let m = slot.as_mut().unwrap();
         // Circa 14 lettere o 5 ideogrammi al secondo: serve solo a disegnare l'avanzamento.
@@ -802,11 +902,16 @@ impl App {
         let rif = self.cartella_voce(voce).map(|d| d.join("riferimento.wav")).unwrap_or_default();
         let id_voce = v.as_ref().map(|v| impronta(&format!("{:?}{}", rif.metadata().map(|m| m.len()).ok(), v.testo) as &str) + &impronta(&format!("{:?}", v.segno.y)));
         let (cfg, passi) = (o.adherence.unwrap_or(t.adherence), o.steps.unwrap_or(t.steps));
-        let firma = impronta(&json!([id_voce, guida, detto, cfg, passi, t.faithful, t.seed]).to_string());
+        let mut parts = json!([id_voce, guida, detto, cfg, passi, t.faithful, t.seed]);
+        if let Some(m) = &cx.model {
+            parts.as_array_mut().unwrap().push(json!(m));
+        }
+        let firma = impronta(&parts.to_string());
         Pronta { voce: v, riferimento: rif, guida, detto, firma, lingua, cfg, passi, tuning: t }
     }
     pub fn contesto(&self) -> Contesto {
-        Contesto { voci: HashMap::new(), toni: self.toni(), pronunce: self.pronunce() }
+        let model = Some(self.impostazioni.lock().unwrap().model.clone()).filter(|m| !m.is_empty() && m != FULL);
+        Contesto { voci: HashMap::new(), toni: self.toni(), pronunce: self.pronunce(), model }
     }
 
     // -------------------------------------------------------- progetti
@@ -986,6 +1091,10 @@ pub struct Contesto {
     pub voci: HashMap<String, Option<Voce>>,
     pub toni: Map<String, Value>,
     pub pronunce: HashMap<String, Vec<(String, String)>>,
+    pub model: Option<String>,
+}
+fn slot_key(m: &Model, language: &str) -> String {
+    if m.separate() { format!("{}/{language}", m.id) } else { m.id.clone() }
 }
 
 impl Pronta {
@@ -1002,6 +1111,8 @@ impl Pronta {
             fedele: self.tuning.faithful,
             cfg: self.cfg,
             passi: self.passi,
+            lingua: self.lingua.clone(),
+            pronta: String::new(),
             seme: self.tuning.seed.map_or_else(|| fastrand::u64(1..1 << 31), |s| s.wrapping_add(k)),
             uscita: uscita.into(),
         }

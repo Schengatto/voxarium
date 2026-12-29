@@ -8,7 +8,7 @@ use crate::app::*;
 use crate::audio;
 use crate::mcp::Via;
 use crate::motore::Lavoro;
-use crate::scarica::{ORECCHIO, VOCE};
+use crate::catalog;
 use crate::testo::{LINGUE, errore, lingua_valida, prepara};
 use anyhow::{Context, Result, anyhow, bail};
 use axum::{
@@ -42,6 +42,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/maschere.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/maschere.js")) }))
         .route("/personaggio/{n}", get(personaggio))
         .route("/shaping.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../ui/shaping.css")) }))
+        .route("/models.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/models.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
         .route("/sample.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/sample.js")) }))
         .route("/spectrum.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/spectrum.js")) }))
@@ -520,6 +521,8 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             v["update"] = json!(update::state());
             v["adesso"] = json!(crate::ora_ms());
             v["installata"] = json!(app.modello().is_some());
+            v["new_models"] = json!(app.impostazioni.lock().unwrap().new_models);
+            v["model"] = json!(app.modello().map(|m| m.id));
             v["orecchio"] = json!(app.modello_orecchio().is_some());
             v["scarico"] = json!(&*app.scaricatore.stato.lock().unwrap());
             Ok(v)
@@ -527,6 +530,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         "registro" => Ok(json!({"righe": &*app.registro.lock().unwrap()})),
         "tutto" => Ok(json!({
             "outputs": Profiles::load(),
+            "modello": app.modello().map(|m| json!({"id": m.id, "name": m.name, "can": m.can, "languages": m.languages, "voices": m.voices})),
             "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
             "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
@@ -544,14 +548,68 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         "installa" => {
             let d = folder(s(&c, "cartella"))?;
             let orecchio = c["orecchio"].as_bool().unwrap_or(true);
+            let m = match s(&c, "modello") {
+                "" if app.modello().is_some() => None,
+                "" => catalog::model(&crate::hardware::suggested(&catalog::catalog().models, crate::hardware::hardware())),
+                id => Some(catalog::model(id).context(tr!("Questo modello non è nell'elenco.", "This model isn't in the list."))?),
+            };
+            let mut lingue: Vec<String> = tipo(&c["lingue"]).unwrap_or_default();
+            if lingue.is_empty() {
+                lingue.push(if crate::inglese() { "en" } else { "it" }.into());
+            }
+            if app.scaricatore.running() {
+                bail!(tr!("C'è già un download in corso: aspetta che finisca.", "A download is already running: let it finish."));
+            }
             app.salva_impostazioni(|i| (i.modelli, i.orecchio) = (d.clone(), orecchio))?;
             let a = app.clone();
             std::thread::spawn(move || {
-                let m: &[&_] = if orecchio { &[&VOCE, &ORECCHIO] } else { &[&VOCE] };
-                a.scaricatore.vai(m, &d);
-                a.cambiato();
+                if let Err(e) = a.install(m, lingue, orecchio, &d) {
+                    a.scaricatore.fail(&e);
+                }
             });
             ok
+        }
+        "models" => {
+            let mut news = std::mem::take(&mut app.impostazioni.lock().unwrap().new_models);
+            if !news.is_empty() {
+                app.salva_impostazioni(|_| ())?;
+            }
+            if c["refresh"] == true {
+                news.extend(catalog::refresh()?);
+            }
+            let h = crate::hardware::hardware();
+            let list = catalog::catalog();
+            let base = app.impostazioni.lock().unwrap().modelli.clone();
+            let best = crate::hardware::suggested(&list.models, h);
+            let current = app.modello().map(|m| m.id);
+            let models: Vec<Value> = list.models.iter().map(|m| {
+                let ready = app.ready(m, &base);
+                let per_language: Map<String, Value> = if m.separate() { m.languages.iter().map(|l| (l.clone(), json!(m.files_for(l).iter().map(|f| f.bytes).sum::<u64>()))).collect() } else { Map::new() };
+                json!({"id": m.id, "name": m.name, "maker": m.maker, "license": m.license, "page": m.page, "about": m.about, "memory_gb": m.needs.memory_gb, "gpu": m.needs.gpu,
+                    "bytes": m.bytes, "languages": m.languages, "per_language": per_language, "can": m.can, "voices": m.voices.len(), "mine": m.mine, "installed": ready,
+                    "installed_languages": if m.separate() { m.installed_languages(&base) } else { vec![] }, "current": current.as_ref() == Some(&m.id),
+                    "fit": crate::hardware::fit(m, h), "suggested": m.id == best, "new": news.contains(&m.name)})
+            }).collect();
+            Ok(json!({"models": models, "hardware": h, "folder": base, "engine": list.engine.packs.get(&catalog::platform()).map_or(0, |p| p.bytes)}))
+        }
+        "model_use" => {
+            let m = catalog::model(s(&c, "id")).context(tr!("Questo modello non è nell'elenco.", "This model isn't in the list."))?;
+            let base = app.impostazioni.lock().unwrap().modelli.clone();
+            if !app.ready(&m, &base) {
+                bail!(tr!("Prima bisogna scaricarlo.", "It must be downloaded first."));
+            }
+            app.libera()?;
+            app.salva_impostazioni(|i| i.model = m.id.clone())?;
+            app.cambiato();
+            ok
+        }
+        "model_remove" => {
+            app.remove(&catalog::model(s(&c, "id")).context(tr!("Questo modello non è nell'elenco.", "This model isn't in the list."))?)?;
+            ok
+        }
+        "model_add" => {
+            let m = catalog::add(s(&c, "address"))?;
+            Ok(json!({"id": m.id, "name": m.name, "license": m.license, "bytes": m.files.iter().map(|f| f.bytes).sum::<u64>()}))
         }
         "pausa" => {
             app.scaricatore.ferma.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -611,6 +669,16 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 bail!(tr!("La voce «{nome}» esiste già: scegli un altro nome.", "The voice “{nome}” already exists: choose another name."));
             }
             let descr = s(&c, "descrizione").replace(['(', ')'], " ");
+            let pronta = s(&c, "pronta").to_string();
+            let modello = app.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
+            if !pronta.is_empty() && !modello.voices.iter().any(|v| v.id == pronta) {
+                bail!(tr!("{} non ha questa voce.", "{} doesn't have this voice.", modello.name));
+            }
+            if pronta.is_empty() && !modello.can.design {
+                bail!(tr!("{} non inventa voci da una descrizione: registra o carica un campione, scegli una voce pronta, oppure usa VoxCPM2 per crearla.",
+                    "{} doesn't invent voices from a description: record or upload a sample, choose a ready-made voice, or use VoxCPM2 to create it.", modello.name));
+            }
+            let descr = if descr.is_empty() { pronta.clone() } else { descr };
             if descr.is_empty() {
                 bail!(tr!("Descrivi la voce che vuoi ottenere.", "Describe the voice you want."));
             }
@@ -640,7 +708,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                     app.vedi(|v| v.ora = format!("{nome}/{i}"));
                     let f = d.join(format!("{i}.wav"));
                     let r = app.recita(Lavoro {
-                        testo: testo.clone(), guida: descr.clone(), cfg: o.adherence.unwrap_or(2.0), passi: o.steps.unwrap_or(10),
+                        testo: testo.clone(), guida: if pronta.is_empty() { descr.clone() } else { String::new() }, lingua: lingua.clone(), pronta: pronta.clone(), cfg: o.adherence.unwrap_or(2.0), passi: o.steps.unwrap_or(10),
                         seme: fastrand::u64(1..1 << 31), uscita: f.clone(), ..Default::default()
                     });
                     if let Err(e) = r {
@@ -901,7 +969,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                     "lingua": v.lingua, "personaggio": crate::personaggi::di(v.personaggio).map(|p| &p.en),
                     "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
                 "toni": app.toni().iter().map(|(k, v)| json!({"nome": tono_en(k).unwrap_or(k), "indicazione": plain(v.as_str().unwrap_or(""), 300)})).collect::<Vec<_>>(),
-                "lingue": LINGUE.iter().map(|(c, n)| (c.to_string(), json!(n))).collect::<Map<_, _>>(), "modello_installato": app.modello().is_some(), "controllo_parole": app.modello_orecchio().is_some(),
+                "lingue": LINGUE.iter().map(|(c, n)| (c.to_string(), json!(n))).collect::<Map<_, _>>(), "modello_installato": app.modello().is_some(), "modello": app.modello().map(|m| json!({"name": m.name, "follows_tones": m.can.direction, "languages": m.languages})), "controllo_parole": app.modello_orecchio().is_some(),
                 "interfaccia": format!("http://127.0.0.1:{porta}")}))
         }
         "mcp_genera" => mcp_genera(app, c),

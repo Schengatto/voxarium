@@ -3,10 +3,28 @@ on: { push: { branches: [engines-trial] } }
 permissions: { contents: read }
 jobs:
   try:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { include: [ { runner: ubuntu-24.04, exe: voxarium }, { runner: windows-2022, exe: voxarium.exe } ] } }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    defaults: { run: { shell: bash } }
+    env: { RUSTFLAGS: "${{ matrix.runner == 'windows-2022' && '-C target-feature=+crt-static' || '' }}", PYTHONUTF8: "1" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg libgomp1 && true && nproc && free -m && (python3 .github/scripts/models.py --fix; cat models/catalog.json)
-        env: { GH_TOKEN: "${{ github.token }}" }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with: { path: "~/.cargo/registry\ntarget", key: "trial-${{ matrix.runner }}" }
+      - run: cargo test --release --locked && cargo build --release --locked
+      - run: .github/scripts/smoke.sh ./target/release/${{ matrix.exe }}
+      - run: python3 .github/scripts/engines.py ./target/release/${{ matrix.exe }} audio zonos3-mini pocket-tts qwen3-tts-1.7b voxcpm2 || python .github/scripts/engines.py ./target/release/${{ matrix.exe }} audio zonos3-mini pocket-tts
+      - run: |
+          sudo apt-get install -y -qq ffmpeg; pip install -q faster-whisper
+          python3 - <<'P'
+          import glob, subprocess, numpy
+          from faster_whisper import WhisperModel
+          w = WhisperModel("small", device="cpu", compute_type="int8")
+          for f in sorted(glob.glob("audio/*.wav")):
+              x = numpy.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-i", f, "-f", "s16le", "-ac", "1", "-ar", "16000", "-"], capture_output=True).stdout, numpy.int16).astype("f4") / 32768
+              print(f, round(len(x) / 16000, 1), " ".join(s.text for s in w.transcribe(x, language="it")[0]))
+          P
+        if: matrix.runner == 'ubuntu-24.04'
