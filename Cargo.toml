@@ -19,7 +19,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 ureq = { version = "3", features = ["json"] }
 fastrand = "2"
 getrandom = "0.4"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 ebur128 = "0.1"
 regex = "1"
 sha2 = "0.10"
@@ -29,11 +29,11 @@ burn = { version = "0.20.1", default-features = false, features = ["wgpu", "std"
 candle-core = "0.11"
 candle-nn = "0.11"
 candle-transformers = "0.11"
-tokenizers = { version = "0.20", default-features = false, features = ["onig"] }
+tokenizers = { version = "0.23", default-features = false, features = ["onig"] }
 mp3lame-encoder = "0.3"
 realfft = "3"
 fs4 = "0.13"
-base64 = "0.22"
+base64 = "0.23"
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 semver = "1"
 flacenc = "0.5"
@@ -42,7 +42,7 @@ ogg = "0.9"
 vorbis_rs = "0.5"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
-rfd = { version = "0.15", default-features = false }
+rfd = { version = "0.18", default-features = false }
 tao = { version = "0.38", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.58", default-features = false }
 
