@@ -7,14 +7,17 @@ developer in Italy ("the author"). You can contact him through [enricoschintu.co
 
 By installing or using Voxarium you accept these terms. If you do not accept them, do not use it.
 
-**In short:** it is free for noncommercial use, you answer for what you make the voices say, clone only voices you have permission to clone, and
+**In short:** it is free, the audio you make can also be used commercially, but the program cannot be sold. You answer for what you make the voices say, clone only voices you have permission to clone, and
 say that the audio is synthetic when you publish it.
 
 ## 1. License
 
 The source code and the program are licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE). That license says what you may copy,
-change and share. If these terms and the license disagree about those rights, the license prevails. Commercial use needs a separate agreement
-with the author.
+change and share. The author adds one permission, written in the [NOTICE](NOTICE) file: anyone, companies included, may also run Voxarium to
+create audio for commercial purposes, as section 3 explains.
+
+You may not sell, rent or license Voxarium or anything built on it, include it in a commercial product, or offer it to others as a commercial
+service. If these terms and the license, with that permission, disagree about these rights, the license and the permission prevail.
 
 Models, fonts and libraries made by others keep their own licenses, listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -26,8 +29,11 @@ intelligence, under Law 132/2025; elsewhere the age may differ.
 ## 3. Your voices and your audio
 
 Text, recordings, voices and audio stay on your computers. The author does not receive them and claims no right over them. You are responsible
-for having the rights you need on what you put in, and for how you use what comes out. The noncommercial limit of the license also applies to
-using Voxarium to produce audio for a commercial purpose.
+for having the rights you need on what you put in, and for how you use what comes out.
+
+You may use and sell the audio you create with Voxarium, also for commercial purposes: for example in apps, games, videos, advertising, and work
+for clients. You need no other permission from the author and owe him nothing. The rest of these terms still applies: the permission of the
+person whose voice you clone must cover the commercial use too.
 
 ## 4. What is not allowed
 

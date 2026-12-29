@@ -18,6 +18,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- The audio you create can be used for commercial purposes too, by companies included. The program still cannot be sold.
 - In **Make it say anything** the words and the direction have two separate fields with a name.
 - Cloning asks to confirm that you have the permission of the person speaking.
 

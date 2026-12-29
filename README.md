@@ -229,11 +229,17 @@ conversions and cuts. Anyone can check a file in **Settings**, or with `voxarium
 
 ## License
 
-Voxarium is **free for noncommercial use** under the [PolyForm Noncommercial License 1.0.0](LICENSE). You can use, study, change and share it
-for personal projects, study, research and nonprofit work. You cannot use it, or anything built on it, for commercial purposes.
+Voxarium is **free, and it cannot be sold**. The license is the [PolyForm Noncommercial License 1.0.0](LICENSE), with an
+[additional permission](NOTICE) for the audio.
+
+| | |
+|---|---|
+| Use the voices and audio you create, also in products you sell | Yes, companies included |
+| Use, study, change and share Voxarium for noncommercial purposes | Yes |
+| Sell or rent Voxarium, include it in a commercial product, or offer it as a commercial service | No |
 
 The source is public, but because of this restriction it is *source-available*, not open source as the
-[Open Source Initiative](https://opensource.org/osd) defines it. For commercial use, contact the author at
+[Open Source Initiative](https://opensource.org/osd) defines it. For anything else, contact the author at
 [enricoschintu.com](https://enricoschintu.com).
 
 The models, fonts and libraries keep their own licenses: see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
