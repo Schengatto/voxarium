@@ -61,10 +61,16 @@ pub fn check_data() -> Result<()> {
     let f = dati().join("format");
     match std::fs::read_to_string(&f).ok().and_then(|t| t.trim().parse::<u32>().ok()) {
         Some(n) if n > DATA_FORMAT => bail!(tr!("I tuoi dati sono stati salvati da una versione più recente di Voxarium: aggiorna il programma.", "Your data was saved by a newer version of Voxarium: update the program.")),
-        Some(DATA_FORMAT) => Ok(()),
-        // The place for conversions, when the format changes: back up first, then convert, then write the new number.
-        _ => scrivi(&f, DATA_FORMAT.to_string()),
+        _ => Ok(()),
     }
+}
+/// Only the service writes the number. This is the place for conversions, when the format changes: back up, convert, then write.
+pub fn mark_data() -> Result<()> {
+    let f = dati().join("format");
+    if !f.exists() {
+        scrivi(&f, DATA_FORMAT.to_string())?;
+    }
+    Ok(())
 }
 
 /// Only the test engine can look elsewhere.
