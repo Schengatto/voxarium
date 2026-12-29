@@ -11,9 +11,12 @@ Everything you create is saved in the data folder on your computer. The program 
 
 | When | To whom | What they receive | How to avoid it |
 |---|---|---|---|
-| First start, or when you install Whisper | [Hugging Face](https://huggingface.co/privacy) | Your IP address and which model files you download | Copy the models by hand |
-| Once a day, to look for updates | [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | Your IP address and the version you use | **Settings**, turn off the check |
+| When you download a model, or add one by its address | [Hugging Face](https://huggingface.co/privacy) | Your IP address and which model files you download | Copy the models by hand |
+| When you download a model that runs with llama.cpp, the first time | GitHub | Your IP address | Use VoxCPM2 full |
+| Once a day, to look for updates and new models | [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | Your IP address and the version you use | **Settings**, turn off the check |
 | When you confirm an update | GitHub | Your IP address and the version you download | Update by hand |
+
+To suggest a model, Voxarium reads the amount of memory, the number of processors and the name of the graphics card. They stay on your computer.
 
 These companies handle that data under their own policies. The author sees only the public number of downloads.
 

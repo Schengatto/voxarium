@@ -1,6 +1,7 @@
 # Voxarium user guide
 
 - [Voices](#voices)
+- [Models](models.md)
 - [Shape the voice](#shape-the-voice)
 - [Characters](#characters)
 - [Tones and directions](#tones-and-directions)
@@ -25,6 +26,9 @@ description yourself, in English, and change the test line. Voxarium proposes se
 edges on the waveform to choose the part to use, 10 to 20 seconds is ideal, and listen to it before saving. Under **The exact words of the
 sample** leave the field empty if Whisper is installed, or type what is heard: it is a transcription, not a title. Clone a voice only if the
 person agrees.
+
+With a [model](models.md) that cannot invent voices, **Invent a voice** offers its ready-made ones, if it has any. Otherwise clone a voice, or create it
+with VoxCPM2 and then switch model: the voice stays.
 
 ![Choosing the part of a recording to use](images/clone.webp)
 
@@ -87,7 +91,8 @@ recording for a cloned voice. Click the portrait to change it: only the look cha
 
 ## Tones and directions
 
-A tone is a short direction in English that the model follows. There are twelve, and you can edit them or add more in **Settings**. In the
+A tone is a short direction in English that the model follows. Only VoxCPM2 follows them: the other [models](models.md) read
+naturally but ignore tones, and the page says so. There are twelve, and you can edit them or add more in **Settings**. In the
 Studio you can add an extra direction to a single line, such as "tired but amused, slow".
 
 ## Trace and spectrum
@@ -164,7 +169,7 @@ page and `voxarium status` show the right address.
 
 | Tool | What it does |
 |---|---|
-| `list_voices` | Lists saved voices, tones, output profiles and languages, and says whether the model is installed |
+| `list_voices` | Lists saved voices, tones, output profiles and languages, and says which model is in use and whether it follows tones |
 | `generate_voices` | Creates one file per line in a folder, plus a `voices.json` index |
 | `job_status` | Follows a long job |
 | `get_audio` | Returns the content of a file, for agents that cannot read the disk |
@@ -229,8 +234,8 @@ loginctl enable-linger
 On Windows use **Start it with the computer** in **Agents**, and allow Voxarium on private networks if Windows asks. The firewall must let the
 other devices reach port 8766. Give the server a fixed address in your router, or the links will change.
 
-A mini PC is a good server only if its graphics can hold the model: about 10 GB of video memory, or shared memory that Vulkan can use. Without
-that it falls back to the processor and becomes very slow.
+A mini PC without a graphics card is a good server with ZONOS3 Mini or Pocket TTS. For the tones of VoxCPM2 it needs about 5.5 GB of video memory, or
+shared memory that Vulkan can use, or a lot of patience.
 
 ### On the other devices
 
@@ -301,7 +306,9 @@ fails, the version you have stays in place. `voxarium update` does the same from
 
 | Problem | What to try |
 |---|---|
-| The model does not load | Close games and other models: about 10 GB of video memory must be free. Update the graphics driver |
+| The model does not load | Close games and other models to free video memory, update the graphics driver, or choose a smaller model in **Settings** |
+| All tones sound the same | The model in use does not follow tones: choose VoxCPM2 in **Settings**, **Models** |
+| A model does not speak a language | Each model has its own languages, written in **Settings**, **Models**. Pocket TTS needs one more file for each |
 | It is very slow, with a "no GPU" warning | Choose your graphics card in Settings, then press **Free the GPU** |
 | A word is read badly | Add it to **Pronunciations** |
 | A tone sounds forced | Lower **Tone adherence**, or record more takes |

@@ -9,6 +9,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Choose the speech model**: VoxCPM2 in two sizes, Qwen3-TTS, ZONOS3 Mini and Pocket TTS, for powerful and for small computers. On first start
+  Voxarium looks at the computer and suggests one. Your voices work with all of them.
+- Works well without a graphics card too, with the smaller models.
+- **New models without a new version**: the list updates itself once a day, and a speech model in GGUF format can be added from its Hugging Face
+  address.
+- Ready-made voices, with the models that have them.
+- Agents know which model is in use and whether it follows tones.
 - **Windows installer**. It finds the installed version, then asks whether to upgrade or to install it again.
 - When cloning a voice, choose which part of the recording to use by dragging its edges.
 - **Regenerate tone**: three automatic variants to compare, or every setting of that tone in your hands. The tone keeps its settings, in the

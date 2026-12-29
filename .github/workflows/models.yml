@@ -1,0 +1,18 @@
+name: Models
+# Checks that the list of models still matches its sources, and shows what is new.
+on:
+  workflow_dispatch:
+  schedule: [{ cron: "17 5 * * 1" }]
+  push:
+    paths: [models/**, .github/scripts/models.py, .github/workflows/models.yml]
+permissions: { contents: read }
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: python3 .github/scripts/models.py | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }

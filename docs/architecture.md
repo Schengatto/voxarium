@@ -10,7 +10,8 @@ Voxarium is one executable that plays different roles depending on its argument.
               |  HTTP on 127.0.0.1:8765, or 0.0.0.0:8766 from the network
         voxarium daemon      voices, projects, queue, downloads
               |  JSON lines on stdin and stdout
-        voxarium --motore    model on the graphics card
+        voxarium --motore          VoxCPM2 full, on the graphics card
+        voxarium --motore-llama    any other model, through llama-server
 ```
 
 - **The daemon** is the only process that owns data. A file lock makes sure there is just one. Clients start it when it is missing.
@@ -29,6 +30,9 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/api.rs` | HTTP API and its access checks |
 | `src/mcp.rs` | MCP tools and Claude Desktop setup |
 | `src/motore.rs` | Speech engine process, and the test engine |
+| `src/llama.rs` | Speech engine process for the models of llama.cpp: starts `llama-server` and speaks for it |
+| `src/catalog.rs` | The list of models: reading, updating, adding from Hugging Face, unpacking the engine |
+| `src/hardware.rs` | What the computer offers, and which model to suggest |
 | `src/orecchio.rs` | Whisper transcription, on the CPU |
 | `src/access.rs` | Keys, single-use links, folders and text that come from others |
 | `src/network.rs` | Server for other computers, and client of such a server |
@@ -41,7 +45,7 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/scarica.rs` | Model download with resume and checksum |
 | `src/condividi.rs` | `.voxarium` voice sets |
 | `src/personaggi.rs` | The 72 characters and how one is chosen |
-| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views, `sample.js` the choice of the sample, `spectrum.js` the spectrum |
+| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views, `models.js` the choice of the model, `sample.js` the choice of the sample, `spectrum.js` the spectrum |
 | `ui/toni/` | The masks of the tones and the logo. The website has its own copy in `site/toni/` |
 | `installer/` | Windows installer, for Inno Setup |
 | `site/` | Download page |
@@ -49,7 +53,8 @@ The code still uses Italian names. Its translation to English is in progress.
 
 ## Models
 
-- [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) generates the speech. It runs through [Burn](https://burn.dev) on Vulkan.
+- One of several models generates the speech: see [models.md](models.md). The daemon talks to both engines in the same way, so a new model is an
+  entry in a list and not new code.
 - [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) checks the words. It runs through
   [Candle](https://github.com/huggingface/candle) on the CPU, and it is optional.
 

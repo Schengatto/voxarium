@@ -3,12 +3,22 @@
 Voxarium includes or downloads the work of others. These components keep their own licenses, which the
 [license of Voxarium](LICENSE) does not change or restrict.
 
-## Models, downloaded on first start
+## Models, downloaded when you choose them
 
 | Model | Author | License |
 |---|---|---|
 | [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2) | OpenBMB | Apache-2.0 |
+| [Qwen3-TTS 1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Alibaba Qwen | Apache-2.0 |
+| [ZONOS3 Mini](https://huggingface.co/Zyphra/ZONOS3-Mini) | Zyphra | Apache-2.0 |
+| [Pocket TTS](https://huggingface.co/kyutai/pocket-tts) | Kyutai | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) |
 | [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo) | OpenAI | MIT |
+
+The files in GGUF format are conversions published by [ggml-org](https://huggingface.co/ggml-org). Models added to the list later show their license in
+**Settings**, and those that you add yourself have the license written on their page.
+
+## Engine, downloaded with the first model that needs it
+
+[llama.cpp](https://github.com/ggml-org/llama.cpp), under the MIT license, as published by its authors and without changes. Its license is in the package.
 
 ## Modified libraries, in `vendor/`
 

@@ -42,8 +42,9 @@ It is written in Rust. There is no Python or CUDA toolkit to install.
 | | |
 |---|---|
 | **System** | Windows 10 or 11 (64 bit), or Linux with glibc 2.35 or later, such as Ubuntu 22.04 |
-| **Graphics card** | Vulkan support and about 10 GB of free video memory |
-| **Disk** | About 6.5 GB for the models |
+| **Memory** | From 4 GB with the smallest model. The most expressive one needs about 5.5 GB of free video memory to be fast |
+| **Graphics card** | Optional with the small models. Any card with Vulkan support |
+| **Disk** | From 0.3 GB to 5 GB for a model, plus 1.6 GB for the optional word check |
 | **Internet** | For the first download, and once a day to look for updates, which you can turn off |
 
 These are the needs of the computer that generates the voices. Other PCs, phones and tablets can
@@ -72,7 +73,8 @@ It opens in a Chrome, Chromium, Edge or Brave window, otherwise in your default 
 
 ### First start
 
-Choose where to save the models and press **Download and start**. The curtain opens as the download advances. You can close the window
+Voxarium looks at your computer and suggests the [model](docs/models.md) that suits it. Choose one, choose where to save it, and press
+**Download and start**. The curtain opens as the download advances. You can close the window
 in the meantime, and an interrupted download resumes where it stopped.
 
 ![First start: choose the folder and what to download](docs/images/install.webp)
@@ -105,18 +107,18 @@ can listen to a profile and weigh it before using it.
 ## How voices are created
 
 ```
- description ──► VoxCPM2 ──► proposals ──► you choose ──┐
+ description ──► model ────► proposals ──► you choose ──┐
                                                         ├──► voice = sample + its text
  recording ────► trim, level, transcribe (Whisper) ─────┘
                                                         │
- text + tone ───────────────► VoxCPM2 ◄─────────────────┘
+ text + tone ───────────────► model ◄───────────────────┘
                                  │
                  Whisper checks the words, the best take wins
                                  │
              your shaping ──► loudness ──► output profile ──► file
 ```
 
-1. **The voice.** An invented voice starts from a sentence such as "elderly woman, warm and slow". VoxCPM2 reads a test line following that
+1. **The voice.** An invented voice starts from a sentence such as "elderly woman, warm and slow". The model reads a test line following that
    description, a few times, and the proposal you choose becomes the *sample*. A cloned voice starts from 3 to 30 seconds of real speech. In both
    cases a voice is just that short recording and its text: nothing is trained, so it is ready at once.
 2. **The line.** For each line the model receives the sample, the text, and the tone as a short direction. It answers with the same voice acting
@@ -129,7 +131,7 @@ You do not need to install any tool. These are the parts inside the program:
 
 | Part | Used for | Runs on |
 |---|---|---|
-| [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), 4.7 GB, downloaded on first start | Generating speech | Graphics card, through [Burn](https://burn.dev) and Vulkan |
+| A [speech model](docs/models.md) of your choice: VoxCPM2, Qwen3-TTS, ZONOS3 Mini, Pocket TTS, or another one | Generating speech | Graphics card or processor, through [llama.cpp](https://github.com/ggml-org/llama.cpp) or [Burn](https://burn.dev) |
 | [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo), 1.6 GB, optional | Checking words, transcribing samples | Processor, through [Candle](https://github.com/huggingface/candle) |
 | LAME, Opus, Vorbis and FLAC encoders | Writing files | Processor |
 
