@@ -19,7 +19,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 ureq = { version = "3", features = ["json"] }
 fastrand = "2"
 getrandom = "0.3"
-qrcode = { version = "0.14", default-features = false, features = ["svg"] }
+qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 ebur128 = "0.1"
 regex = "1"
 sha2 = "0.10"
