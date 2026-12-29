@@ -34,6 +34,8 @@ OutputBaseFilename=voxarium-setup
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+WizardImageFile=wizard.bmp
+WizardSmallImageFile=small.bmp
 SetupLogging=yes
 
 [Languages]

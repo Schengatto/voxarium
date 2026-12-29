@@ -26,6 +26,8 @@ edges on the waveform to choose the part to use, 10 to 20 seconds is ideal, and 
 sample** leave the field empty if Whisper is installed, or type what is heard: it is a transcription, not a title. Clone a voice only if the
 person agrees.
 
+![Choosing the part of a recording to use](images/clone.webp)
+
 **Delete** is on the Voices page and in each voice. It can also skip the bin.
 
 ## Shape the voice

@@ -142,7 +142,11 @@ pub fn network(what: Option<&str>) -> Result<()> {
 pub fn check(file: Option<&str>) -> Result<()> {
     console();
     let Some(f) = file else { bail!("Use: voxarium check <audio file>") };
-    println!("{}", serde_json::to_string_pretty(&crate::output::origin(&std::fs::read(f)?))?);
+    let o = crate::output::origin(&std::fs::read(f)?);
+    if !o.note && o.watermark.is_none() {
+        bail!("This file can't be checked: it is not audio that Voxarium can read, or it is too short");
+    }
+    println!("{}", serde_json::to_string_pretty(&o)?);
     Ok(())
 }
 /// `voxarium update`: looks for a new version and installs it.

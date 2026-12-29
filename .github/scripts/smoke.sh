@@ -59,6 +59,12 @@ export VOXARIUM_KEY
 printf '%s\n' "$list" | timeout 60 "$exe" mcp --server http://127.0.0.1:8766 | grep -q storyteller || fail "An agent on another computer gets no voices"
 "$exe" network off | grep -q '"network": false' || fail "The network does not turn off"
 
+# One second of silence has no mark, and a file that is not audio gives a clear error.
+silence=$(mktemp -d)/silence.wav
+{ printf 'RIFF\044\175\000\000WAVEfmt \020\000\000\000\001\000\001\000\200\076\000\000\000\175\000\000\002\000\020\000data\000\175\000\000'; head -c 32000 /dev/zero; } > "$silence"
+"$exe" check "$silence" | grep -q '"made_with_voxarium": false' || fail "Silence should has no mark"
+"$exe" check "$0" 2> /dev/null && fail "A script is not an audio file"
+
 "$exe" stop
 "$exe" status | grep -q '"running":false' || fail "The service did not stop"
 echo "Agents, background service, interface, network and access checks work."

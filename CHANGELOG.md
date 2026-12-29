@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
 ### Added
 
 - **Windows installer**. It finds the installed version, then asks whether to upgrade or to install it again.
@@ -52,5 +54,6 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.0.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.1.0...main
+[1.1.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.1.0
 [1.0.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.0.0
