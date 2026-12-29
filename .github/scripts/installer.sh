@@ -2,7 +2,7 @@
 # Builds the Windows installer from a package folder and tries it. Runs in Git Bash on Windows.
 # Usage: installer.sh <folder with voxarium.exe> <output folder>
 set -euo pipefail
-folder=$(cygpath -w "$1") out=$(cygpath -w "$2")
+folder=$(cygpath -aw "$1") out=$(cygpath -aw "$2")
 export MSYS2_ARG_CONV_EXCL='*'
 iscc="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
