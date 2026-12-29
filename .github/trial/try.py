@@ -38,6 +38,8 @@ def dur(f):
     except Exception as e:return str(e)
 from faster_whisper import WhisperModel
 W=WhisperModel("small",compute_type="int8")
+import numpy as np
+def pcm(f):return np.frombuffer(subprocess.run(['ffmpeg','-v','error','-i',f,'-ac','1','-ar','16000','-f','f32le','-'],capture_output=True).stdout,np.float32)
 IT="Ciao! Vuoi dare voce alle tue app? Con questo programma inventi una voce sintetica, o cloni la tua."
 def serve(name,m,mm,jobs):
     print("=====",name,m,mm,flush=True)
@@ -54,7 +56,7 @@ def serve(name,m,mm,jobs):
         t=time.time()
         try:
             x=urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:9931/tts",json.dumps(b).encode(),{"Content-Type":"application/json"}),timeout=900).read();f=f"o_{name}_{n}.wav";open(f,"wb").write(x);e=time.time()-t
-            s=" ".join(z.text for z in W.transcribe(f,language="it")[0]);print(f"[{n}] {e:.1f}s audio {dur(f)} | {s}",flush=True)
+            s=" ".join(z.text for z in W.transcribe(pcm(f),language="it")[0]);print(f"[{n}] {e:.1f}s audio {dur(f)} | {s}",flush=True)
         except urllib.error.HTTPError as e:print(f"[{n}] HTTP",e.code,e.read()[:400])
         except Exception as e:print(f"[{n}]",repr(e))
     try:print("RSS MB",int(next(l for l in open(f"/proc/{p.pid}/status") if "VmHWM" in l).split()[1])//1024)
