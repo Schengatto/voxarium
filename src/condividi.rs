@@ -22,7 +22,7 @@ pub fn esporta(app: &App, nomi: &[String]) -> Result<Vec<u8>> {
         let file = format!("voci/{i}.wav");
         z.start_file(&file, opz)?;
         z.write_all(&std::fs::read(app.cartella_voce(&v.nome)?.join("riferimento.wav"))?)?;
-        voci.push(json!({"nome": v.nome, "testo": v.testo, "descrizione": v.descrizione, "lingua": v.lingua, "personaggio": v.personaggio, "tuning": v.tuning, "file": file}));
+        voci.push(json!({"nome": v.nome, "testo": v.testo, "descrizione": v.descrizione, "lingua": v.lingua, "personaggio": v.personaggio, "tuning": v.tuning, "tones": v.tones, "file": file}));
     }
     z.start_file(INDICE, opz)?;
     z.write_all(serde_json::to_string_pretty(&json!({"formato": 1, "voci": voci}))?.as_bytes())?;
@@ -55,10 +55,11 @@ pub fn importa(app: &App, b: &[u8]) -> Result<Value> {
         if !(2.0..=35.0).contains(&(x.len() as f32 / audio::SR as f32)) {
             bail!(tr!("Il campione della voce «{nome}» è danneggiato.", "The sample for the voice “{nome}” is damaged."));
         }
-        nuove.push((nome, x, t("testo", 2000), t("descrizione", 1000), t("lingua", 5), v["personaggio"].as_u64().filter(|n| crate::personaggi::esiste(*n)).unwrap_or(0) as u8, serde_json::from_value::<crate::tuning::Tuning>(v["tuning"].clone()).unwrap_or_default().checked()));
+        nuove.push((nome, x, t("testo", 2000), t("descrizione", 1000), t("lingua", 5), v["personaggio"].as_u64().filter(|n| crate::personaggi::esiste(*n)).unwrap_or(0) as u8, serde_json::from_value::<crate::tuning::Tuning>(v["tuning"].clone()).unwrap_or_default().checked(),
+            serde_json::from_value::<std::collections::BTreeMap<String, crate::tuning::Tuning>>(v["tones"].clone()).unwrap_or_default()));
     }
     let (mut aggiunte, mut presenti) = (Vec::new(), Vec::new());
-    for (nome, x, testo, descrizione, lingua, personaggio, tuning) in nuove {
+    for (nome, x, testo, descrizione, lingua, personaggio, tuning, tones) in nuove {
         let uguale = |v: &Voce| v.testo == testo && v.descrizione == descrizione && v.nome.starts_with(&nome);
         if app.voci().iter().any(uguale) {
             presenti.push(nome);
@@ -68,6 +69,10 @@ pub fn importa(app: &App, b: &[u8]) -> Result<Value> {
             .find(|n| !app.cartella_voce(n).is_ok_and(|d| d.exists())).unwrap();
         app.salva_voce(&libero, &x, &testo, &descrizione, &lingua, personaggio)?;
         app.set_tuning(&libero, tuning)?;
+        for (tono, t) in tones {
+            // A tone that this copy does not have is skipped.
+            let _ = app.set_tone_tuning(&libero, &tono, Some(t));
+        }
         aggiunte.push(libero);
     }
     Ok(json!({"aggiunte": aggiunte, "presenti": presenti}))

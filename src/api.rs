@@ -135,7 +135,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 27] = ["stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "save_outputs",
+const DALLA_RETE: [&str; 29] = ["stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -677,6 +677,14 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             app.cambiato();
             ok
         }
+        "set_tone_tuning" => {
+            let t = if c["tuning"].is_null() { None } else { Some(tipo::<Tuning>(&c["tuning"])?) };
+            app.set_tone_tuning(s(&c, "voce"), s(&c, "tono"), t).map(|_| json!({}))
+        }
+        "keep_take" => {
+            let t = tipo::<Tuning>(&c["tuning"])?;
+            app.keep_take(s(&c, "voce"), s(&c, "tono"), s(&c, "lingua"), s(&c, "testo"), s(&c, "id"), t).map(|_| json!({}))
+        }
         "set_tuning" => app.set_tuning(s(&c, "voce"), tipo::<Tuning>(&c["tuning"])?).map(|_| json!({})),
         "save_outputs" => {
             tipo::<Profiles>(&c)?.save()?;
@@ -725,6 +733,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 // Settings still being tried out: they count for this take only.
                 let mut v = app.voce(s(&c, "voce"))?;
                 v.tuning = tipo::<Tuning>(&c["tuning"])?.checked();
+                v.tones.clear();
                 cx.voci.insert(s(&c, "voce").to_string(), Some(v));
             }
             let x = app.prepara(s(&c, "voce"), s(&c, "tono"), s(&c, "indicazione"), s(&c, "testo"), s(&c, "lingua"), &o, &mut cx);
@@ -766,7 +775,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             for r in c["righe"].as_array().context(tr!("Dati non validi", "Invalid data"))? {
                 let x = app.prepara(&voce, s(r, "tono"), "", s(r, "testo"), s(&c, "lingua"), &o, &mut cx);
                 if !x.detto.is_empty() {
-                    piano.push((s(r, "tono").to_string(), s(r, "testo").to_string(), x));
+                    piano.push((s(r, "tono").to_string(), s(r, "testo").to_string(), x, r["seed"].as_u64()));
                 }
             }
             if piano.is_empty() {
@@ -774,9 +783,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             }
             app.accoda(tr!("Registro i provini", "Recording auditions"), move |app| {
                 app.vedi(|v| (v.totale, v.soggetto) = (piano.len(), voce.clone()));
-                for (tono, testo, x) in piano {
+                for (tono, testo, x, seme) in piano {
                     app.vedi(|v| v.ora = format!("tono-{tono}"));
-                    app.salva_provino(&voce, &tono, &testo, x)?;
+                    app.salva_provino(&voce, &tono, &testo, x, seme)?;
                     app.vedi(|v| v.fatto += 1);
                     app.cambiato();
                 }

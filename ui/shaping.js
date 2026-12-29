@@ -58,6 +58,22 @@ const PRESETS = () => [
   [_('Cattedrale', 'Cathedral'), { pauses: 1.4, room: 65, room_size: 95 }],
   [_('Vecchia radio', 'Old radio'), { radio: 80, evenness: 60 }],
 ];
+/* Starting points for a single tone: they change the settings it has now. */
+const TONE_PRESETS = () => [
+  [_('Come la voce', 'Like the voice'), null],
+  [_('Più pulito', 'Cleaner'), { adherence: 1.6, steps: 24, brightness: -1 }],
+  [_('Più naturale', 'More natural'), { adherence: 1.4, steps: 16 }],
+  [_('Più dolce', 'Softer'), { direction: 'soft, gentle and smooth', adherence: 1.8, speed: .95, presence: -1.5, brightness: -2 }],
+  [_('Più vivace', 'Livelier'), { direction: 'lively, smiling, varied pitch', adherence: 2.3, speed: 1.05 }],
+  [_('Più teatrale', 'More theatrical'), { direction: 'theatrical, expressive, dramatic pauses', adherence: 2.8, pauses: 1.3 }],
+];
+/* Automatic variants: three readings around the settings of the moment. */
+const plus = (a, b) => (a ? a + ', ' : '') + b, tenth = x => Math.round(x * 10) / 10;
+const VARIANTS = t => [
+  [_('Più naturale', 'More natural'), { ...t, seed: null, adherence: tenth(Math.max(1, t.adherence - .5)), steps: Math.max(16, t.steps) }],
+  [_('Più morbida', 'Softer'), { ...t, seed: null, adherence: tenth(Math.max(1, t.adherence - .2)), direction: plus(t.direction, 'soft, gentle, relaxed').slice(0, 200) }],
+  [_('Più espressiva', 'More expressive'), { ...t, seed: null, adherence: tenth(Math.min(3.2, t.adherence + .4)), direction: plus(t.direction, 'more expressive, varied pitch').slice(0, 200) }],
+];
 const drafts = {}, shapeState = {};
 
 /* The three tone controls as one curve. */
@@ -75,22 +91,27 @@ function toneCurve(t) {
 
 function viewShape() {
   const v = T.voci.find(x => x.nome === arg); if (!v) { vista = 'voci'; return vVoci() }
-  const saved = { ...NEUTRAL, ...v.tuning }, t = drafts[v.nome] ??= { ...saved }, k = KNOBS();
-  const st = shapeState[v.nome] ??= { source: '', shaped: true, auto: true, tone: 'neutro', text: '', takes: [] };
+  /* The same page shapes the whole voice or, from "Regenerate tone", one tone of it. */
+  const only = vista === 'tone' ? toneKey : null, key = v.nome + (only ? '/' + only : ''), language = only && linguaP[v.nome] || v.lingua, own = only && v.tones?.[only];
+  const [heardId, heard] = Object.entries(v.provini || {}).find(([, p]) => only && p.tono === only && p.lingua === language) || [];
+  const here = () => vista === (only ? 'tone' : 'shape') && arg === v.nome && (!only || toneKey === only);
+  const saved = { ...NEUTRAL, ...(own || v.tuning) }, t = drafts[key] ??= { ...saved }, k = KNOBS();
+  const st = shapeState[key] ??= { source: heardId ? 'p_' + heardId : '', shaped: true, auto: true, tone: only || 'neutro', text: only ? testiP[v.nome + '/' + language + '/' + only] ?? heard?.testo ?? '' : '', takes: [], waiting: [] };
   const same = (a, b, keys) => keys.every(x => a[x] === b[x]), keys = Object.keys(NEUTRAL);
-  const sources = [['', _('Il campione della voce', 'The sample of the voice')], ...st.takes.map(x => [x.id, _('Prova: ', 'Test: ') + (x.text.length > 26 ? x.text.slice(0, 25).trim() + '…' : x.text)]), ...Object.entries(v.provini || {}).map(([id, p]) => ['p_' + id, _('Tono: ', 'Tone: ') + nomeTono(p.tono)])];
+  const sources = [['', _('Il campione della voce', 'The sample of the voice')], ...st.takes.map(x => [x.id, (x.label || _('Prova', 'Test')) + ': ' + (x.text.length > 26 ? x.text.slice(0, 25).trim() + '…' : x.text)]), ...Object.entries(v.provini || {}).filter(([id]) => !only || id === heardId).map(([id, p]) => ['p_' + id, _('Tono: ', 'Tone: ') + nomeTono(p.tono)])];
   if (!sources.some(s => s[0] === st.source)) st.source = '';
   const take = () => st.takes.find(x => x.id === st.source), stroke = () => take()?.segno || (st.source ? v.provini[st.source.slice(2)]?.segno : v.segno) || onda;
   const url = () => `/preview/${encodeURIComponent(v.nome)}?source=${st.source}&tuning=${encodeURIComponent(JSON.stringify(st.shaped ? t : NEUTRAL))}`;
   const wave = el('div'), play = () => { const b = wave.firstElementChild; if (quale === b) zitto(); suona(b, url) };
   const drawWave = () => wave.replaceChildren(tratto(stroke(), { w: 400, h: 84, suona: url, etichetta: _('Ascolta la voce modellata', 'Listen to the shaped voice') }));
   drawWave();
-  const bar = el('div', { class: 'savebar' }), note = el('p', { class: 'needs' }), curve = el('div'), rec = el('button', { class: 'tasto', onclick: prova(record) }, _('Registra una prova', 'Record a test'));
+  const bar = el('div', { class: 'savebar' }), note = el('p', { class: 'needs' }), curve = el('div'), rec = el('button', { class: 'tasto', disabled: !!st.waiting.length, onclick: prova(() => record([['', { ...t }]])) }, st.waiting.length ? _('Registro…', 'Recording…') : only ? _('Registra con questi parametri', 'Record with these settings') : _('Registra una prova', 'Record a test'));
   const refresh = () => {
     const dirty = !same(t, saved, keys), base = take()?.tuning || saved;
-    metti(bar, dirty ? el('span', {}, _('Modifiche non salvate', 'Unsaved changes')) : el('span', { class: 'aiuto' }, _('Salvata: vale per provini, Studio e agenti', 'Saved: used by auditions, Studio and agents')),
-      dirty ? el('button', { class: 'bordo', onclick: () => { delete drafts[v.nome]; zitto(); disegna() } }, _('Annulla', 'Discard')) : null,
-      el('button', { class: 'tasto', disabled: !dirty, onclick: prova(async e => { e.currentTarget.disabled = true; await api('set_tuning', { voce: v.nome, tuning: t }); delete drafts[v.nome]; await carica(); disegna() }) }, _('Salva la voce', 'Save voice')));
+    metti(bar, dirty ? el('span', {}, _('Modifiche non salvate', 'Unsaved changes')) : el('span', { class: 'aiuto' }, !only ? _('Salvata: vale per provini, Studio e agenti', 'Saved: used by auditions, Studio and agents') : own ? _('Questo tono ha parametri suoi, anche in Studio e per gli agenti', 'This tone has its own settings, in Studio and for agents too') : _('Questo tono segue i parametri della voce', 'This tone follows the settings of the voice')),
+      dirty ? el('button', { class: 'bordo', onclick: () => { delete drafts[key]; zitto(); disegna() } }, _('Annulla', 'Discard')) : null,
+      el('button', { class: 'tasto', disabled: !dirty, onclick: prova(async e => { e.currentTarget.disabled = true; await (only ? api('set_tone_tuning', { voce: v.nome, tono: only, tuning: t }) : api('set_tuning', { voce: v.nome, tuning: t })); delete drafts[key]; await carica(); disegna() }) }, only ? _('Salva il tono', 'Save tone') : _('Salva la voce', 'Save voice')),
+      own && !dirty ? el('button', { class: 'piano', onclick: prova(async () => { await api('set_tone_tuning', { voce: v.nome, tono: only, tuning: null }); delete drafts[key]; await carica(); disegna() }) }, _('Torna ai parametri della voce', 'Use the settings of the voice')) : null);
     const stale = !same(t, base, ACTING); note.hidden = !stale; rec.classList.toggle('pulse', stale);
     note.textContent = _('Hai cambiato la recitazione: registra una prova per sentirla.', 'You changed the acting: record a test to hear it.');
     curve.replaceChildren(toneCurve(t));
@@ -100,14 +121,36 @@ function viewShape() {
   const card = (title, help, tag, ...body) => el('section', { class: 'foglio shape' }, el('header', {}, el('h2', {}, title), el('span', { class: 'tag ' + tag }, tag === 'live' ? _('Si sente subito', 'Heard at once') : _('Serve una nuova registrazione', 'Needs a new recording')), el('p', { class: 'aiuto' }, help)), ...body);
   const versus = el('div'), compare = () => versus.replaceChildren(segments([[false, _('Originale', 'Original')], [true, _('Modellata', 'Shaped')]], st.shaped, x => { st.shaped = x; wave.firstElementChild?.drawView?.(true); play() }, _('Confronto', 'Compare')));
   compare();
-  async function record() {
-    if (!line.value.trim()) line.value = esempi(v.lingua, st.tone)[0];
-    st.text = line.value; const tuning = { ...t }, r = await api('prova', { voce: v.nome, testo: st.text, tono: st.tone, indicazione: '', lingua: v.lingua, tuning });
-    rec.disabled = true; rec.textContent = _('Registro…', 'Recording…');
-    for (;;) { await guarda(); const x = await api('esito_prova', { id: r.id }); if (x) { st.takes.unshift({ id: r.id, text: st.text, tuning, segno: x.segno, seed: x.seed }); st.takes.length = Math.min(6, st.takes.length); break } if (!S.titolo && !S.coda) throw Error(S.errore || _('Registrazione interrotta.', 'Recording stopped.')); await new Promise(f => setTimeout(f, 350)) }
-    st.source = r.id; st.shaped = true; if (vista === 'shape' && arg === v.nome) { disegna(); document.querySelector('.listen .tratto')?.click() }
+  /* Records one take for every set of parameters, and shows each as soon as it is ready. */
+  async function record(sets) {
+    if (!line.value.trim()) line.value = esempi(language, st.tone)[0];
+    const text = st.text = line.value, jobs = [];
+    for (const [label, tuning] of sets) jobs.push({ label, tuning, id: (await api('prova', { voce: v.nome, testo: text, tono: st.tone, indicazione: '', lingua: language, tuning })).id });
+    st.waiting = jobs.map(j => j.id); if (here()) disegna();
+    try {
+      for (const j of jobs) for (;;) {
+        await guarda(); const x = await api('esito_prova', { id: j.id });
+        if (x) { st.takes.unshift({ id: j.id, label: j.label, text, tuning: j.tuning, segno: x.segno, seed: x.seed }); st.takes.length = Math.min(only ? 9 : 6, st.takes.length); st.waiting = st.waiting.filter(i => i !== j.id); st.source = j.id; st.shaped = true; if (here()) { disegna(); if (jobs.length === 1) document.querySelector('.listen .tratto')?.click() } break }
+        if (!S.titolo && !S.coda) throw Error(S.errore || _('Registrazione interrotta.', 'Recording stopped.'));
+        await new Promise(f => setTimeout(f, 350));
+      }
+    } finally { if (st.waiting.length) { st.waiting = []; if (here()) disegna() } }
   }
-  const line = el('textarea', { rows: 2, value: st.text || esempi(v.lingua, st.tone)[0], 'aria-label': _('Frase di prova', 'Test line'), oninput: () => { st.text = line.value; alza(line) } });
+  const keep = prova(async x => {
+    const tuning = x.id === st.source ? { ...t, ...Object.fromEntries(ACTING.map(a => [a, x.tuning[a]])) } : x.tuning;
+    await api('keep_take', { voce: v.nome, tono: only, lingua: language, testo: x.text, id: x.id, tuning });
+    testiP[v.nome + '/' + language + '/' + only] = x.text; delete drafts[key]; delete shapeState[key]; await carica(); vai('voce', v.nome);
+  });
+  /* What makes a take different from the settings of the tone. */
+  const differs = x => Object.entries(k).filter(([n]) => x.tuning[n] !== saved[n]).map(([n, d]) => d.label.toLowerCase() + ' ' + d.format(x.tuning[n])).concat(x.tuning.direction !== saved.direction && x.tuning.direction ? ['«' + x.tuning.direction + '»'] : []).join(', ') || _('stessi parametri, altra lettura', 'same settings, another reading');
+  const takes = () => el('section', { class: 'foglio takes' }, el('h2', {}, _('Varianti da confrontare', 'Variants to compare')),
+    st.takes.length || st.waiting.length ? el('p', { class: 'aiuto' }, _('Ascoltale e tieni la migliore: diventa la registrazione del tono, con i suoi parametri.', 'Listen and keep the best one: it becomes the recording of the tone, with its settings.')) : el('p', { class: 'aiuto' }, _('Non sai che cosa toccare? Creane tre in automatico: una più naturale, una più morbida e una più espressiva, a partire dai parametri qui sotto.', 'Not sure what to change? Create three automatically: more natural, softer and more expressive, starting from the settings below.')),
+    ...st.waiting.map((id, i) => el('div', { class: 'variant' }, tratto(onda, { fermo: 1, w: 400, h: 60, punto: 0 }), el('p', { class: 'aiuto' }, i ? _('In attesa', 'Waiting') : _('Registro…', 'Recording…')))),
+    ...st.takes.map(x => el('div', { class: 'variant' }, tratto(x.segno, { w: 400, h: 60, suona: `/prova/${x.id}`, scena: { ...inScena(v, x.text, language), tono: st.tone }, etichetta: _('Ascolta la variante', 'Listen to the variant') }),
+      el('div', {}, el('b', {}, x.label || _('Con i tuoi parametri', 'With your settings')), el('p', { class: 'aiuto' }, differs(x))),
+      el('div', { class: 'fila' }, el('button', { class: 'tasto', onclick: () => keep(x) }, _('Tieni questa', 'Keep this one')), el('button', { class: 'piano', onclick: () => { Object.assign(t, x.tuning); st.source = x.id; disegna() } }, _('Parti da qui', 'Start from here'))))),
+    el('div', {}, el('button', { class: st.takes.length ? 'bordo' : 'tasto', disabled: !!st.waiting.length, onclick: prova(() => record(VARIANTS(t))) }, _('Crea 3 varianti automatiche', 'Create 3 automatic variants'))));
+  const line = el('textarea', { rows: 2, value: st.text || esempi(language, st.tone)[0], 'aria-label': _('Frase di prova', 'Test line'), oninput: () => { st.text = line.value; alza(line) } });
   const tone = scelta(Object.keys(T.toni).map(x => [x, nomeTono(x)]), st.tone, { 'aria-label': _('Tono', 'Tone'), onchange: () => { const old = esempi(v.lingua, st.tone); if (!st.text || old.includes(line.value)) { line.value = esempi(v.lingua, tone.value)[0]; st.text = ''; alza(line) } st.tone = tone.value } });
   const src = scelta(sources, st.source, { 'aria-label': _('Che cosa ascolti', 'What you listen to'), onchange: () => { st.source = src.value; zitto(); drawWave(); refresh() } });
   const direction = el('input', { value: t.direction, maxLength: 200, placeholder: _('Per esempio: slightly out of breath, always smiling', 'For example: slightly out of breath, always smiling'), oninput: () => changed('direction', direction.value, false) });
@@ -115,20 +158,22 @@ function viewShape() {
   refresh();
   return [
     el('button', { class: 'piano', style: 'justify-self:start;margin:0 0 -1rem -.5rem', onclick: () => vai('voce', v.nome) }, '‹ ' + bello(v.nome)),
-    testata(_('Modella la voce', 'Shape the voice'), _('Parti da uno stile, poi ritocca. Ogni comando dice che cosa cambia.', 'Start from a style, then adjust. Every control says what it changes.')),
-    el('div', { class: 'toni presets' }, PRESETS().map(([name, p]) => { const want = { ...NEUTRAL, ...p, seed: t.seed, faithful: t.faithful, steps: t.steps }; return el('button', { 'aria-pressed': String(same(t, want, keys)), onclick: () => { Object.assign(t, want); st.shaped = true; disegna(); if (st.auto) document.querySelector('.listen .tratto')?.click() } }, name) })),
+    only ? testata(_('Tono: ', 'Tone: ') + nomeTono(only), _('Rigenera questo tono con varianti automatiche, oppure regola tu ogni parametro. Il resto della voce non cambia.', 'Regenerate this tone with automatic variants, or adjust every setting yourself. The rest of the voice stays the same.'))
+      : testata(_('Modella la voce', 'Shape the voice'), _('Parti da uno stile, poi ritocca. Ogni comando dice che cosa cambia.', 'Start from a style, then adjust. Every control says what it changes.')),
+    el('div', { class: 'toni presets' }, (only ? TONE_PRESETS() : PRESETS()).map(([name, p]) => { const base = { ...NEUTRAL, ...v.tuning }, want = only ? { ...base, ...p, direction: p?.direction ? plus(base.direction, p.direction) : base.direction } : { ...NEUTRAL, ...p, seed: t.seed, faithful: t.faithful, steps: t.steps }; return el('button', { 'aria-pressed': String(same(t, want, keys)), onclick: () => { Object.assign(t, want); st.shaped = true; disegna(); if (st.auto) document.querySelector('.listen .tratto')?.click() } }, name) })),
     el('div', { class: 'shaping', style: `--v:${inchiostro(v.nome)}` },
       el('div', { class: 'cards' },
+        only ? takes() : null,
         card(_('Timbro', 'Timbre'), _('Il colore della voce: grave o acuta, corposa o sottile.', 'The colour of the voice: deep or high, full or thin.'), 'live', curve, el('div', { class: 'knobs' }, put('pitch'), put('warmth'), put('presence'), put('brightness'))),
         card(_('Ritmo e forza', 'Pace and strength'), _('Quanto corre, quanto respira e quanto cambia di volume.', 'How fast it goes, how much it breathes and how its level changes.'), 'live', el('div', { class: 'knobs' }, put('speed'), put('pauses'), put('evenness'), put('volume'))),
         card(_('Luogo', 'Place'), _('Dove si trova chi parla.', 'Where the speaker is.'), 'live', el('div', { class: 'knobs' }, put('room'), put('room_size'), put('radio'))),
-        card(_('Recitazione', 'Acting'), _('Come il modello interpreta le frasi.', 'How the model performs the lines.'), 'model', field(_('Carattere costante', 'Standing direction'), direction, _('Si aggiunge al tono di ogni battuta. In inglese funziona meglio.', 'Added to the tone of every line. English works best.')),
+        card(_('Recitazione', 'Acting'), _('Come il modello interpreta le frasi.', 'How the model performs the lines.'), 'model', field(only ? _('Come deve recitare', 'How it should act') : _('Carattere costante', 'Standing direction'), direction, only ? _('Si aggiunge all’indicazione del tono: ', 'Added to the direction of the tone: ') + (T.toni[only] ? '«' + T.toni[only] + '». ' : _('nessuna. ', 'none. ')) + _('In inglese funziona meglio.', 'English works best.') : _('Si aggiunge al tono di ogni battuta. In inglese funziona meglio.', 'Added to the tone of every line. English works best.')),
           el('div', { class: 'knobs' }, put('adherence'), put('steps')),
           check(_('Massima somiglianza al campione', 'Maximum likeness to the sample'), _('Copia anche il modo di parlare del campione. Vale solo per le battute senza tono né indicazioni.', 'Also copies the way the sample speaks. Only for lines without tone or direction.'), t.faithful, x => changed('faithful', x, false)),
           check(_('Sempre la stessa lettura', 'Always the same reading'), t.seed != null ? _(`La stessa frase esce sempre uguale (lettura ${t.seed}).`, `The same line always comes out the same (reading ${t.seed}).`) : _('Spenta: ogni registrazione è un po’ diversa. Accesa, ripete quella dell’ultima prova.', 'Off: every recording is a little different. On, it repeats the one of the last test.'), t.seed != null, x => { t.seed = x ? last ?? Math.floor(Math.random() * 2 ** 31) : null; disegna() }))),
       el('aside', { class: 'foglio listen' }, el('div', { class: 'who' }, figura(v.personaggio), el('div', {}, el('b', { class: 'nome-v' }, bello(v.nome)), el('p', { class: 'aiuto' }, chiE(v.personaggio)))), versus, wave, src,
         el('label', { class: 'spunta' }, (() => { const i = el('input', { type: 'checkbox', checked: st.auto, onchange: () => st.auto = i.checked }); return i })(), _('Riascolta a ogni ritocco', 'Play after every change')),
-        el('div', { class: 'test' }, el('b', {}, _('Prova con una frase', 'Test with a line')), tone, line, note, rec), bar))];
+        el('div', { class: 'test' }, el('b', {}, only ? _('La frase', 'The line') : _('Prova con una frase', 'Test with a line')), only ? null : tone, line, note, rec), bar))];
 }
 
 /* ---------- output profiles ---------- */

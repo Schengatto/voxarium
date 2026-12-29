@@ -59,6 +59,12 @@
 @media(prefers-color-scheme:dark){.needs{color:#fff3d6}}
 @media(max-width:1080px){.shaping{grid-template-columns:minmax(0,1fr)}.listen{position:static;order:-1}}
 
+/* The variants of a tone */
+.takes{display:grid;gap:.8rem}
+.variant{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) auto;gap:.4rem 1rem;align-items:center;border-top:1.5px solid var(--riga);padding-top:.8rem}
+.variant .tratto{height:56px}.variant .aiuto{overflow-wrap:anywhere}
+@media(max-width:760px){.variant{grid-template-columns:minmax(0,1fr)}}
+
 /* The spectrum, over the trace */
 .view-switch{display:flex;align-items:center;gap:.6rem 1rem;flex-wrap:wrap;margin:-.6rem 0 -.4rem}.view-switch .segments{flex:none}.view-switch .segments button{padding:.35rem 1rem}
 .tratto{position:relative}.spectrum{display:none;position:absolute;inset:0;border-radius:6px;overflow:hidden;background:var(--velo);line-height:1}

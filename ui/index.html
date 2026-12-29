@@ -156,7 +156,7 @@ dialog.larga{width:min(58rem,94vw)}
 .provini{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:.9rem}
 .provino{background:var(--foglio);border-radius:10px;padding:.95rem 1.05rem .7rem;display:grid;grid-template-rows:auto 1fr auto auto;gap:.5rem}
 .provino .dire{font-size:.98rem}.provino .tratto{height:44px}.provino .vuota{height:44px;display:grid;align-items:center}.provino .vuota::before{content:"";border-top:2px dashed var(--riga)}
-.provino .fila{gap:.2rem;margin:0 -.4rem}.provino .fila button{font-size:.9rem}
+.provino .dilla{width:100%;padding:.5rem}.provino .fila{gap:.2rem;margin:0 -.4rem}.provino .fila button{font-size:.9rem}
 .breve{width:auto;min-width:9rem}
 .qr{width:200px;background:#fff;padding:10px;border-radius:8px;line-height:0}.qr svg{width:100%;height:auto}
 .elenco label{display:flex;gap:.6rem;align-items:center;padding:.4rem 0;border-top:1.5px solid var(--riga)}.elenco{max-height:40vh;overflow:auto}
@@ -262,9 +262,9 @@ function suona(b,url,passo,scena){const stesso=quale===b&&b;zitto();if(stesso)re
 /* ---------- navigazione ---------- */
 const VISTE=()=>({voci:_('Voci','Voices'),studio:'Studio',output:_('Uscita','Output'),claude:_('Agenti','Agents'),...(T.remoto?{}:{telefono:_('Rete','Network')}),impostazioni:_('Impostazioni','Settings')});
 function vai(v,a=null){zitto();palco.chiudi();$('#avviso').hidden=true;invia();vista=v;arg=a;disegna();$('#palco').scrollTop=0}
-function disegna(){document.documentElement.lang=EN?'en':'it';$('#rail nav').replaceChildren(...Object.entries(VISTE()).map(([k,t])=>el('button',{onclick:()=>vai(k),'aria-current':(vista===k||(k==='voci'&&['voce','inventa','clona','shape'].includes(vista)))?'page':null},t)));
+function disegna(){document.documentElement.lang=EN?'en':'it';$('#rail nav').replaceChildren(...Object.entries(VISTE()).map(([k,t])=>el('button',{onclick:()=>vai(k),'aria-current':(vista===k||(k==='voci'&&['voce','inventa','clona','shape','tone'].includes(vista)))?'page':null},t)));
  if(palco.el.classList.contains('fisso'))document.body.append(palco.el);
- $('#palco').replaceChildren(el('div',{class:'vista'},{voci:vVoci,inventa:vInventa,clona:vClona,voce:vVoce,studio:vStudio,claude:vClaude,telefono:vTelefono,impostazioni:vImpostazioni,shape:viewShape,output:viewOutput}[vista]()));palco.sede($('#teatro'));if($('#teatro'))presenta();document.querySelectorAll('.dire,.listen textarea,.battutalibera').forEach(alza);if($('#palco button.tratto'))($('.vista .intesta')||$('.vista .testata'))?.after(viewSwitch())}
+ $('#palco').replaceChildren(el('div',{class:'vista'},{voci:vVoci,inventa:vInventa,clona:vClona,voce:vVoce,studio:vStudio,claude:vClaude,telefono:vTelefono,impostazioni:vImpostazioni,shape:viewShape,tone:viewShape,output:viewOutput}[vista]()));palco.sede($('#teatro'));if($('#teatro'))presenta();document.querySelectorAll('.dire,.listen textarea,.battutalibera').forEach(alza);if($('#palco button.tratto'))($('.vista .intesta')||$('.vista .testata'))?.after(viewSwitch())}
 const alza=t=>{t.style.height='auto';t.style.height=t.scrollHeight+'px'};
 const testata=(t,s,...b)=>el('div',{class:'testata'},el('div',{},el('h1',{},t),s?el('p',{class:'aiuto'},s):null),...b);
 const indietro=()=>el('button',{class:'piano',style:'justify-self:start;margin:0 0 -1rem -.5rem',onclick:()=>vai('voci')},_('‹ Tutte le voci','‹ All voices'));
@@ -347,14 +347,19 @@ function vClona(){editor=null;const no=el('input',{placeholder:_('Per esempio: E
   el('div',{class:'griglia'},el('label',{class:'campo'},el('b',{},_('Come la chiamiamo?','What shall we call it?')),no),el('label',{class:'campo'},el('b',{},_('Le parole esatte del campione','The exact words of the sample')),te,el('p',{class:'aiuto'},_('Non un titolo: la trascrizione di quello che si sente.','Not a title: the transcription of what is heard.')))),el('label',{class:'spunta'},permesso,_('È la mia voce, oppure ho il permesso esplicito della persona che parla','This is my voice, or I have the clear permission of the person speaking')),el('div',{},ok))]}
 
 /* ---------- una voce: provini per tono e testo libero ---------- */
-let testiP={},linguaP={};
+let testiP={},linguaP={},toneKey='neutro';
 const esempi=(l,t)=>ESEMPI[l]?.[t]||[CAMPIONE[l]];
 function vVoce(){const v=T.voci.find(x=>x.nome===arg);if(!v){vista='voci';return vVoci()}const l=linguaP[v.nome]??=v.lingua,fatti={};for(const[k,x]of Object.entries(v.provini||{}))if(x.lingua===l)fatti[x.tono]={...x,k};
  const chiave=t=>v.nome+'/'+l+'/'+t,testo=t=>testiP[chiave(t)]??fatti[t]?.testo??esempi(l,t)[0];
- const registra=prova(async toni=>{await api('provino',{voce:v.nome,lingua:l,righe:toni.map(t=>({tono:t,testo:testo(t)}))});await guarda();disegna()});
- const scheda=t=>{const f=fatti[t],nasce=S.titolo&&S.soggetto===v.nome&&S.ora==='tono-'+t,te=el('textarea',{class:'dire',rows:1,value:testo(t),lang:l,'aria-label':_('Frase per il tono ','Line for the tone ')+nomeTono(t),oninput:()=>{testiP[chiave(t)]=te.value;alza(te)}}),es=esempi(l,t);
-  return el('div',{class:'provino',id:nasce?'nasce':null},el('div',{class:'capo'},maschera(t),el('b',{},nomeTono(t))),te,nasce?tratto(onda,{fermo:1,w:400,h:70,punto:0}):f?tratto(f.segno,{w:400,h:70,suona:`/voce/${v.nome}/p_${f.k}?${f.quando}`,scena:{...inScena(v,f.testo,l),tono:t},etichetta:_('Ascolta il tono ','Listen to the tone ')+nomeTono(t)}):el('div',{class:'vuota'}),
-   el('div',{class:'fila'},el('button',{class:'piano',onclick:()=>registra([t])},f?_('Rifai','Redo'):_('Registra','Record')),es.length>1?el('button',{class:'piano',onclick:()=>{testiP[chiave(t)]=es[(es.indexOf(te.value)+1)%es.length];te.value=testiP[chiave(t)];alza(te)}},_('Altra frase','Another line')):null))};
+ const registra=prova(async(toni,uguale)=>{const t0=Date.now(),t=toni[0];await api('provino',{voce:v.nome,lingua:l,righe:toni.map(t=>({tono:t,testo:testo(t),seed:uguale?fatti[t]?.seed:null}))});await guarda();disegna();
+  if(toni.length>1)return;for(;;){await new Promise(f=>setTimeout(f,400));if(vista!=='voce'||arg!==v.nome)return;if(!S.titolo&&!S.coda)break}
+  const f=Object.values(T.voci.find(x=>x.nome===v.nome)?.provini||{}).find(x=>x.tono===t&&x.lingua===l&&x.quando>=t0-2000);if(f){disegna();document.querySelector(`[data-tono="${CSS.escape(t)}"] button.tratto`)?.click()}});
+ const scheda=t=>{const f=fatti[t],nasce=S.titolo&&S.soggetto===v.nome&&S.ora==='tono-'+t,altra=f&&testo(t).trim()!==f.testo.trim(),te=el('textarea',{class:'dire',rows:1,value:testo(t),lang:l,'aria-label':_('Frase per il tono ','Line for the tone ')+nomeTono(t),oninput:()=>{testiP[chiave(t)]=te.value;alza(te);segna(te.value.trim()!==f?.testo.trim())}}),es=esempi(l,t),
+  /* The words changed after the recording: the old audio would say something else, so it can't be played from here. */
+  box=el('div'),segna=nuova=>{if(!f)return;box.replaceChildren(nuova?el('button',{class:'tasto dilla',onclick:()=>registra([t],true)},_('Registra questa frase','Record this line')):tratto(f.segno,{w:400,h:70,suona:`/voce/${v.nome}/p_${f.k}?${f.quando}`,scena:{...inScena(v,f.testo,l),tono:t},etichetta:_('Ascolta il tono ','Listen to the tone ')+nomeTono(t)}))};segna(altra);
+  return el('div',{class:'provino','data-tono':t,id:nasce?'nasce':null},el('div',{class:'capo'},maschera(t),el('div',{},el('b',{},nomeTono(t)),v.tones?.[t]?el('p',{class:'aiuto'},_('Con parametri suoi','With its own settings')):null)),te,nasce?tratto(onda,{fermo:1,w:400,h:70,punto:0}):f?box:el('div',{class:'vuota'}),
+   el('div',{class:'fila'},f?null:el('button',{class:'piano',disabled:!!nasce,onclick:()=>registra([t])},_('Registra','Record')),es.length>1?el('button',{class:'piano',disabled:!!nasce,title:f?_('Registra un’altra frase con lo stesso tono e gli stessi parametri','Records another line with the same tone and settings'):null,onclick:()=>{testiP[chiave(t)]=es[(es.indexOf(te.value)+1)%es.length];te.value=testiP[chiave(t)];alza(te);if(f)registra([t],true)}},_('Altra frase','Another line')):null,
+    el('button',{class:'piano',title:_('Prova varianti o regola tutti i parametri di questo tono','Try variants or adjust every setting of this tone'),onclick:()=>{toneKey=t;vai('tone',v.nome)}},_('Rigenera tono','Regenerate tone'))))};
  const toni=Object.keys(T.toni),mancano=toni.filter(t=>!fatti[t]),li=scelta(lingue(),l,{class:'breve','aria-label':_('Lingua dei provini','Audition language'),onchange:()=>{linguaP[v.nome]=li.value;disegna()}});
  const p=prove[v.nome]??={tono:'neutro',indicazione:'',testo:'',fatte:[]},di=el('textarea',{class:'battutalibera',rows:3,value:p.testo,placeholder:_('Per esempio: Ciao, io sono Ambra!','For example: Hello, my name is Amber!'),oninput:()=>{p.testo=di.value;alza(di)},onkeydown:e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();vaiP()}}}),
  to=scelta(toni.map(t=>[t,nomeTono(t)]),p.tono,{onchange:()=>p.tono=to.value}),ind=el('input',{value:p.indicazione,placeholder:_('Per esempio: tired but amused, slow','For example: tired but amused, slow'),oninput:()=>p.indicazione=ind.value}),

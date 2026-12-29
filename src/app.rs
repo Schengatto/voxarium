@@ -10,7 +10,7 @@ use crate::testo;
 use anyhow::{Context, Result, anyhow, bail};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value, json};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -104,6 +104,14 @@ pub struct Voce {
     pub lingua: String,
     #[serde(default)]
     pub tuning: Tuning,
+    /// Settings of single tones. A tone that is not here follows those of the voice.
+    #[serde(default)]
+    pub tones: BTreeMap<String, Tuning>,
+}
+impl Voce {
+    pub fn per_tono(&self, tono: &str) -> &Tuning {
+        self.tones.get(&tono.to_lowercase()).unwrap_or(&self.tuning)
+    }
 }
 fn italiano() -> String {
     "it".into()
@@ -638,7 +646,7 @@ impl App {
         scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
         scrivi_json(
             &d.join("voce.json"),
-            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default() },
+            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new() },
         )?;
         if self.impostazioni.lock().unwrap().voce.is_empty() {
             let n = nome_valido(nome)?;
@@ -664,19 +672,84 @@ impl App {
     pub fn provini(&self, nome: &str) -> Value {
         self.cartella_voce(nome).and_then(|d| leggi_json(&d.join("provini/indice.json"))).unwrap_or_else(|_| json!({}))
     }
-    pub fn salva_provino(&self, voce: &str, tono: &str, testo: &str, x: Pronta) -> Result<()> {
+    /// `seme`: the reading of an earlier recording, so that another line keeps the same delivery.
+    pub fn salva_provino(&self, voce: &str, tono: &str, testo: &str, x: Pronta, seme: Option<u64>) -> Result<()> {
         let d = self.cartella_voce(voce)?.join("provini");
         std::fs::create_dir_all(&d)?;
         let k = impronta(&format!("{tono}/{}", x.lingua));
         // Resta anche la registrazione grezza: se cambia il suono della voce, il provino si rifinisce da li'.
         let grezzo = d.join(format!("{k}.raw.wav"));
-        self.recita(x.lavoro(&grezzo, 0))?;
-        let y = audio::rifinisci(&grezzo, x.finitura(tono))?;
+        let mut l = x.lavoro(&grezzo, 0);
+        if x.tuning.seed.is_none() {
+            l.seme = seme.unwrap_or(l.seme);
+        }
+        let seme = l.seme;
+        self.recita(l)?;
+        self.registra_provino(voce, tono, &x.lingua, testo, seme, &x.tuning)
+    }
+    /// Finishes the raw recording of a tone and writes it in the index of the auditions.
+    fn registra_provino(&self, voce: &str, tono: &str, lingua: &str, testo: &str, seme: u64, t: &Tuning) -> Result<()> {
+        let d = self.cartella_voce(voce)?.join("provini");
+        let k = impronta(&format!("{tono}/{lingua}"));
+        let y = audio::rifinisci(&d.join(format!("{k}.raw.wav")), finitura(t, tono))?;
         scrivi(&d.join(format!("{k}.wav")), audio::wav(&y, audio::SR)?)?;
         let mut i = self.provini(voce);
-        i[&k] = json!({"tono": tono, "lingua": x.lingua, "testo": testo, "durata": y.len() as f32 / audio::SR as f32,
-            "segno": audio::segno(&y, 80), "quando": crate::ora_ms()});
+        i[&k] = json!({"tono": tono, "lingua": lingua, "testo": testo, "durata": y.len() as f32 / audio::SR as f32,
+            "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme});
         scrivi_json(&d.join("indice.json"), &i)
+    }
+    /// A quick take becomes the audition of a tone, and its settings become those of the tone.
+    pub fn keep_take(&self, voce: &str, tono: &str, lingua: &str, testo: &str, take: &str, t: Tuning) -> Result<()> {
+        let t = t.checked();
+        let f = dati().join("prove").join(format!("{}.wav", nome_valido(take)?));
+        let seme = leggi_json::<Value>(&f.with_extension("json")).ok().and_then(|j| j["seed"].as_u64()).unwrap_or(1);
+        let d = self.cartella_voce(voce)?.join("provini");
+        let lingua = testo::lingua_valida(lingua);
+        self.set_tone_tuning(voce, tono, Some(t.clone()))?;
+        std::fs::create_dir_all(&d)?;
+        std::fs::copy(f.with_extension("raw.wav"), d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))
+            .context(tr!("Questa prova non c'è più: registrane un'altra.", "This take is no longer there: record another one."))?;
+        self.registra_provino(voce, tono, &lingua, testo, seme, &t)?;
+        self.cambiato();
+        Ok(())
+    }
+    /// `None`: the tone follows the settings of the voice again.
+    pub fn set_tone_tuning(&self, nome: &str, tono: &str, t: Option<Tuning>) -> Result<()> {
+        let mut v = self.voce(nome)?;
+        let tono = tono.trim().to_lowercase();
+        if !self.toni().contains_key(&tono) {
+            bail!(tr!("Questo tono non esiste.", "There is no such tone."));
+        }
+        let prima = v.per_tono(&tono).clone();
+        match t.map(Tuning::checked).filter(|t| *t != v.tuning) {
+            Some(t) => v.tones.insert(tono.clone(), t),
+            None => v.tones.remove(&tono),
+        };
+        scrivi_json(&self.cartella_voce(nome)?.join("voce.json"), &v)?;
+        let dopo = v.per_tono(&tono);
+        if (prima.sound, prima.volume) != (dopo.sound, dopo.volume) {
+            self.rifinisci_provini(&v, |x| x == tono)?;
+        }
+        self.cambiato();
+        Ok(())
+    }
+    /// Applies the current sound to the raw recordings of some tones.
+    fn rifinisci_provini(&self, v: &Voce, quali: impl Fn(&str) -> bool) -> Result<()> {
+        let d = self.cartella_voce(&v.nome)?.join("provini");
+        let mut i = self.provini(&v.nome);
+        for (k, p) in i.as_object_mut().into_iter().flatten() {
+            let tono = p["tono"].as_str().unwrap_or("").to_string();
+            if !quali(&tono) {
+                continue;
+            }
+            let Ok(y) = audio::rifinisci(&d.join(format!("{k}.raw.wav")), finitura(v.per_tono(&tono), &tono)) else { continue };
+            scrivi(&d.join(format!("{k}.wav")), audio::wav(&y, audio::SR)?)?;
+            (p["segno"], p["durata"], p["quando"]) = (json!(audio::segno(&y, 80)), json!(y.len() as f32 / audio::SR as f32), json!(crate::ora_ms()));
+        }
+        if d.exists() {
+            scrivi_json(&d.join("indice.json"), &i)?;
+        }
+        Ok(())
     }
     /// Salva la regolazione e rifinisce i provini gia' registrati, senza rigenerarli.
     pub fn set_tuning(&self, nome: &str, t: Tuning) -> Result<()> {
@@ -686,13 +759,7 @@ impl App {
         let d = self.cartella_voce(nome)?;
         scrivi_json(&d.join("voce.json"), &v)?;
         if cambia {
-            let mut i = self.provini(nome);
-            for (k, p) in i.as_object_mut().into_iter().flatten() {
-                let Ok(y) = audio::rifinisci(&d.join("provini").join(format!("{k}.raw.wav")), finitura(&v.tuning, p["tono"].as_str().unwrap_or(""))) else { continue };
-                scrivi(&d.join("provini").join(format!("{k}.wav")), audio::wav(&y, audio::SR)?)?;
-                (p["segno"], p["durata"], p["quando"]) = (json!(audio::segno(&y, 80)), json!(y.len() as f32 / audio::SR as f32), json!(crate::ora_ms()));
-            }
-            scrivi_json(&d.join("provini/indice.json"), &i)?;
+            self.rifinisci_provini(&v, |x| !v.tones.contains_key(x))?;
         }
         self.cambiato();
         Ok(())
@@ -726,7 +793,7 @@ impl App {
     pub fn prepara(&self, voce: &str, tono: &str, indicazione: &str, testo: &str, lingua: &str, o: &Opzioni, cx: &mut Contesto) -> Pronta {
         let v = cx.voci.entry(voce.to_string()).or_insert_with(|| self.voce(voce).ok()).clone();
         let base = cx.toni.get(&tono.to_lowercase()).and_then(Value::as_str).unwrap_or("");
-        let t = v.as_ref().map(|v| v.tuning.clone()).unwrap_or_default();
+        let t = v.as_ref().map(|v| v.per_tono(tono).clone()).unwrap_or_default();
         let guida = [t.direction.trim(), base, indicazione.trim()].iter().filter(|s| !s.is_empty()).copied().collect::<Vec<_>>().join(", ");
         // Una parentesi chiuderebbe in anticipo l'indicazione.
         let guida = guida.replace(['(', ')'], " ");
@@ -865,7 +932,7 @@ impl App {
     }
 
     pub fn rendi(&self, p: &str, r: &Riga, file: &str, o: &Output) -> Result<Vec<f32>> {
-        let t = self.voce(&r.voce).map(|v| v.tuning).unwrap_or_default();
+        let t = self.voce(&r.voce).map(|v| v.per_tono(&r.tono).clone()).unwrap_or_default();
         let f = finitura(&t, &r.tono);
         audio::rifinisci(
             &self.cartella_progetto(p)?.join("take").join(file),

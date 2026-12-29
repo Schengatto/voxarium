@@ -60,6 +60,23 @@ recording, so you hear it immediately and can always go back; auditions, Studio 
 
 ![Shape the voice, second part: place and acting](images/shape2.webp)
 
+### One tone at a time
+
+In the page of a voice, every tone has a card:
+
+- **Another line** records a different line with the same tone, settings and reading, then plays it. You can also type your own words: a button to
+  record them takes the place of the old recording.
+- **Regenerate tone** opens the settings of that tone only.
+  - **Create 3 automatic variants** records a more natural, a softer and a more expressive version. Under each one you read what changed.
+  - Or move any control yourself and press **Record with these settings**.
+  - **Keep this one** makes a variant the recording of the tone, and its settings become those of the tone. **Start from here** loads its settings,
+    so you can adjust them further.
+
+A tone with its own settings says so on its card, and uses them in the Studio and for agents too. It no longer follows changes to the voice, until
+you press **Use the settings of the voice**.
+
+![Regenerate a tone: variants to compare and all its settings](images/tone.webp)
+
 ## Characters
 
 The **Voices** page is a little theatre: choose a voice and its character walks on stage and performs. If the voice has auditions, you can

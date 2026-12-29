@@ -84,7 +84,8 @@ in the meantime, and an interrupted download resumes where it stopped.
    ![Build the sentence that describes the voice](docs/images/create.webp)
 
 2. Listen to the proposals and choose the one you like.
-3. Open the voice and record it in every tone. When you play a line, the character walks on stage and performs it.
+3. Open the voice and record it in every tone. When you play a line, the character walks on stage and performs it. If a tone does not convince
+   you, **Regenerate tone** creates three variants to compare, or lets you adjust every setting of that tone.
 
    ![The same voice in twelve tones](docs/images/tones.webp)
 
