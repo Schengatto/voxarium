@@ -4,8 +4,11 @@ mod access;
 mod api;
 mod app;
 mod audio;
+mod catalog;
 mod condividi;
 mod demone;
+mod hardware;
+mod llama;
 mod mcp;
 mod motore;
 mod network;
@@ -50,6 +53,7 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.first().map(String::as_str) {
         Some("--motore") => motore::avvia(&PathBuf::from(a.get(1).cloned().unwrap_or_default())),
+        Some("--motore-llama") => llama::run(),
         Some("mcp") => mcp::avvia((a.get(1).is_some_and(|x| x == "--server")).then(|| a.get(2).cloned().unwrap_or_default())),
         Some("network") => demone::network(a.get(1).map(String::as_str)),
         Some("update") => demone::update_now(),

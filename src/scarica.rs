@@ -49,13 +49,31 @@ pub struct Avanzamento {
     pub errore: String,
 }
 
+/// What to download.
+pub enum Cosa {
+    Hub(&'static Modello),
+    /// Files of the catalog: their sum is written there, so the source can't change them.
+    File(Vec<Voce>),
+}
+/// The missing files of a model of the catalog.
+pub fn of_model(m: &crate::catalog::Model, languages: &[String], base: &Path) -> Vec<Voce> {
+    let wanted = |f: &&crate::catalog::File| f.language.is_empty() || languages.contains(&f.language);
+    m.files.iter().filter(wanted).map(|f| Voce {
+        url: format!("{}/{}/resolve/{}/{}", server(), f.repo, f.revision, f.path.replace(' ', "%20")),
+        dest: m.folder(base).join(f.name()), byte: f.bytes, sha: Some(f.sha256.to_lowercase()), nome: format!("{} / {}", m.name, f.name()),
+    }).collect()
+}
+pub fn of_engine(p: &crate::catalog::Pack, base: &Path) -> Voce {
+    Voce { url: p.url.clone(), dest: crate::catalog::archive(base, p), byte: p.bytes, sha: Some(p.sha256.to_lowercase()), nome: "llama.cpp".into() }
+}
+
 pub struct Scaricatore {
     pub stato: Mutex<Avanzamento>,
     pub ferma: AtomicBool,
     attivo: AtomicBool,
 }
 
-struct Voce {
+pub struct Voce {
     url: String,
     dest: PathBuf,
     byte: u64,
@@ -63,7 +81,7 @@ struct Voce {
     nome: String,
 }
 
-fn agente() -> ureq::Agent {
+pub fn agente() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(20)))
         .timeout_recv_response(Some(Duration::from_secs(30)))
@@ -73,7 +91,7 @@ fn agente() -> ureq::Agent {
         .into()
 }
 
-fn server() -> String {
+pub fn server() -> String {
     std::env::var("VOXARIUM_HF").unwrap_or_else(|_| "https://huggingface.co".into())
 }
 
@@ -115,18 +133,26 @@ impl Scaricatore {
         }
     }
 
+    /// Something went wrong before the first byte.
+    pub fn fail(&self, e: &anyhow::Error) {
+        self.cambia(|s| (s.fase, s.errore) = ("errore", format!("{e:#}")));
+    }
+    pub fn running(&self) -> bool {
+        self.attivo.load(Relaxed)
+    }
     fn cambia(&self, f: impl FnOnce(&mut Avanzamento)) {
         f(&mut self.stato.lock().unwrap());
     }
 
     /// Scarica tutto cio' che manca. Va chiamato in un thread proprio.
-    pub fn vai(&self, modelli: &[&Modello], base: &Path) {
+    /// `dopo` runs when everything has arrived, before saying so.
+    pub fn vai(&self, cose: Vec<Cosa>, base: &Path, dopo: impl FnOnce() -> Result<()>) {
         if self.attivo.swap(true, Relaxed) {
             return;
         }
         self.ferma.store(false, Relaxed);
         self.cambia(|s| *s = Avanzamento { fase: "elenco", ..Default::default() });
-        let r = self.tutti(modelli, base);
+        let r = self.tutti(cose, base).and_then(|si| if si { dopo().map(|_| true) } else { Ok(false) });
         self.cambia(|s| {
             s.velocita = 0.0;
             match r {
@@ -141,15 +167,21 @@ impl Scaricatore {
         self.attivo.store(false, Relaxed);
     }
 
-    fn tutti(&self, modelli: &[&Modello], base: &Path) -> Result<bool> {
+    fn tutti(&self, cose: Vec<Cosa>, base: &Path) -> Result<bool> {
         let ag = agente();
         let mut voci = Vec::new();
-        for m in modelli.iter().filter(|m| m.trova(base).is_none()) {
-            std::fs::create_dir_all(m.cartella(base)).with_context(|| tr!("Non posso scrivere in {}", "Can't write to {}", base.display()))?;
-            match self.insisti(|| elenco(&ag, m, base).map(Some))? {
-                Some(v) => voci.extend(v),
-                None => return Ok(false),
+        for c in cose {
+            match c {
+                Cosa::Hub(m) if m.trova(base).is_some() => {}
+                Cosa::Hub(m) => match self.insisti(|| elenco(&ag, m, base).map(Some))? {
+                    Some(v) => voci.extend(v),
+                    None => return Ok(false),
+                },
+                Cosa::File(v) => voci.extend(v),
             }
+        }
+        for d in voci.iter().filter_map(|v| v.dest.parent()) {
+            std::fs::create_dir_all(d).with_context(|| tr!("Non posso scrivere in {}", "Can't write to {}", d.display()))?;
         }
         let pronti = |v: &Voce| {
             let l = |p: &Path| p.metadata().map_or(0, |m| m.len());

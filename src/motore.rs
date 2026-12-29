@@ -25,11 +25,14 @@ pub struct Lavoro {
     pub passi: usize,
     pub seme: u64,
     pub uscita: PathBuf,
+    pub lingua: String,
+    /// One of the ready-made voices of the model, instead of a sample.
+    pub pronta: String,
 }
 
 pub const SECONDI_A_PASSO: f32 = 0.16;
 
-fn di(v: Value) {
+pub fn di(v: Value) {
     let mut o = std::io::stdout().lock();
     let _ = writeln!(o, "\n@@{v}");
     let _ = o.flush();
@@ -153,7 +156,7 @@ fn genera(m: &VoxCPM<B>, dev: &burn::backend::wgpu::WgpuDevice, l: &Lavoro) -> R
     scrivi(&l.uscita, &fatto, m.sample_rate())
 }
 
-fn scrivi(p: &Path, x: &[f32], sr: u32) -> Result<(), Error> {
+pub fn scrivi(p: &Path, x: &[f32], sr: u32) -> Result<(), Error> {
     if x.is_empty() || x.iter().any(|v| !v.is_finite()) {
         return Err(Error::Other("Il modello ha prodotto un audio non valido.".into()));
     }

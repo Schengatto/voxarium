@@ -54,6 +54,15 @@ pub fn avvia(after_update: bool) -> Result<()> {
         if Instant::now() > next_check && update::reachable() && stato.impostazioni.lock().unwrap().check_updates {
             next_check = Instant::now() + Duration::from_secs(24 * 3600);
             std::thread::spawn(update::check);
+            let a = stato.clone();
+            std::thread::spawn(move || match crate::catalog::refresh() {
+                Ok(v) if !v.is_empty() => {
+                    let _ = a.salva_impostazioni(|i| i.new_models.extend(v));
+                    a.cambiato();
+                }
+                Ok(_) => {}
+                Err(e) => a.log(format!("{e:#}")),
+            });
         }
     }
 }

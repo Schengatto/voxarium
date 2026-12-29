@@ -136,10 +136,13 @@ fn usa(via: &Via, nome: &str, a: &Value) -> Result<Value> {
                 .map(|x| json!({"name": x["nome"], "description": x["descrizione"], "language": x["lingua"], "character": x["personaggio"], "default": x["predefinita"]})).collect();
             let toni: Vec<Value> = v["toni"].as_array().into_iter().flatten()
                 .map(|x| json!({"name": x["nome"], "direction": x["indicazione"]})).collect();
-            let mut r = json!({"voices": voci, "tones": toni, "output_profiles": v["outputs"], "languages": v["lingue"], "model_installed": v["modello_installato"],
+            let mut r = json!({"voices": voci, "tones": toni, "output_profiles": v["outputs"], "languages": v["lingue"], "model_installed": v["modello_installato"], "model": v["modello"],
                 "word_check": v["controllo_parole"]});
             if voci.is_empty() {
                 r["note"] = json!("No saved voices: ask the user to open Voxarium and create or import one.");
+            }
+            if v["modello"]["follows_tones"] == false {
+                r["tones_note"] = json!("The model in use reads naturally but does not follow tones or directions: tell the user if the tone matters. Another model can be chosen in the Settings of Voxarium.");
             }
             testo(&r)
         }
