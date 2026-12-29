@@ -13,11 +13,13 @@ for r in R:
     print(r,"sha",m and m["sha"],"license",m and [t for t in m.get("tags",[]) if "license" in t],"gated",m and m.get("gated"))
     for f in T[r]:print("   ",f["path"],round(f["size"]/1e6),"MB",f.get("lfs",{}).get("oid"))
 for a in json.load(urllib.request.urlopen(f"{HF}/api/models?author=ggml-org&search=TTS&limit=50"))+json.load(urllib.request.urlopen(f"{HF}/api/models?author=ggml-org&search=pocket&limit=50")):print("org:",a["id"])
-rel=json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com/repos/ggml-org/llama.cpp/releases/latest",headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"]})))
-print("release",rel["tag_name"])
-for a in rel["assets"]:
-    if any(k in a["name"] for k in("win-","ubuntu")):print("   ",a["name"],round(a["size"]/1e6),"MB",a.get("digest"))
-u=next(a["browser_download_url"] for a in rel["assets"] if "ubuntu-x64.tar" in a["name"] or a["name"].endswith("ubuntu-x64.zip"))
+rels=json.load(urllib.request.urlopen(urllib.request.Request("https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=30",headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"]})))
+print([(r["tag_name"],len(r["assets"]),r["prerelease"]) for r in rels[:12]])
+rel=next(r for r in rels if any("ubuntu" in a["name"] and "x64" in a["name"] for a in r["assets"]))
+print("release",rel["tag_name"],rel["published_at"])
+for a in rel["assets"]:print("   ",a["name"],round(a["size"]/1e6,1),"MB",a.get("digest"))
+u=next(a["browser_download_url"] for a in sorted(rel["assets"],key=lambda a:len(a["name"])) if "ubuntu" in a["name"] and "x64" in a["name"])
+print(u)
 subprocess.run(f"mkdir -p l && curl -sSL '{u}' -o l/a && (tar xf l/a -C l || unzip -q l/a -d l)",shell=True,check=True)
 S=subprocess.run("find l -name llama-server",shell=True,capture_output=True,text=True).stdout.split()[0];subprocess.run(f"ls -la {os.path.dirname(S)} | head -60",shell=True)
 def get(r,p):
