@@ -1,15 +1,6 @@
-// Maschere di teatro disegnate in SVG: ogni tono ha occhi, sopracciglia, bocca e colore propri.
+// The masks of the tones and the logo. `base` is the folder of the images, different in the app and on the website.
 const MASCHERA=(()=>{
-const O={normali:"M19 51Q31 41 43 52Q31 59 19 51Z",ridenti:"M18 55Q31 38 44 54Q31 49 18 55Z",tristi:"M18 56Q28 43 43 47Q35 58 18 56Z",irati:"M18 45Q34 45 43 55Q28 58 18 45Z",spalancati:"M31 39Q43 39 43 51Q43 63 31 63Q19 63 19 51Q19 39 31 39Z",socchiusi:"M18 52Q31 48 43 53Q31 58 18 52Z"};
-const S={piane:"M16 37Q29 30 43 37",tristi:"M14 43Q25 33 44 27",irate:"M14 27Q30 30 44 41",alte:"M14 31Q29 16 44 30"};
-const B={neutra:"M35 87Q50 83 65 87Q50 93 35 87Z",sorriso:"M31 82Q50 93 69 82Q61 98 50 98Q39 98 31 82Z",risata:"M25 76Q50 89 75 76Q69 104 50 104Q31 104 25 76Z",pianto:"M28 101Q34 80 50 80Q66 80 72 101Q50 88 28 101Z",urlo:"M30 97Q32 79 50 79Q68 79 70 97Q60 101 50 101Q40 101 30 97Z",terrore:"M50 76Q61 76 61 90Q61 105 50 105Q39 105 39 90Q39 76 50 76Z",soffio:"M50 84Q56 84 56 90Q56 96 50 96Q44 96 44 90Q44 84 50 84Z",ghigno:"M31 90Q50 92 72 77Q66 97 48 97Q37 97 31 90Z",parla:"M34 83Q50 79 66 83Q61 98 50 98Q39 98 34 83Z"};
-const T={neutro:["#8d7f6d","normali","piane","neutra"],caldo:["#b5651d","ridenti","alte","sorriso"],narratore:["#6b2a5b","normali","alte","parla"],allegro:["#c98a12","ridenti","alte","risata"],entusiasta:["#b3201f","spalancati","alte","risata"],triste:["#1f6b4a","tristi","tristi","pianto"],arrabbiato:["#8c1420","irati","irate","urlo"],spaventato:["#3d6f8e","spalancati","tristi","terrore"],sussurrato:["#5d6a86","socchiusi","piane","soffio"],ironico:["#7a6a1c","socchiusi",["piane","alte"],"ghigno"],solenne:["#4a4038","socchiusi","irate","neutra"],professionale:["#2f5f8a","normali","piane","sorriso"],comica:["#b3201f","ridenti","alte","risata"],tragica:["#1f6b4a","tristi","tristi","pianto"]};
-const specchio=d=>`<g transform="matrix(-1 0 0 1 100 0)">${d}</g>`;
-const F="M8 17Q50 1 92 17Q99 58 82 91Q68 117 50 117Q32 117 18 91Q1 58 8 17Z";
-let n=0;
-// "buio" e' il colore che si vede attraverso occhi e bocca.
-return{disegna(t,buio="#2a1210",oro="#d9ae52"){const[c,o,s,b]=T[t]||T.neutro,[s1,s2]=Array.isArray(s)?s:[s,s],i="mk"+ ++n,occhio=`<path d="${O[o]}" fill="${buio}" stroke="${oro}" stroke-width="2"/>`,ciglio=x=>`<path d="${S[x]}" fill="none" stroke="${oro}" stroke-width="5.5" stroke-linecap="round"/>`;
-return`<defs><radialGradient id="${i}" cx=".38" cy=".3" r=".85"><stop offset="0" stop-color="#fff" stop-opacity=".34"/><stop offset=".45" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".38"/></radialGradient></defs><path d="${F}" fill="${c}"/><path d="${F}" fill="url(#${i})" stroke="${oro}" stroke-width="2.5"/><path d="M50 12c-3 4-3 6 0 9c3-3 3-5 0-9M44 15q-7-1-10 4M56 15q7-1 10 4" fill="none" stroke="${oro}" stroke-width="1.8" stroke-linecap="round"/><path d="M46 46Q45 62 41 69Q46 75 50 73Q54 75 59 69" fill="none" stroke="#000" stroke-opacity=".32" stroke-width="2.4" stroke-linecap="round"/>${occhio+specchio(occhio)+ciglio(s1)+specchio(ciglio(s2))}<path d="${B[b]}" fill="${buio}" stroke="${oro}" stroke-width="2.6" stroke-linejoin="round"/>`},
-svg(t,classe="maschera",buio){return`<svg class="${classe}" viewBox="0 0 100 120" aria-hidden="true">${this.disegna(t,buio)}</svg>`},
-logo(classe="logo",buio="#2a0a10"){return`<svg class="${classe}" viewBox="0 0 190 136" role="img" aria-label="Voxarium"><g transform="translate(4 10) rotate(-9 50 60)">${this.disegna("tragica",buio)}</g><g transform="translate(86 8) rotate(9 50 60)">${this.disegna("comica",buio)}</g></svg>`}}})();
-if(typeof module!=="undefined")module.exports=MASCHERA;
+const TONI=["neutro","caldo","narratore","allegro","entusiasta","triste","arrabbiato","spaventato","sussurrato","ironico","solenne","professionale"];
+return{base:"/f/",
+immagine(t,classe="maschera"){return`<img class="${classe}" src="${this.base}${TONI.includes(t)?t:"neutro"}.webp" alt="" width="220" height="271">`},
+logo(classe="logo"){return`<img class="${classe}" src="${this.base}logo.webp" alt="Voxarium" width="560" height="410">`}}})();

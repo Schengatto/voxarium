@@ -28,7 +28,7 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:.2rem 0}input[type=c
 /* impianto */
 #app{display:grid;grid-template-columns:218px minmax(0,1fr);height:100%}
 #rail{background:linear-gradient(90deg,#0000 62%,#0005),repeating-linear-gradient(90deg,#0004 0 3px,#0000 16px 26px,#fff1 34px,#0000 42px 48px,#0004 54px),var(--rail);box-shadow:inset -3px 0 0 var(--oro);color:var(--rail-t);display:flex;flex-direction:column;padding:1.4rem .9rem 1rem;gap:.25rem;overflow:auto}
-#rail .marchio{display:flex;align-items:center;gap:.55rem;flex-direction:column;font:600 1.22rem/1 Marchio,serif;letter-spacing:.06em;color:#f3d48c;padding:.2rem .5rem 1.4rem}#rail .marchio svg{width:104px;height:auto;filter:drop-shadow(0 4px 6px #0007)}
+#rail .marchio{display:flex;align-items:center;gap:.55rem;flex-direction:column;font:600 1.22rem/1 Marchio,serif;letter-spacing:.06em;color:#f3d48c;padding:.2rem .5rem 1.4rem}#rail .marchio img{width:104px;height:auto;filter:drop-shadow(0 4px 6px #0007)}
 #rail nav{display:grid;gap:.2rem}#rail nav button{text-align:left;padding:.6rem .7rem;font-weight:500;opacity:.82}
 #rail nav button:hover{opacity:1;background:var(--rail-v)}#rail nav button[aria-current]{background:var(--rail-v);box-shadow:inset 3px 0 0 #d9ae52;opacity:1;font-weight:700}
 #gpu{margin-top:auto;font-size:.88rem;line-height:1.35;padding:.6rem .7rem 0;display:grid;gap:.45rem}#gpu button{box-shadow:inset 0 0 0 1.5px #c79a4a99;padding:.35rem .6rem;justify-self:start}
@@ -97,7 +97,7 @@ dialog{border:0;border-radius:12px;background:var(--foglio);color:var(--ink);pad
 dialog form{display:grid;gap:1rem}dialog footer{display:flex;justify-content:flex-end;gap:.5rem}
 @media(max-width:940px){#app{grid-template-columns:1fr;grid-template-rows:auto 1fr}#rail{flex-direction:row;align-items:center;padding:.6rem .8rem}#rail .marchio{padding:0 .6rem 0 0}#rail nav{display:flex}#gpu{margin:0 0 0 auto;padding:0}#gpu span{display:none}#ver span{display:none}#cabina{left:0;padding:.7rem 1rem calc(.7rem + env(safe-area-inset-bottom))}#cabina>div{grid-template-columns:1fr auto}#cabina .tratto{grid-row:2;grid-column:1/-1}#palco{padding:1.4rem 1rem 8rem}.studio,.battuta,.risultato{grid-template-columns:minmax(0,1fr)}.candidata{grid-template-columns:minmax(0,1fr) auto}.candidata>span{display:none}.lato{position:static}.sposta{opacity:1}.frase{font-size:1.1rem}h1{font-size:1.4rem}#installa{padding:1.6rem 1.1rem}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
-@media(max-width:940px){#rail{box-shadow:inset 0 -3px 0 var(--oro)}#rail .marchio{flex-direction:row;font-size:1rem}#rail .marchio svg{width:44px}#rail nav button[aria-current]{box-shadow:none}}
+@media(max-width:940px){#rail{box-shadow:inset 0 -3px 0 var(--oro)}#rail .marchio{flex-direction:row;font-size:1rem}#rail .marchio img{width:44px}#rail nav button[aria-current]{box-shadow:none}}
 @media(max-width:620px){#rail .marchio{font-size:0;gap:0}#rail{padding-top:calc(.6rem + env(safe-area-inset-top))}#gpu,#ver{display:none}#rail nav button{padding:.6rem .8rem}.provini{grid-template-columns:1fr}}
 /* palcoscenico: il sipario si apre con l'avanzamento */
 .palco{position:relative;overflow:hidden;border-radius:8px;aspect-ratio:1100/560;box-shadow:0 0 0 3px var(--oro),0 14px 34px #2b161333;background:#2a0a10}
@@ -107,7 +107,7 @@ dialog form{display:grid;gap:1rem}dialog footer{display:flex;justify-content:fle
 .palco::after{content:"";position:absolute;inset:0 0 auto;height:13%;background:linear-gradient(#0003,#0000 60%,#0006),radial-gradient(ellipse 50% 100% at 50% 0,#8a1c30 88%,#d9ae52 89% 97%,#0000 98%) 0 0/9.1% 100%;}
 .vetrina{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:0;background:var(--foglio);border-radius:10px;overflow:hidden}.vetrina img{width:100%;height:100%;min-height:210px;object-fit:cover;display:block}.vetrina>div{padding:1.6rem 1.8rem;display:grid;gap:1rem;align-content:center}
 .autore a{color:inherit;font-weight:600;text-underline-offset:.2em}
-.maschera{width:44px;height:53px;flex:none}.provino .capo{display:flex;align-items:center;gap:.6rem}.provino .capo b{font:650 1.02rem Copione,serif}.risultato .capo{display:flex;gap:.6rem;align-items:center}.risultato .maschera{width:32px;height:38px}
+.maschera{width:48px;height:59px;object-fit:contain;flex:none}.provino .capo{display:flex;align-items:center;gap:.6rem}.provino .capo b{font:650 1.02rem Copione,serif}.risultato .capo{display:flex;gap:.6rem;align-items:center}.risultato .maschera{width:32px;height:38px}
 @media(max-width:700px){.vetrina{grid-template-columns:1fr}.vetrina img{max-height:190px}}
 @media(prefers-reduced-motion:reduce){.tenda{transition:none}}
 /* arco del teatro: il sipario sta dentro la cornice dipinta */
@@ -179,7 +179,7 @@ const el=(t,p={},...f)=>{const e=document.createElement(t);for(const[k,v]of Obje
 const metti=(e,...f)=>e.replaceChildren(...f.flat().filter(x=>x!=null&&x!==false));
 const INCHIOSTRI=['#a81c28','#1f6b4a','#6b2a5b','#a8650f','#2f6690','#a3451d'];
 $('.marchio').innerHTML=MASCHERA.logo()+'<span>Voxarium</span>';
-const maschera=t=>{const x=el('span',{style:'display:contents'});x.innerHTML=MASCHERA.svg(t);return x};
+const maschera=t=>{const x=el('span',{style:'display:contents'});x.innerHTML=MASCHERA.immagine(t);return x};
 function scena(q){const p=el('div',{class:'palco'},el('img',{src:'/f/scena.webp',alt:_('Una compagnia di attori recita sul palco di un teatro davanti al pubblico','A company of actors performs on a theatre stage in front of the audience')}),el('div',{class:'arco'},el('i',{class:'tenda'}),el('i',{class:'tenda'})));p.punto=v=>p.style.setProperty('--aperto',Math.max(0,Math.min(1,v)));p.punto(q);return p}
 const num=(x,d=1)=>EN?x.toFixed(d):x.toFixed(d).replace('.',',');
 const dec=x=>EN?String(x):String(x).replace('.',',');

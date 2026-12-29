@@ -28,7 +28,7 @@ a{color:inherit;text-underline-offset:.2em}
 header{color:var(--crema);background:linear-gradient(#0000 72%,#0006),repeating-linear-gradient(90deg,#0004 0 4px,#0000 22px 38px,#fff1 48px,#0000 60px 68px,#0004 76px),var(--vino);border-bottom:4px solid var(--oro)}
 .testa{display:flex;align-items:center;justify-content:space-between;padding:1.2rem 0}
 .marchio{display:flex;align-items:center;gap:.7rem;font:600 1.35rem/1 Marchio,serif;letter-spacing:.05em;color:#f3d48c}
-.marchio svg{width:68px;height:auto}
+.marchio img{width:68px;height:auto}
 .lingua{font:600 .95rem Titoli,sans-serif;color:inherit;background:none;border:1.5px solid #d9ae5299;border-radius:6px;padding:.45rem .8rem;cursor:pointer}
 .lingua:hover{background:#ffffff14}
 .apertura{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);gap:3.2rem;align-items:center;padding:2.2rem 0 4rem}
@@ -50,7 +50,7 @@ main{display:grid;gap:5rem;padding:4.5rem 0}
 .intro{display:grid;gap:.5rem;max-width:62ch;margin-bottom:1.8rem}.intro p{color:var(--tenue)}
 .copione{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2rem 2.4rem;margin:0;padding:0;list-style:none}
 .copione li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:1rem;align-items:start}
-.copione svg{width:62px;height:auto}
+.copione img{width:62px;height:auto}
 .copione q{display:block;font:400 1.06rem/1.5 Copione,Georgia,serif;quotes:none}
 .studio{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:3rem;align-items:center}
 .studio img{display:block;width:100%;height:auto;border-radius:8px;border:1.5px solid var(--riga)}
@@ -133,6 +133,7 @@ footer .chi{flex:1;min-width:14rem}
 <script src="maschere.js"></script>
 <script>
 const $=q=>document.querySelector(q),html=document.documentElement;
+MASCHERA.base='toni/';
 $('#marchio').insertAdjacentHTML('afterbegin',MASCHERA.logo());
 const BATTUTE=[
  ['narratore','Narratore','Storyteller','C’era una volta, in fondo al bosco, una porta che nessuno aveva mai aperto.','Once upon a time, deep in the woods, there was a door no one had ever opened.'],
@@ -141,7 +142,7 @@ const BATTUTE=[
  ['arrabbiato','Arrabbiato','Angry','Te l’ho chiesto tre volte. Tre! E tu fai finta di niente!','I asked you three times. Three! And you keep pretending nothing happened!'],
  ['sussurrato','Sussurrato','Whispered','Piano, fai piano. Se si sveglia adesso, siamo finiti.','Quiet, go slowly. If he wakes up now, we’re finished.'],
  ['solenne','Solenne','Solemn','Oggi scriviamo una pagina che i nostri figli leggeranno.','Today we write a page that our children will read.']];
-$('#copione').innerHTML=BATTUTE.map(([t,ni,ne,i,e])=>`<li>${MASCHERA.svg(t)}<div><h3><span data-l="it">${ni}</span><span data-l="en">${ne}</span></h3><q data-l="it">${i}</q><q data-l="en">${e}</q></div></li>`).join('');
+$('#copione').innerHTML=BATTUTE.map(([t,ni,ne,i,e])=>`<li>${MASCHERA.immagine(t)}<div><h3><span data-l="it">${ni}</span><span data-l="en">${ne}</span></h3><q data-l="it">${i}</q><q data-l="en">${e}</q></div></li>`).join('');
 function lingua(l){html.lang=l;$('#lingua').textContent=l==='it'?'English':'Italiano';document.title=l==='it'?'Voxarium: voci che recitano, sul tuo computer':'Voxarium: voices that act, on your computer'}
 lingua(/^it/i.test(navigator.language)?'it':'en');
 $('#lingua').onclick=()=>lingua(html.lang==='it'?'en':'it');
