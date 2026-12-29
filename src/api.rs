@@ -1,7 +1,12 @@
 //! Server locale: un'unica rotta JSON per i comandi e poche rotte per audio e pagina.
+use crate::output::{Format, Output, Profiles, SAMPLE_RATES};
+use crate::access::{folder, plain};
+use crate::tuning::Tuning;
+use crate::update;
 use crate::tr;
 use crate::app::*;
 use crate::audio;
+use crate::mcp::Via;
 use crate::motore::Lavoro;
 use crate::scarica::{ORECCHIO, VOCE};
 use crate::testo::{LINGUE, errore, lingua_valida, prepara};
@@ -10,7 +15,7 @@ use axum::{
     Router,
     body::Bytes,
     extract::{DefaultBodyLimit, Path as P, Query, Request, State},
-    http::{HeaderMap, StatusCode, header},
+    http::{HeaderMap, Method, StatusCode, header},
     middleware::{self, Next},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -20,7 +25,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use sha2::Digest;
+use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
 
 /// App, porta, e se la richiesta arriva dalla rete di casa (telefono).
@@ -35,6 +41,8 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/app.webmanifest", get(|| async { ([(header::CONTENT_TYPE, "application/manifest+json")], include_str!("../ui/app.webmanifest")) }))
         .route("/maschere.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/maschere.js")) }))
         .route("/personaggio/{n}", get(personaggio))
+        .route("/shaping.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../ui/shaping.css")) }))
+        .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
         .route("/esempi.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/esempi.js")) }))
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
@@ -45,6 +53,10 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/voce/{v}/{f}", get(voce))
         .route("/prova/{f}", get(prova))
         .route("/montaggio/{p}/{f}", get(montaggio))
+        .route("/preview/{voice}", get(preview))
+        .route("/export/{project}", get(export))
+        .route("/files/{set}/{file}", get(network_file))
+        .route("/export-take/{id}", get(export_take))
         .layer(DefaultBodyLimit::max(80 << 20))
         .layer(middleware::from_fn_with_state(s.clone(), guardia))
         .with_state(s)
@@ -53,30 +65,75 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
 /// Decide chi puo' entrare. Dal computer: solo la nostra pagina, mai altri siti aperti nel browser.
 /// Dal telefono: solo chi ha aperto il collegamento con la chiave.
 async fn guardia(State((app, porta, remota)): A, r: Request, n: Next) -> Response {
-    let (host, origine, biscotti) = {
-        let h = |k| r.headers().get(k).and_then(|v: &header::HeaderValue| v.to_str().ok()).unwrap_or("").to_string();
-        (h(header::HOST), h(header::ORIGIN).trim_start_matches("http://").to_string(), h(header::COOKIE))
+    let mut x = match ammetti(&app, porta, remota, &r) {
+        Ok(()) => n.run(r).await,
+        Err(x) => x,
     };
-    let stessa = origine.is_empty() || origine == host;
-    if remota {
-        let chiave = app.impostazioni.lock().unwrap().chiave.clone();
-        let data = r.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("k=")));
-        if !chiave.is_empty() && r.uri().path() == "/" && data == Some(&chiave) {
-            let b = format!("voxarium={chiave}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict");
-            // Niente redirect: SameSite=Strict lo ignorerebbe arrivando da un'altra app (fotocamera).
-            return ([(header::SET_COOKIE, b), (header::CONTENT_TYPE, "text/html".into())],
-                "<!doctype html><meta name=viewport content='width=device-width'><script>location.replace('/')</script>").into_response();
-        }
-        if chiave.is_empty() || !stessa || !biscotti.split("; ").any(|c| c.strip_prefix("voxarium=") == Some(&chiave)) {
-            return (StatusCode::FORBIDDEN, tr!("Apri il collegamento mostrato da Voxarium sul computer.", "Open the link shown by Voxarium on the computer.")).into_response();
-        }
-    } else if !(host == format!("127.0.0.1:{porta}") || host == format!("localhost:{porta}")) || !stessa {
-        return (StatusCode::FORBIDDEN, "403").into_response();
+    let h = x.headers_mut();
+    h.entry(header::CACHE_CONTROL).or_insert(header::HeaderValue::from_static("no-store"));
+    for (k, v) in [("x-content-type-options", "nosniff"), ("x-frame-options", "DENY"), ("cross-origin-resource-policy", "same-origin"),
+        ("cross-origin-opener-policy", "same-origin"), ("referrer-policy", "no-referrer"), ("content-security-policy", CSP.as_str())] {
+        h.insert(k, header::HeaderValue::from_static(v));
     }
-    let mut x = n.run(r).await;
-    x.headers_mut().entry(header::CACHE_CONTROL).or_insert(header::HeaderValue::from_static("no-store"));
     x
 }
+const ENTRA: &str = "location.replace('/')";
+/// Only the scripts of the interface run, nothing is loaded from other addresses and no other page can frame it.
+static CSP: LazyLock<String> = LazyLock::new(|| {
+    let page = include_str!("../ui/index.html").replace("\r\n", "\n");
+    let inline = page.rsplit_once("<script>").and_then(|x| x.1.split_once("</script>")).map_or("", |x| x.0);
+    let h = |t: &str| base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(t));
+    format!("default-src 'none'; script-src 'self' 'sha256-{}' 'sha256-{}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+        media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; manifest-src 'self'; form-action 'self'; base-uri 'none'; \
+        frame-ancestors 'none'", h(inline), h(ENTRA))
+});
+
+fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Result<(), Response> {
+    let h = |k: &str| r.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("");
+    let (host, origine) = (h("host"), h("origin").trim_start_matches("http://"));
+    let no = |t: String| Err((StatusCode::FORBIDDEN, t).into_response());
+    // Un altro sito che ha fatto puntare il suo nome a questo computer.
+    if !remota && host != format!("127.0.0.1:{porta}") && host != format!("localhost:{porta}") {
+        return no("403".into());
+    }
+    if remota && !r.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().is_some_and(|c| crate::network::private(c.0.ip())) {
+        return no("403".into());
+    }
+    let segreto = if remota { app.impostazioni.lock().unwrap().chiave.clone() } else { crate::access::cookie(&app.token) };
+    let k = r.uri().query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("k=")));
+    if let Some(k) = k.filter(|_| r.uri().path() == "/" && r.method() == Method::GET)
+        && if remota { crate::access::same(k, &segreto) } else { crate::access::redeem(k) }
+    {
+        let b = format!("voxarium={segreto}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Strict");
+        // Niente redirect: SameSite=Strict lo ignorerebbe arrivando da un'altra app (fotocamera).
+        return Err(([(header::SET_COOKIE, b), (header::CONTENT_TYPE, "text/html; charset=utf-8".into())],
+            format!("<!doctype html><meta name=viewport content='width=device-width'><script>{ENTRA}</script>")).into_response());
+    }
+    // Mai da altri siti aperti nel browser: i browser dichiarano da dove parte la richiesta.
+    if !(origine.is_empty() || origine == host) || !["", "same-origin", "none"].contains(&h("sec-fetch-site")) {
+        return no("403".into());
+    }
+    if !remota && (r.uri().path() == "/api/ping" || crate::network::bearer(h("authorization"), &app.token)) {
+        return Ok(());
+    }
+    if remota && crate::network::bearer(h("authorization"), &segreto) {
+        return Ok(());
+    }
+    if h("cookie").split("; ").any(|c| c.strip_prefix("voxarium=").is_some_and(|c| crate::access::same(c, &segreto))) {
+        return Ok(());
+    }
+    if r.uri().path() == "/mcp" {
+        return Err((StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")], "The key is in Voxarium, in Agents and in Network.").into_response());
+    }
+    no(if remota { tr!("Apri il collegamento mostrato da Voxarium sul computer.", "Open the link shown by Voxarium on the computer.") }
+        else { tr!("Apri Voxarium dalla sua icona, oppure usa il collegamento stampato da: voxarium link", "Open Voxarium from its icon, or use the link printed by: voxarium link") })
+}
+
+/// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
+/// Everything else about this computer stays out, and so does any command added later.
+const DALLA_RETE: [&str; 27] = ["stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "save_outputs",
+    "suggerisci", "cambia_personaggio", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
+    "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
 async fn font(P(n): P<String>) -> Response {
     let b: &[u8] = match n.as_str() {
@@ -112,23 +169,32 @@ async fn comando(State((app, porta, remota)): A, P(nome): P<String>, h: HeaderMa
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     // Dal telefono si creano voci e audio; il computer resta affare di chi ci siede davanti.
-    if remota && (nome.starts_with("mcp_") || ["installa", "pausa", "spazio", "apri_cartella", "collega", "telefono", "registro", "avvio", "spegni"].contains(&nome.as_str())) {
+    if remota && !DALLA_RETE.contains(&nome.as_str()) {
         return esito(Err(anyhow!(tr!("Questo si può fare solo dal computer.", "This can only be done on the computer."))));
     }
+    let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     esito(
         blocca(move || {
             if !["stato", "ping"].contains(&nome.as_str()) || app.occupata() {
                 *app.ultimo_uso.lock().unwrap() = Instant::now();
             }
             let c = if corpo.is_empty() { json!({}) } else { serde_json::from_slice(&corpo).context(tr!("Richiesta non valida", "Invalid request"))? };
+            let mut c = c;
+            if remota && nome == "impostazioni" {
+                // Lingua, scheda e aggiornamenti riguardano il computer.
+                c = json!({"voce": c["voce"]});
+            }
+            if remota && nome == "installa" {
+                // La cartella dei modelli si sceglie solo da questo computer.
+                c = json!({"cartella": app.impostazioni.lock().unwrap().modelli, "orecchio": c["orecchio"]});
+            }
             let r = esegui(&app, porta, &nome, c);
             if remota && nome == "tutto" {
                 // Percorsi e chiave non servono al telefono.
                 return r.map(|mut v| {
                     v["remoto"] = json!(true);
-                    for k in ["dati", "mcp"] {
-                        v[k] = Value::Null;
-                    }
+                    v["dati"] = Value::Null;
+                    v["mcp"] = crate::network::connection(&host, &app.impostazioni.lock().unwrap().chiave);
                     v["impostazioni"]["chiave"] = Value::Null;
                     v["impostazioni"]["modelli"] = Value::Null;
                     v
@@ -140,18 +206,22 @@ async fn comando(State((app, porta, remota)): A, P(nome): P<String>, h: HeaderMa
     )
 }
 
-/// MCP su HTTP, per gli agenti che si collegano a un indirizzo invece di avviare un programma. Solo da questo computer.
+/// MCP su HTTP, per gli agenti che si collegano a un indirizzo invece di avviare un programma.
 async fn agente(State((_, porta, remota)): A, h: HeaderMap, corpo: Bytes) -> Response {
-    if remota {
-        return StatusCode::FORBIDDEN.into_response();
-    }
     if !h.get(header::CONTENT_TYPE).is_some_and(|v| v.as_bytes().starts_with(b"application/json")) {
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     let Ok(m) = serde_json::from_slice::<Value>(&corpo) else {
         return (StatusCode::BAD_REQUEST, axum::Json(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}}))).into_response();
     };
-    match blocca(move || Ok(crate::mcp::rispondi(&m, || Ok(porta)))).await {
+    let via = if remota {
+        let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+        // Dalla rete si passa comunque dal servizio locale, che e' uno solo.
+        Via::Network(crate::LOCAL_PORT.load(std::sync::atomic::Ordering::Relaxed), format!("http://{host}"))
+    } else {
+        Via::Port(porta)
+    };
+    match blocca(move || Ok(crate::mcp::rispondi(&m, &via))).await {
         Ok(Some(r)) => axum::Json(r).into_response(),
         Ok(None) => StatusCode::ACCEPTED.into_response(),
         Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -184,7 +254,7 @@ async fn ascolta(State((app, _, _)): A, P((p, riga, file)): P<(String, String, S
     let r = blocca(move || {
         let d = app.progetto(&p)?;
         let r = d.righe.iter().find(|r| r.id == riga && r.takes.iter().any(|t| t.file == file)).context(tr!("Questo take non esiste più.", "This take no longer exists."))?;
-        Ok((audio::wav(&app.rendi(&p, &d, r, &file)?, audio::SR)?, WAV))
+        Ok((audio::wav(&app.rendi(&p, r, &file, &Default::default())?, audio::SR)?, WAV))
     });
     suona(r.await, &h)
 }
@@ -206,10 +276,105 @@ async fn prova(P(f): P<String>, h: HeaderMap) -> Response {
 }
 async fn montaggio(State((app, _, _)): A, P((p, f)): P<(String, String)>, h: HeaderMap) -> Response {
     let r = blocca(move || {
-        let (e, t) = if f == "mp3" { ("mp3", "audio/mpeg") } else { ("wav", WAV) };
-        Ok((std::fs::read(app.cartella_progetto(&p)?.join(format!("{}.{e}", nome_valido(&p)?)))?, t))
+        let _ = f;
+        Ok((std::fs::read(app.cartella_progetto(&p)?.join(format!("{}.wav", nome_valido(&p)?)))?, WAV))
     });
     suona(r.await, &h)
+}
+
+/// A voice as it would sound with settings that are not saved yet. Nothing is recorded: the source is the sample of the voice,
+/// or the raw recording of an audition or of a quick take. With `output` the answer is the encoded file itself.
+async fn preview(State((app, _, _)): A, P(voice): P<String>, Query(q): Query<HashMap<String, String>>, h: HeaderMap) -> Response {
+    let r = blocca(move || {
+        let v = app.voce(&voice)?;
+        let d = app.cartella_voce(&voice)?;
+        let source = match q.get("source").map_or("", String::as_str) {
+            "" => d.join("riferimento.wav"),
+            s => match s.strip_prefix("p_") {
+                Some(k) => d.join("provini").join(format!("{}.raw.wav", nome_valido(k)?)),
+                None => dati().join("prove").join(format!("{}.raw.wav", nome_valido(s)?)),
+            },
+        };
+        let t = match q.get("tuning") {
+            Some(t) => serde_json::from_str::<Tuning>(t)?.checked(),
+            None => v.tuning,
+        };
+        let o = q.get("output").map(|o| serde_json::from_str::<Output>(o)).transpose()?.map(Output::checked);
+        let (lufs, picco) = o.as_ref().map_or((-16.0, -1.0), |o| (o.voice_loudness(), o.peak));
+        let x = audio::rifinisci(&source, audio::Finitura { volume: t.volume, suono: t.sound, lufs, picco, ..Default::default() })?;
+        match o {
+            Some(o) => Ok((o.encode(&x)?, o.format.mime())),
+            None => Ok((audio::wav(&x, audio::SR)?, WAV)),
+        }
+    });
+    suona(r.await, &h)
+}
+
+fn attachment(name: &str, mime: &'static str, b: Vec<u8>) -> Response {
+    let ascii: String = name.chars().map(|c| if c.is_ascii() && c != '"' { c } else { '_' }).collect();
+    let utf: String = name.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+    ([(header::CONTENT_TYPE, mime.to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{ascii}\"; filename*=UTF-8''{utf}"))], b).into_response()
+}
+fn download(r: Result<(String, &'static str, Vec<u8>)>) -> Response {
+    match r {
+        Ok((name, mime, b)) => attachment(&name, mime, b),
+        Err(e) => (StatusCode::BAD_REQUEST, format!("{e:#}")).into_response(),
+    }
+}
+
+/// The whole script in one file, or with `split` one file per line in a zip with the same voices.json that agents get.
+async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let r = blocca(move || {
+        let o = Profiles::load().get(q.get("output").map_or("", String::as_str))?;
+        let d = app.progetto(&project)?;
+        let e = o.format.extension();
+        if !q.contains_key("split") {
+            let (x, _) = app.montaggio(&project, &d, &o)?;
+            return Ok((format!("{project}.{e}"), o.format.mime(), o.encode(&x)?));
+        }
+        use std::io::Write;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        let opt = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
+        let mut index = Map::new();
+        for (i, r) in d.righe.iter().enumerate() {
+            let Some(take) = &r.scelto else { continue };
+            let x = app.rendi(&project, r, take, &o)?;
+            let words: String = r.testo.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { ' ' }).collect();
+            let words = words.split_whitespace().take(4).collect::<Vec<_>>().join("-");
+            let id = format!("{:03}_{}_{}", i + 1, r.voce.to_lowercase(), words.chars().take(40).collect::<String>());
+            z.start_file(format!("{id}.{e}"), opt)?;
+            z.write_all(&o.encode(&x)?)?;
+            index.insert(id.clone(), json!({"text": r.testo, "voice": r.voce, "tone": tono_en(&r.tono).unwrap_or(&r.tono), "file": format!("{id}.{e}"),
+                "duration": (x.len() as f64 / audio::SR as f64 * 100.0).round() / 100.0}));
+        }
+        if index.is_empty() {
+            bail!(tr!("Non c'è ancora nessuna battuta generata da esportare.", "There are no generated lines to export yet."));
+        }
+        z.start_file("voices.json", opt)?;
+        z.write_all(serde_json::to_string_pretty(&index)?.as_bytes())?;
+        Ok((format!("{project}.zip"), "application/zip", z.finish()?.into_inner()))
+    });
+    download(r.await)
+}
+
+/// Files made for an agent on another computer.
+async fn network_file(P((set, file)): P<(String, String)>) -> Response {
+    let r = blocca(move || {
+        let b = std::fs::read(crate::network::file(&set, &file)?).context(tr!("Il file non esiste.", "The file doesn't exist."))?;
+        Ok((file.clone(), crate::network::mime(&file), b))
+    });
+    download(r.await)
+}
+
+async fn export_take(State((_, _, _)): A, P(id): P<String>, Query(q): Query<HashMap<String, String>>) -> Response {
+    let r = blocca(move || {
+        let o = Profiles::load().get(q.get("output").map_or("", String::as_str))?;
+        let mut x = audio::leggi(&dati().join("prove").join(format!("{}.wav", nome_valido(&id)?)))?;
+        audio::volume_con_picco(&mut x, o.voice_loudness(), o.peak)?;
+        let name = q.get("name").map(|n| n.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(60).collect::<String>()).filter(|n| !n.trim().is_empty());
+        Ok((format!("{}.{}", name.unwrap_or(id), o.format.extension()), o.format.mime(), o.encode(&x)?))
+    });
+    download(r.await)
 }
 
 async fn clona(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
@@ -296,7 +461,13 @@ fn copione(testo: &str, mut voce: String, toni: &Map<String, Value>) -> Vec<Riga
 fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
     let ok = Ok(json!({}));
     match nome {
-        "ping" => Ok(json!({"app": "voxarium", "versione": env!("CARGO_PKG_VERSION")})),
+        "ping" => Ok(json!({"app": "voxarium", "versione": update::VERSION, "proof": crate::access::proof(&app.token, s(&c, "nonce"))})),
+        "code" => Ok(json!({"code": crate::access::new_code()})),
+        "update_check" => {
+            std::thread::spawn(update::check);
+            ok
+        }
+        "update_install" => update::install(app).map(|_| json!({})),
         "stato" => {
             let mut v = serde_json::to_value(&*app.vista.lock().unwrap())?;
             let (versione, carico) = (app.versione.load(std::sync::atomic::Ordering::Relaxed), app.impostazioni.lock().unwrap().carico_ms);
@@ -304,6 +475,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             v["coda"] = json!(app.in_coda());
             v["fermo"] = json!(app.fermato());
             v["carico_ms"] = json!(carico);
+            v["app"] = json!(update::VERSION);
+            v["commit"] = json!(update::COMMIT);
+            v["update"] = json!(update::state());
             v["adesso"] = json!(crate::ora_ms());
             v["installata"] = json!(app.modello().is_some());
             v["orecchio"] = json!(app.modello_orecchio().is_some());
@@ -312,6 +486,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         }
         "registro" => Ok(json!({"righe": &*app.registro.lock().unwrap()})),
         "tutto" => Ok(json!({
+            "outputs": Profiles::load(),
             "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
             "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
@@ -322,15 +497,12 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
 
         // ---------------------------------------------------- installazione
         "spazio" => {
-            let d = PathBuf::from(s(&c, "cartella"));
+            let d = folder(s(&c, "cartella"))?;
             let vicino = d.ancestors().find(|p| p.exists()).context(tr!("Questa cartella non esiste su nessun disco.", "This folder isn't on any drive."))?;
             Ok(json!({"liberi": fs4::available_space(vicino)?}))
         }
         "installa" => {
-            let d = PathBuf::from(s(&c, "cartella"));
-            if !d.is_absolute() {
-                bail!(tr!("Scrivi il percorso completo della cartella, per esempio D:\\Modelli.", "Type the full folder path, for example D:\\Models."));
-            }
+            let d = folder(s(&c, "cartella"))?;
             let orecchio = c["orecchio"].as_bool().unwrap_or(true);
             app.salva_impostazioni(|i| (i.modelli, i.orecchio) = (d.clone(), orecchio))?;
             let a = app.clone();
@@ -357,6 +529,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 if let Some(x) = c["voce"].as_str() {
                     i.voce = x.into();
                 }
+                if let Some(x) = c["check_updates"].as_bool() {
+                    i.check_updates = x;
+                }
             })?;
             app.cambiato();
             ok
@@ -371,10 +546,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 "" => dati(),
                 p => app.cartella_progetto(p)?,
             };
-            #[cfg(windows)]
-            std::process::Command::new("explorer").arg(d).spawn()?;
-            #[cfg(not(windows))]
-            std::process::Command::new(if cfg!(target_os = "macos") { "open" } else { "xdg-open" }).arg(d).spawn()?;
+            crate::access::open(d)?;
             ok
         }
         "telefono" => {
@@ -425,7 +597,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                     app.vedi(|v| v.ora = format!("{nome}/{i}"));
                     let f = d.join(format!("{i}.wav"));
                     let r = app.recita(Lavoro {
-                        testo: testo.clone(), guida: descr.clone(), cfg: o.cfg, passi: o.passi,
+                        testo: testo.clone(), guida: descr.clone(), cfg: o.adherence.unwrap_or(2.0), passi: o.steps.unwrap_or(10),
                         seme: fastrand::u64(1..1 << 31), uscita: f.clone(), ..Default::default()
                     });
                     if let Err(e) = r {
@@ -462,6 +634,11 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             app.cambiato();
             ok
         }
+        "set_tuning" => app.set_tuning(s(&c, "voce"), tipo::<Tuning>(&c["tuning"])?).map(|_| json!({})),
+        "save_outputs" => {
+            tipo::<Profiles>(&c)?.save()?;
+            Ok(json!(Profiles::load()))
+        }
         "suggerisci" => Ok(json!({"personaggio": app.suggerisci(s(&c, "nome"), s(&c, "descrizione"), None)})),
         "cambia_personaggio" => {
             let n = c["personaggio"].as_u64().filter(|n| crate::personaggi::esiste(*n)).context(tr!("Questo personaggio non esiste.", "This character doesn't exist."))?;
@@ -493,7 +670,15 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         "prova" => {
             // Prova al volo di una voce, fuori dai progetti.
             let o: Opzioni = tipo::<Opzioni>(&c["opzioni"]).unwrap_or_default().limita();
-            let x = app.prepara(s(&c, "voce"), s(&c, "tono"), s(&c, "indicazione"), s(&c, "testo"), s(&c, "lingua"), &o, &mut app.contesto());
+            let mut cx = app.contesto();
+            if !c["tuning"].is_null() {
+                // Settings still being tried out: they count for this take only.
+                let mut v = app.voce(s(&c, "voce"))?;
+                v.tuning = tipo::<Tuning>(&c["tuning"])?.checked();
+                cx.voci.insert(s(&c, "voce").to_string(), Some(v));
+            }
+            let x = app.prepara(s(&c, "voce"), s(&c, "tono"), s(&c, "indicazione"), s(&c, "testo"), s(&c, "lingua"), &o, &mut cx);
+            let tono = s(&c, "tono").to_string();
             x.voce.as_ref().context(tr!("Scegli una voce.", "Choose a voice."))?;
             if x.detto.is_empty() {
                 bail!(tr!("Scrivi che cosa deve dire.", "Type what it should say."));
@@ -503,14 +688,17 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             app.accoda(tr!("Prova al volo", "Quick take"), move |app| {
                 app.vedi(|v| (v.totale, v.ora) = (1, i2.clone()));
                 let f = dati().join("prove").join(format!("{i2}.wav"));
-                app.recita(x.lavoro(&o, fastrand::u64(1..1 << 31), &f))?;
-                let y = audio::rifinisci(&f, Default::default())?;
+                let grezzo = f.with_extension("raw.wav");
+                let l = x.lavoro(&grezzo, 0);
+                let seme = l.seme;
+                app.recita(l)?;
+                let y = audio::rifinisci(&grezzo, x.finitura(&tono))?;
                 scrivi(&f, audio::wav(&y, audio::SR)?)?;
-                scrivi(&f.with_extension("json"), json!({"segno": audio::segno(&y, PUNTI), "durata": y.len() as f32 / audio::SR as f32}).to_string())?;
+                scrivi(&f.with_extension("json"), json!({"segno": audio::segno(&y, PUNTI), "durata": y.len() as f32 / audio::SR as f32, "seed": seme}).to_string())?;
                 // Restano le ultime venti prove.
                 let mut v: Vec<_> = std::fs::read_dir(dati().join("prove"))?.flatten().map(|e| e.path()).collect();
                 v.sort_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());
-                for p in v.iter().take(v.len().saturating_sub(40)) {
+                for p in v.iter().take(v.len().saturating_sub(60)) {
                     let _ = std::fs::remove_file(p);
                 }
                 app.vedi(|v| v.fatto = 1);
@@ -538,7 +726,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 app.vedi(|v| (v.totale, v.soggetto) = (piano.len(), voce.clone()));
                 for (tono, testo, x) in piano {
                     app.vedi(|v| v.ora = format!("tono-{tono}"));
-                    app.salva_provino(&voce, &tono, &testo, x, &o)?;
+                    app.salva_provino(&voce, &tono, &testo, x)?;
                     app.vedi(|v| v.fatto += 1);
                     app.cambiato();
                 }
@@ -603,6 +791,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                         velocita: r.velocita.clamp(0.5, 2.0), altezza: r.altezza.clamp(-6.0, 6.0), volume: r.volume.clamp(-20.0, 12.0), ..r }
                 }).collect();
                 d.opzioni = opzioni;
+                d.output = s(&c, "output").chars().take(40).collect();
                 Ok(())
             })?;
             Ok(serde_json::to_value(app.vista_progetto(p)?)?)
@@ -645,11 +834,14 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         // ---------------------------------------------------- usate dal server MCP
         "mcp_voci" => {
             let i = app.impostazioni.lock().unwrap().voce.clone();
+            let p = Profiles::load();
             Ok(json!({
+                "outputs": p.outputs.iter().map(|o| json!({"name": o.name, "format": o.format, "bitrate_kbps": if matches!(o.format, Format::Flac | Format::Wav) { Value::Null } else { json!(o.bitrate) },
+                    "sample_rate": o.sample_rate, "channels": o.channels, "loudness": o.loudness, "default": o.name == p.default})).collect::<Vec<_>>(),
                 "voci": app.voci().iter().map(|v| json!({"nome": v.nome, "predefinita": v.nome == i,
                     "lingua": v.lingua, "personaggio": crate::personaggi::di(v.personaggio).map(|p| &p.en),
-                    "descrizione": if v.descrizione.is_empty() { "cloned from a recording" } else { &v.descrizione }})).collect::<Vec<_>>(),
-                "toni": app.toni().iter().map(|(k, v)| json!({"nome": tono_en(k).unwrap_or(k), "indicazione": v})).collect::<Vec<_>>(),
+                    "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
+                "toni": app.toni().iter().map(|(k, v)| json!({"nome": tono_en(k).unwrap_or(k), "indicazione": plain(v.as_str().unwrap_or(""), 300)})).collect::<Vec<_>>(),
                 "lingue": LINGUE.iter().map(|(c, n)| (c.to_string(), json!(n))).collect::<Map<_, _>>(), "modello_installato": app.modello().is_some(), "controllo_parole": app.modello_orecchio().is_some(),
                 "interfaccia": format!("http://127.0.0.1:{porta}")}))
         }
@@ -681,7 +873,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 bail!(tr!("Il file pesa {} KB: troppo per passarlo in chat. Usalo dal percorso su disco.", "The file is {} KB: too large to pass through chat. Use it from its path on disk.", b.len() / 1000));
             }
             Ok(json!({"dati": base64::engine::general_purpose::STANDARD.encode(b),
-                "tipo": if f.extension().is_some_and(|e| e == "mp3") { "audio/mpeg" } else { "audio/wav" }}))
+                "tipo": f.extension().and_then(|e| e.to_str()).and_then(Format::parse).unwrap_or(Format::Wav).mime()}))
         }
         _ => bail!(tr!("Comando sconosciuto.", "Unknown command.")),
     }
@@ -697,26 +889,45 @@ fn tono_en(k: &str) -> Option<&'static str> {
     TONI_EN.iter().find(|t| t.0 == k).map(|t| t.1)
 }
 
-fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
-    let formato = match s(&c, "formato") {
-        "" => "mp3".to_string(),
-        f @ ("mp3" | "wav") => f.to_string(),
-        f => bail!(tr!("Formato '{f}' non previsto: usa mp3 o wav.", "Format '{f}' isn't supported: use mp3 or wav.")),
-    };
-    let sr = c["frequenza"].as_u64().unwrap_or(48_000) as u32;
-    if ![16_000, 22_050, 24_000, 32_000, 44_100, 48_000].contains(&sr) {
-        bail!(tr!("Frequenza non prevista: usa 16000, 22050, 24000, 32000, 44100 o 48000.", "Unsupported sample rate: use 16000, 22050, 24000, 32000, 44100 or 48000."));
+/// The profile chosen by the agent, or the default one, with the values it asked to change.
+fn mcp_output(c: &Value) -> Result<Output> {
+    let mut o = Profiles::load().get(s(c, "output"))?;
+    let f = s(c, "formato");
+    if !f.is_empty() {
+        let f = Format::parse(f).with_context(|| tr!("Formato «{f}» non previsto: usa mp3, opus, ogg, flac o wav.", "Format “{f}” isn't supported: use mp3, opus, ogg, flac or wav."))?;
+        if f != o.format {
+            // The bitrate of one format means little for another.
+            o.bitrate = if f == Format::Opus { 32 } else { 96 };
+        }
+        o.format = f;
     }
+    if let Some(r) = c["frequenza"].as_u64() {
+        o.sample_rate = SAMPLE_RATES.into_iter().find(|x| *x as u64 == r)
+            .with_context(|| tr!("Frequenza non prevista. Valori: {}.", "Unsupported sample rate. Values: {}.", SAMPLE_RATES.map(|r| r.to_string()).join(", ")))?;
+    }
+    let number = |k: &str, v: &mut f64| if let Some(n) = c[k].as_f64() { *v = n };
+    number("lufs", &mut o.loudness);
+    number("silence_before", &mut o.silence_before);
+    number("silence_after", &mut o.silence_after);
+    if let Some(b) = c["bitrate"].as_u64() {
+        o.bitrate = b.min(1000) as u32;
+    }
+    if let Some(n) = c["channels"].as_u64() {
+        o.channels = n.min(2) as u8;
+    }
+    Ok(o.checked())
+}
+
+fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
+    let out = mcp_output(&c)?;
+    let formato = out.format.extension();
     let cartella = match s(&c, "cartella") {
         "" => dati().join("esportazioni"),
-        d => PathBuf::from(d),
+        d => folder(d)?,
     };
-    if !cartella.is_absolute() {
-        bail!(tr!("'cartella' deve essere un percorso assoluto sul computer dell'utente.", "'folder' must be an absolute path on the user's computer."));
-    }
     let o = Opzioni {
-        cfg: c["aderenza"].as_f64().unwrap_or(2.0) as f32,
-        passi: c["qualita"].as_u64().unwrap_or(10) as usize,
+        adherence: c["aderenza"].as_f64().map(|v| v as f32),
+        steps: c["qualita"].as_u64().map(|v| v as usize),
         take: c["tentativi"].as_u64().unwrap_or(2) as usize,
         ..Default::default()
     }
@@ -729,6 +940,9 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         bail!(tr!("Massimo 500 battute per volta.", "500 lines at a time at most."));
     }
     for b in battute {
+        if s(b, "testo").chars().count() > 5000 {
+            bail!(tr!("Massimo 5000 caratteri per battuta.", "5000 characters per line at most."));
+        }
         let id = nome_valido(s(b, "id")).with_context(|| format!("id «{}»", s(b, "id")))?;
         if piano.iter().any(|(i, ..): &(String, _, _, _, _)| i.eq_ignore_ascii_case(&id)) {
             bail!(tr!("L'id «{id}» è ripetuto.", "The id “{id}” is repeated."));
@@ -757,14 +971,18 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         let lingua_x = x.lingua.clone();
         let n = |k: &str, d: f64| b[k].as_f64().or(c[k].as_f64()).unwrap_or(d);
         let f = audio::Finitura {
-            velocita: n("velocita", 1.0).clamp(0.5, 2.0), altezza: n("altezza", 0.0).clamp(-6.0, 6.0), volume: 0.0,
-            lufs: n("lufs", -16.0).clamp(-30.0, -9.0),
+            velocita: n("velocita", 1.0).clamp(0.5, 2.0), altezza: n("altezza", 0.0).clamp(-6.0, 6.0),
+            lufs: out.voice_loudness(), picco: out.peak, ..x.finitura(&tono)
         };
-        let firma = impronta(&json!([x.firma, f, formato, sr]).to_string());
+        let firma = impronta(&json!([x.firma, f, Output { name: String::new(), ..out.clone() }]).to_string());
         piano.push((id, x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x})));
     }
     let indice = cartella.join("voices.json");
-    let vecchio: Map<String, Value> = std::fs::read(&indice).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    let vecchio = match crate::network::own_index(&indice) {
+        Err(e) if c["sovrascrivi"] != true => return Err(e),
+        v => v.ok().flatten(),
+    };
+    let vecchio = vecchio.unwrap_or_default();
     // Mai sopra a file che non abbiamo creato noi.
     if c["sovrascrivi"] != true {
         let altrui: Vec<String> = piano.iter().map(|p| format!("{}.{formato}", p.0))
@@ -797,7 +1015,11 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                 let mut migliore: Option<(f32, String, Vec<f32>)> = None;
                 for k in 0..o.take as u64 {
                     let tmp = dati().join("prove").join(format!("m{:08x}.wav", fastrand::u32(..)));
-                    app.recita(x.lavoro(&o, base + k, &tmp))?;
+                    let mut l = x.lavoro(&tmp, k);
+                    if x.tuning.seed.is_none() {
+                        l.seme = base + k;
+                    }
+                    app.recita(l)?;
                     let grezzo = audio::leggi(&tmp)?;
                     let _ = std::fs::remove_file(&tmp);
                     let (e, sentito) = if app.modello_orecchio().is_some() {
@@ -818,9 +1040,9 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                 scrivi(&tmp, audio::wav(&grezzo, audio::SR)?)?;
                 let y = audio::rifinisci(&tmp, f)?;
                 let _ = std::fs::remove_file(&tmp);
-                scrivi(&dest, audio::codifica(&y, &formato, sr)?)?;
+                scrivi(&dest, out.encode(&y)?)?;
                 nota["file"] = json!(file);
-                nota["duration"] = json!((y.len() as f64 / audio::SR as f64 * 100.0).round() / 100.0);
+                nota["duration"] = json!(((y.len() as f64 / audio::SR as f64 + out.silence_before + out.silence_after) * 100.0).round() / 100.0);
                 nota["hash"] = json!(firma);
                 if e > 0.08 {
                     nota["check"] = json!(format!("Heard: {sentito}"));
@@ -841,6 +1063,12 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         }
         Ok(())
     })?;
+    // Il servizio resta acceso per mesi: si ricordano gli ultimi lavori.
+    if esiti.len() >= 200
+        && let Some(k) = esiti.iter().filter(|(_, e)| !matches!(e.stato, "in coda" | "in corso")).map(|(k, _)| *k).min()
+    {
+        esiti.remove(&k);
+    }
     esiti.insert(id, Esito { stato: "in coda", totale: n, ..Default::default() });
     drop(esiti);
     Ok(json!({"lavoro": id.to_string(), "indice": indice}))

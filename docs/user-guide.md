@@ -1,16 +1,18 @@
 # Voxarium user guide
 
 - [Voices](#voices)
+- [Shape the voice](#shape-the-voice)
 - [Characters](#characters)
 - [Tones and directions](#tones-and-directions)
 - [Studio](#studio)
+- [Output tracks](#output-tracks)
 - [Share voices](#share-voices)
 - [Agents and the background service](#agents-and-the-background-service)
 - [MCP tools](#mcp-tools)
-- [Use it from your phone](#use-it-from-your-phone)
+- [Use it from the network](#use-it-from-the-network)
 - [Languages](#languages)
 - [Files and environment variables](#files-and-environment-variables)
-- [Update](#update)
+- [Versions and updates](#versions-and-updates)
 - [Troubleshooting](#troubleshooting)
 
 ## Voices
@@ -20,6 +22,36 @@ description yourself, in English, and change the test line. Voxarium proposes se
 
 **Clone from audio** needs 10 to 20 seconds of one person speaking, without music or noise, from a file or the microphone. Clone a voice only
 if the person agrees.
+
+## Shape the voice
+
+Open a voice and press **Shape the voice**. Start from a preset or from the sliders. Everything except **Acting** is applied to the finished
+recording, so you hear it immediately and can always go back; auditions, Studio and agents use the saved version.
+
+| Control | Range | What you hear |
+|---|---|---|
+| Pitch | -8 to 8 semitones | A lower and larger voice, or a higher and smaller one |
+| Warmth | -10 to 10 dB | Low notes: thin and dry, or full and close |
+| Presence | -10 to 10 dB | The band of consonants: distant, or up front and clear |
+| Brightness | -10 to 10 dB | High notes: dark and soft, or airy and crisp |
+| Speed | 0.5 to 2 | Slower or faster, with the same pitch |
+| Pauses between sentences | 0.3 to 2.5 | Shorter or longer silences |
+| Volume | -12 to 6 dB | This voice compared with the others of a script |
+| Evenness | 0 to 100 | Brings whispers and shouts closer together, as on the radio |
+| Room, room size | 0 to 100 | From a dry studio to a large hall |
+| Old radio | 0 to 100 | From clean to a small, crackling speaker |
+
+**Acting** changes how the model performs, so it needs a new recording: press **Record a test**.
+
+| Control | Range | Effect |
+|---|---|---|
+| Direction | free text | Added to every line of this voice, such as "slight smile, never in a hurry" |
+| Tone adherence | 1 to 5 | How closely to follow directions. High values can sound forced |
+| Polish | 4 to 50 steps | More steps give a cleaner sound and take longer |
+| Maximum likeness to the sample | on or off | Also copies the way the sample speaks. Only for lines without a tone or direction |
+| Seed | number | The same number gives the same performance again |
+
+![Shape the voice, second part: place and acting](images/shape2.webp)
 
 ## Characters
 
@@ -34,13 +66,36 @@ Studio you can add an extra direction to a single line, such as "tired but amuse
 ## Studio
 
 A project is a script. Each line has a voice, a tone and one or more takes. **Generate** records only the lines that need it, and
-**Mix and listen** plays the whole script on stage and prepares the MP3 and WAV files.
+**Mix and listen** plays the whole script on stage. Then choose an output profile and download the script as one track, or one file per line with
+a `voices.json` index.
 
 | Control | Effect |
 |---|---|
 | Takes per line | How many versions to record, so you can choose |
 | Tone adherence | Higher acts more, but can sound forced |
 | Polish | More steps give a cleaner sound and take longer |
+
+## Output tracks
+
+An output profile says how files are written. **Output** has eight to start from, and you can change them or add your own. The Studio and the
+agents use the default one unless you choose another.
+
+| Profile | Format | For |
+|---|---|---|
+| Everywhere | MP3, 96 kbit/s | Anything, old devices included |
+| Light app | Opus, 32 kbit/s | Mobile and web apps: small, with full quality for speech |
+| Smallest | Opus, 14 kbit/s | Many lines in very little space |
+| Game engine | Ogg Vorbis, 72 kbit/s | Unity, Godot, Unreal |
+| Archive | FLAC, 24 bit | Lossless, about half the size of WAV or less |
+| Studio master | WAV, 24 bit | Editing in an audio program |
+| TV and radio | WAV, stereo, -23 LUFS | Broadcast loudness |
+| Phone menu | WAV, 8 kHz | Telephone systems |
+
+For each profile you choose format, bitrate and whether it varies, sample rate from 8 to 48 kHz, mono or stereo, bit depth, loudness in LUFS,
+highest peak, silence before and after, and fades. **Listen and weigh** encodes a real line and shows its size.
+
+MP3, Opus, Vorbis, FLAC and WAV can all be used without paying royalties. Opus and Vorbis files share the Ogg container; Safari plays Opus in
+recent versions only, so choose MP3 if you must support old Apple devices.
 
 ## Share voices
 
@@ -49,7 +104,7 @@ the Voices page. Share a cloned voice only if the person agrees.
 
 ## Agents and the background service
 
-One background process, the **service**, holds voices, queue and model. The window, the phone and the agents connect to it. It starts by
+One background process, the **service**, holds voices, queue and model. The window, the other devices and the agents connect to it. It starts by
 itself when something needs it, and keeps running when you close the window. After ten idle minutes it frees the graphics card and keeps
 listening.
 
@@ -60,15 +115,20 @@ listening.
 | `voxarium status` | Says whether it is running, where, and whether it is busy |
 | `voxarium stop` | Stops it, interrupting any job |
 | `voxarium mcp` | MCP server on standard input and output, for agents |
+| `voxarium mcp --server <address>` | The same, with the voices of another computer. The key goes in `VOXARIUM_KEY` |
+| `voxarium link` | Prints a link that opens the interface in a browser, once |
+| `voxarium network [on\|off]` | Shows or changes network access |
+| `voxarium update` | Installs the latest version |
+| `voxarium --version` | Prints version and commit |
 
-The HTTP address `http://127.0.0.1:8765/mcp` answers only on this computer. If port 8765 is taken, Voxarium uses another one: the **Agents**
+The HTTP address `http://127.0.0.1:8765/mcp` answers only on this computer, and only with the header shown in **Agents**. If port 8765 is taken, Voxarium uses another one: the **Agents**
 page and `voxarium status` show the right address.
 
 ## MCP tools
 
 | Tool | What it does |
 |---|---|
-| `list_voices` | Lists saved voices, tones and languages, and says whether the model is installed |
+| `list_voices` | Lists saved voices, tones, output profiles and languages, and says whether the model is installed |
 | `generate_voices` | Creates one file per line in a folder, plus a `voices.json` index |
 | `job_status` | Follows a long job |
 | `get_audio` | Returns the content of a file, for agents that cannot read the disk |
@@ -80,23 +140,84 @@ page and `voxarium status` show the right address.
 | `lines` | required | Each line has `id` and `text`, and can have its own `voice`, `tone`, `direction`, `language`, `speed` and `pitch` |
 | `folder` | Voxarium's exports folder | Absolute path |
 | `voice`, `language`, `tone`, `direction` | default voice and its language | Apply to every line without its own value |
-| `format` | `mp3` | Or `wav` |
-| `sample_rate` | 48000 | From 16000 to 48000 |
+| `output` | default profile | Name of an output profile. The options below change it for this request |
+| `format` | from the profile | `mp3`, `opus`, `ogg`, `flac` or `wav` |
+| `bitrate` | from the profile | In kbit/s. For speech: Opus 24-32, Ogg 64-80, MP3 64-96 |
+| `channels` | from the profile | 1 or 2 |
+| `sample_rate` | from the profile | From 8000 to 48000 |
+| `silence_before`, `silence_after` | from the profile | In seconds |
 | `attempts` | 2 | Takes to try when words come out wrong |
-| `quality` | 10 | Generation steps, 4 to 50 |
-| `adherence` | 2 | How closely to follow the tone, 1 to 5 |
-| `loudness` | -16 | In LUFS |
+| `quality` | from the voice | Generation steps, 4 to 50 |
+| `adherence` | from the voice | How closely to follow the tone, 1 to 5 |
+| `loudness` | from the profile | In LUFS |
 | `overwrite` | `false` | Allows replacing files that Voxarium did not create |
 
 Repeating a request regenerates only the lines that changed. New voices can be created only in the window.
 
-## Use it from your phone
+## Use it from the network
 
-The model is too large for a phone, so the computer does the work and the phone is the remote control. Open **Phone**, turn access on, scan
-the QR code and add the page to the Home Screen. Both devices must be on the same Wi-Fi.
+One computer generates the voices and the others use them. The server needs the graphics card and the models; the other devices need only a
+browser.
 
-Access is off until you turn it on. While it is on, Voxarium listens on every network interface and the connection is not encrypted, so use it
-only on a network you trust. Turning it off disconnects every phone.
+### On the server
+
+Open **Network** and press **Turn on**. On a machine without a screen:
+
+```sh
+voxarium network on
+```
+
+It prints the link for browsers and the commands for agents. Open the link from another device to download the models and create voices: the
+download is started from the browser too.
+
+To keep it running on Linux without anyone logged in, create `~/.config/systemd/user/voxarium.service`:
+
+```ini
+[Unit]
+Description=Voxarium
+
+[Service]
+ExecStart=%h/voxarium/voxarium daemon
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+voxarium stop
+systemctl --user enable --now voxarium
+loginctl enable-linger
+```
+
+On Windows use **Start it with the computer** in **Agents**, and allow Voxarium on private networks if Windows asks. The firewall must let the
+other devices reach port 8766. Give the server a fixed address in your router, or the links will change.
+
+A mini PC is a good server only if its graphics can hold the model: about 10 GB of video memory, or shared memory that Vulkan can use. Without
+that it falls back to the processor and becomes very slow.
+
+### On the other devices
+
+| Device | How |
+|---|---|
+| PC | Open the link in a browser. The device remembers the key |
+| iPhone and iPad | Scan the code, then **Share**, **Add to Home Screen** |
+| Android | Scan the code, then add the page to the Home screen |
+| Agent, with Voxarium installed on that PC | `claude mcp add --scope user voxarium --env VOXARIUM_KEY=<key> -- voxarium mcp --server http://<server>:8766` |
+| Agent, with nothing installed | `claude mcp add --scope user --transport http voxarium http://<server>:8766/mcp --header "Authorization: Bearer <key>"` |
+
+In the first case the files are copied into the folder the agent asks for, with the same protections as on the server itself. In the second the
+agent receives an address for each file and downloads it. The server keeps a copy in `esportazioni/network`, in its data folder.
+
+From the network you can work with voices, scripts and audio. Updates, settings of the computer, folders and the service itself can be
+changed only on the server. Browsers allow the microphone only on encrypted pages, so to clone a voice from another device upload a file.
+
+### Keep it safe
+
+- Whoever has the link can use your voices. Turning access off and on again creates a new key and disconnects everyone.
+- Voxarium answers only to private addresses: home and office networks, and VPNs such as Tailscale or WireGuard. Do not forward port 8766 on
+  your router. To reach the server from outside, use a VPN.
+- The connection is not encrypted. On a network with people you do not trust, use a VPN or a reverse proxy with HTTPS.
 
 ## Languages
 
@@ -113,18 +234,30 @@ Voxarium rewrites numbers, times and amounts as words only in Italian. In the ot
 | Linux | `~/.local/share/voxarium` |
 | macOS | `~/Library/Application Support/Voxarium` |
 
-It holds voices, projects, pronunciations, tones, settings and a bin for deleted items. The models are there too, unless you chose another
+It holds voices, projects, pronunciations, tones, settings, the access key and a bin for deleted items. Keep it private. The models are there too, unless you chose another
 folder.
 
 | Variable | Use |
 |---|---|
 | `VOXARIUM_DIR` | Another data folder |
+| `VOXARIUM_KEY` | Key of the server used by `voxarium mcp --server` |
 | `VOXARIUM_HF` | Another address to download the models from, such as a Hugging Face mirror |
 
-## Update
+## Versions and updates
 
-Stop the service with `voxarium stop`, or from the **Agents** page, then replace the program. On Windows the file stays locked while the
-service is running. Your data is in a separate folder and is not touched.
+Voxarium follows [Semantic Versioning](https://semver.org/). **Settings** and `voxarium --version` show the version and the commit it was built
+from; the [changelog](../CHANGELOG.md) lists what changed.
+
+Once a day the service asks GitHub whether there is a newer version. GitHub sees your address, as with any site you visit, and nothing about your
+voices is sent. Turn the check off in **Settings** if you prefer.
+
+A new version is never installed on its own. When one is available a button appears under the menu: it shows what changed, then downloads the
+package, compares it with its published SHA-256, tries the new program and replaces the old one. The service restarts by itself. If any step
+fails, the version you have stays in place. `voxarium update` does the same from a terminal.
+
+- Voices, projects, settings and connected agents stay as they are. Data saved by a newer version is never opened by an older one.
+- Beta versions, such as 1.2.0-beta.1, are published on GitHub but never offered automatically.
+- If the folder of the program is read-only, or on macOS, download the new package and replace the program yourself, after `voxarium stop`.
 
 ## Troubleshooting
 
@@ -135,6 +268,9 @@ service is running. Your data is in a separate folder and is not touched.
 | A word is read badly | Add it to **Pronunciations** |
 | A tone sounds forced | Lower **Tone adherence**, or record more takes |
 | An agent does not see Voxarium | Restart the agent. If you moved the program, connect it again |
+| The page says 403 | Open Voxarium from its icon, or use the link printed by `voxarium link` |
+| Another device cannot connect | Check that it is on the same network, and that the firewall of the server allows port 8766 |
+| "The server refused the key" | Network access was turned off and on: copy the new command from **Network** |
 
 For anything else, press **Details** in the bar at the bottom while a job runs, and
 [open an issue](https://github.com/Schengatto/voxarium/issues) with that text.

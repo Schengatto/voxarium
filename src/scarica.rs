@@ -12,12 +12,14 @@ use std::time::{Duration, Instant};
 pub struct Modello {
     pub id: &'static str,
     pub repo: &'static str,
+    /// The exact state of the repository that was tried with this version of Voxarium.
+    pub revision: &'static str,
     pub file: &'static [&'static str],
 }
 pub const VOCE: Modello =
-    Modello { id: "voxcpm2", repo: "openbmb/VoxCPM2", file: &["config.json", "tokenizer.json", "audiovae.pth", "model.safetensors"] };
+    Modello { id: "voxcpm2", repo: "openbmb/VoxCPM2", revision: "7936080b41163874f38610f46f438e2c0757f9fd", file: &["config.json", "tokenizer.json", "audiovae.pth", "model.safetensors"] };
 pub const ORECCHIO: Modello =
-    Modello { id: "whisper", repo: "openai/whisper-large-v3-turbo", file: &["config.json", "tokenizer.json", "model.safetensors"] };
+    Modello { id: "whisper", repo: "openai/whisper-large-v3-turbo", revision: "main", file: &["config.json", "tokenizer.json", "model.safetensors"] };
 
 impl Modello {
     pub fn cartella(&self, base: &Path) -> PathBuf {
@@ -77,7 +79,7 @@ fn server() -> String {
 /// Dimensioni e impronte ufficiali dei file.
 fn elenco(ag: &ureq::Agent, m: &Modello, base: &Path) -> Result<Vec<Voce>> {
     let v: serde_json::Value = ag
-        .get(format!("{}/api/models/{}/tree/main", server(), m.repo))
+        .get(format!("{}/api/models/{}/tree/{}", server(), m.repo, m.revision))
         .call()
         .context(tr!("Hugging Face non risponde", "Hugging Face isn't responding"))?
         .body_mut()
@@ -90,7 +92,7 @@ fn elenco(ag: &ureq::Agent, m: &Modello, base: &Path) -> Result<Vec<Voce>> {
                 .and_then(|a| a.iter().find(|e| e["path"] == *f))
                 .ok_or_else(|| anyhow!(tr!("Il file {f} non è più nel modello {}.", "The file {f} is no longer in the model {}.", m.repo)))?;
             Ok(Voce {
-                url: format!("{}/{}/resolve/main/{f}", server(), m.repo),
+                url: format!("{}/{}/resolve/{}/{f}", server(), m.repo, m.revision),
                 dest: m.cartella(base).join(f),
                 byte: e["lfs"]["size"].as_u64().or(e["size"].as_u64()).context(tr!("dimensione assente", "missing size"))?,
                 sha: e["lfs"]["oid"].as_str().map(|s| s.trim_start_matches("sha256:").to_string()),

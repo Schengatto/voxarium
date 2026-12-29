@@ -34,7 +34,12 @@ mp3lame-encoder = "0.3"
 realfft = "3"
 fs4 = "0.13"
 base64 = "0.22"
-zip = { version = "7", default-features = false, features = ["deflate"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+semver = "1"
+flacenc = "0.5"
+unsafe-libopus = "0.2"
+ogg = "0.9"
+vorbis_rs = "0.5"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 rfd = { version = "0.15", default-features = false }
@@ -43,6 +48,11 @@ wry = { version = "0.58", default-features = false }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+
+[dev-dependencies]
+burn-store = { version = "0.20.1", default-features = false, features = ["std", "pytorch"] }
 
 [build-dependencies]
 winresource = "0.1"

@@ -5,7 +5,6 @@ use std::sync::LazyLock;
 #[derive(Deserialize)]
 pub struct Personaggio {
     pub n: u8,
-    pub it: String,
     pub en: String,
     sesso: char,
     eta: i32,
@@ -103,7 +102,7 @@ mod prove {
             for (eta, fascia) in [("in the twenties", 20..33), ("in the thirties", 24..42), ("in the fifties", 42..60), ("elderly", 65..90)] {
                 for timbro in ["warm", "deep and resonant", "soft and gentle", "bright and crisp", "raspy and textured", "high-pitched and playful"] {
                     let p = s("Prova", &format!("{chi} native Italian speaker, {eta}, {timbro} voice, speaking like an engaging audiobook narrator"));
-                    assert!(p.sesso == sesso && fascia.contains(&p.eta), "{chi} {eta} {timbro}: {}", p.it);
+                    assert!(p.sesso == sesso && fascia.contains(&p.eta), "{chi} {eta} {timbro}: {}", p.en);
                 }
             }
         }

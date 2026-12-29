@@ -8,6 +8,7 @@
 
 [Download](https://schengatto.github.io/voxarium/) ·
 [User guide](docs/user-guide.md) ·
+[How voices are created](#how-voices-are-created) ·
 [Connect your agents](#connect-your-agents) ·
 [Contributing](CONTRIBUTING.md)
 
@@ -27,9 +28,12 @@ Its goal is to give the apps, games, stories and videos you make for yourself a 
 
 - **Invent a voice** by describing it, or **clone** one from 10 to 20 seconds of audio.
 - **Direct it** with twelve tones, or with your own words: "tired but amused, slow".
+- **Shape it** with sliders for pitch, pace, warmth, presence, room and more, and hear the difference at once.
 - **Speak 30 languages** with the same voice.
+- **Export it small or lossless**: Opus, Ogg Vorbis, MP3, FLAC or WAV, with output profiles you can edit.
 - **Let agents use it.** Claude and any other MCP client can generate the lines of the app they are building, even with the window closed.
-- **Keep it private.** After the first download everything runs offline, with no account and no telemetry.
+- **Share it on your network.** Install it on one computer and use its voices from the others.
+- **Keep it private.** After the first download voices are generated offline, with no account and no telemetry.
 
 It is written in Rust. There is no Python or CUDA toolkit to install.
 
@@ -40,10 +44,11 @@ It is written in Rust. There is no Python or CUDA toolkit to install.
 | **System** | Windows 10 or 11 (64 bit), or Linux with glibc 2.35 or later, such as Ubuntu 22.04 |
 | **Graphics card** | Vulkan support and about 10 GB of free video memory |
 | **Disk** | About 6.5 GB for the models |
-| **Internet** | Only for the first download |
+| **Internet** | For the first download, and once a day to look for updates, which you can turn off |
 
-macOS is supported in the code, but nobody has built or tried it yet. A phone or tablet can control Voxarium
-[from the browser](docs/user-guide.md#use-it-from-your-phone) while the computer does the work.
+These are the needs of the computer that generates the voices. Other PCs, phones and tablets can
+[use it over the network](#one-computer-for-the-whole-network) from the browser. macOS is supported in the code, but nobody has built or tried
+it yet.
 
 ## Install
 
@@ -79,13 +84,53 @@ in the meantime, and an interrupted download resumes where it stopped.
 
    ![The same voice in twelve tones](docs/images/tones.webp)
 
-Use the **Studio** for scripts with several voices: compare takes, mix everything and export to MP3 or WAV.
+4. Press **Shape the voice** to change how it sounds. Each control says in words what it does, and the voice plays again after every change.
+
+   ![Shape the voice: presets, tone curve and sliders with their effect in words](docs/images/shape.webp)
+
+Use the **Studio** for scripts with several voices: compare takes, mix everything and export the whole script or one file per line.
 
 ![The Studio with a three-voice script](docs/images/studio.webp)
 
+Choose how the files are written in **Output**. A line of five seconds takes about 490 KB as WAV, 36 KB as Ogg and 10 KB as compact Opus. You
+can listen to a profile and weigh it before using it.
+
+![Output profiles with format, quality and real size](docs/images/output.webp)
+
+## How voices are created
+
+```
+ description ──► VoxCPM2 ──► proposals ──► you choose ──┐
+                                                        ├──► voice = sample + its text
+ recording ────► trim, level, transcribe (Whisper) ─────┘
+                                                        │
+ text + tone ───────────────► VoxCPM2 ◄─────────────────┘
+                                 │
+                 Whisper checks the words, the best take wins
+                                 │
+             your shaping ──► loudness ──► output profile ──► file
+```
+
+1. **The voice.** An invented voice starts from a sentence such as "elderly woman, warm and slow". VoxCPM2 reads a test line following that
+   description, a few times, and the proposal you choose becomes the *sample*. A cloned voice starts from 3 to 30 seconds of real speech. In both
+   cases a voice is just that short recording and its text: nothing is trained, so it is ready at once.
+2. **The line.** For each line the model receives the sample, the text, and the tone as a short direction. It answers with the same voice acting
+   that line, in any of the 30 languages.
+3. **The check.** Whisper, if installed, transcribes the take and compares the words. If they differ, another take is recorded and the best one
+   is kept.
+4. **The finish.** Your shaping of the voice is applied, then loudness, silences and fades, and the file is written in the chosen format.
+
+You do not need to install any tool. These are the parts inside the program:
+
+| Part | Used for | Runs on |
+|---|---|---|
+| [VoxCPM2](https://huggingface.co/openbmb/VoxCPM2), 4.7 GB, downloaded on first start | Generating speech | Graphics card, through [Burn](https://burn.dev) and Vulkan |
+| [Whisper large-v3-turbo](https://huggingface.co/openai/whisper-large-v3-turbo), 1.6 GB, optional | Checking words, transcribing samples | Processor, through [Candle](https://github.com/huggingface/candle) |
+| LAME, Opus, Vorbis and FLAC encoders | Writing files | Processor |
+
 ## Connect your agents
 
-A single background service holds the voices, the queue and the model. The window, your phone and your agents are its clients, so agents keep
+A single background service holds the voices, the queue and the model. The window, the other devices and your agents are its clients, so agents keep
 working when the window is closed. If the service is off, the first request starts it.
 
 | Agent | Setup |
@@ -93,16 +138,45 @@ working when the window is closed. If the service is off, the first request star
 | **Claude Desktop** | Open **Agents** in Voxarium, press **Connect**, then restart Claude |
 | **Claude Code** | `claude mcp add --scope user voxarium -- "C:\Voxarium\voxarium.exe" mcp` |
 | **Other agents (stdio)** | Command `voxarium`, argument `mcp` |
-| **Other agents (HTTP)** | `http://127.0.0.1:8765/mcp`, with the service already running |
+| **Other agents (HTTP)** | `http://127.0.0.1:8765/mcp` with the header shown in **Agents**, and the service already running |
 
 Then ask, for example:
 
 > Generate the voice lines of this game with Voxarium. Use Grandma Rose for the narrator and save the files in `assets/voices`.
 
-The agent gets one audio file per line and a `voices.json` index. Asking again regenerates only the lines that changed.
+The agent lists the voices you created, then calls `generate_voices` with something like this:
+
+```json
+{
+  "voice": "Grandma_Rose",
+  "language": "en",
+  "folder": "C:\\Games\\Forest\\assets\\voices",
+  "format": "opus",
+  "lines": [
+    { "id": "welcome", "text": "Welcome back, my dear!", "tone": "cheerful" },
+    { "id": "game_over", "text": "Never mind. Try again.", "tone": "warm", "direction": "slow, smiling" }
+  ]
+}
+```
+
+It gets one audio file per line, here `welcome.opus` and `game_over.opus`, and a `voices.json` index with the text, voice, tone and duration of
+each one, ready to be loaded by the app. Asking again regenerates only the lines that changed.
 The [user guide](docs/user-guide.md#mcp-tools) lists the tools.
 
 ![The Agents page: service status and setup commands](docs/images/agents.webp)
+
+## One computer for the whole network
+
+Install Voxarium on the computer with the best graphics card, or on an always-on machine, and use it from the others. Open **Network** and turn
+access on, or run `voxarium network on` on a machine without a screen. Then:
+
+- **From a browser**, on a PC, phone or tablet, open the link once: you get the whole interface.
+- **From the agents of another PC**, run the command shown on that page. With Voxarium installed there too, the files arrive straight in the
+  project folder, and that PC needs neither the models nor a graphics card.
+
+![The Network page: link, QR code and commands for the agents of other computers](docs/images/network.webp)
+
+Access is off by default, needs a random key and is limited to private networks. [How to set up a server](docs/user-guide.md#use-it-from-the-network).
 
 ## Configure
 
@@ -116,11 +190,13 @@ Everything below is in the app, and it is saved as soon as you confirm it.
 | **Graphics card** | Settings | Automatic by default. Change it if the wrong card is picked |
 | **Word check** | First start or Settings | Whisper listens to each line and warns about words that may be wrong |
 | **Start with the computer** | Agents | Starts the background service when you log in. Off by default |
-| **Phone access** | Phone | Lets a phone on the same Wi-Fi control Voxarium. Off by default |
+| **Output profiles** | Output | Format, quality, sample rate, channels, loudness, silences and fades of the files |
+| **Network access** | Network | Lets the other devices of your network use Voxarium. Off by default |
+| **Updates** | Settings | Looks for a new version once a day. It is installed only when you say so |
 
 ![Settings: pronunciations, tones and graphics card](docs/images/settings.webp)
 
-From a terminal you can use `voxarium daemon`, `voxarium status` and `voxarium stop`. Data folders and environment variables are in the
+From a terminal, `voxarium --help` lists the commands. Data folders and environment variables are in the
 [user guide](docs/user-guide.md#files-and-environment-variables).
 
 The screenshots use the built-in test engine.

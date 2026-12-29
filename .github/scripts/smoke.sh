@@ -5,6 +5,7 @@ set -euo pipefail
 exe=$1
 VOXARIUM_DIR=$(mktemp -d); if command -v cygpath >/dev/null; then VOXARIUM_DIR=$(cygpath -w "$VOXARIUM_DIR"); fi
 export VOXARIUM_DIR VOXARIUM_FINTO=1
+"$exe" --version
 trap '"$exe" stop >/dev/null || true' EXIT
 fail() { echo "::error::$1"; exit 1; }
 
@@ -24,11 +25,40 @@ rm second.txt
 status=$("$exe" status); echo "$status"
 grep -q '"running":true' <<< "$status" || fail "The service did not outlive the agents"
 url=$(sed -n 's/.*"url":"\([^"]*\)".*/\1/p' <<< "$status")
-curl -fsS "$url/" -o page.html; grep -q Voxarium page.html || fail "The interface does not answer"; rm page.html
-curl -fsS "$url/mcp" -H 'Content-Type: application/json' -d "$list" | grep -q storyteller || fail "MCP over HTTP does not answer"
-code=$(curl -s -o /dev/null -w '%{http_code}' "$url/mcp" -H 'Origin: https://example.com' -H 'Content-Type: application/json' -d "$list")
-[ "$code" = 403 ] || fail "Another website can reach MCP ($code)"
+json='Content-Type: application/json' key="Authorization: Bearer $(cat "$VOXARIUM_DIR/access.key")"
+code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+expect() { local want=$1 what=$2; shift 2; got=$(code "$@" || true); [ "$got" = "$want" ] || fail "$what: expected $want, got $got"; }
+
+# The interface opens with a link that works once; agents use the key.
+link=$("$exe" link)
+curl -fsS -c cookies.txt "$link" -o /dev/null
+curl -fsS -b cookies.txt "$url/" -o page.html; grep -q Voxarium page.html || fail "The interface does not answer"; rm page.html cookies.txt
+curl -fsS "$url/mcp" -H "$json" -H "$key" -d "$list" | grep -q storyteller || fail "MCP over HTTP does not answer"
+
+# Who must stay out.
+expect 403 "A link used twice" "$link"
+expect 403 "The interface without a key" "$url/"
+expect 403 "A command without a key" "$url/api/tutto" -H "$json" -d '{}'
+expect 401 "MCP without a key" "$url/mcp" -H "$json" -d "$list"
+expect 403 "Another website" "$url/mcp" -H "$json" -H "$key" -H 'Origin: https://example.com' -d "$list"
+expect 403 "A page of another website" "$url/api/tutto" -H "$json" -H "$key" -H 'Sec-Fetch-Site: cross-site' -d '{}'
+expect 403 "Another host name" "$url/api/tutto" -H "$json" -H "$key" -H 'Host: example.com' -d '{}'
+headers=$(curl -s -D - -o /dev/null "$url/" | tr -d '\r')
+grep -qi '^x-frame-options: DENY' <<< "$headers" && grep -qi "frame-ancestors 'none'" <<< "$headers" || fail "The interface can be framed"
+
+# The network: off at the start, then with its own key and without the commands about this computer.
+expect 000 "The network before it is turned on" http://127.0.0.1:8766/
+network=$("$exe" network on | sed -n 's/.*"header": "\(Authorization: Bearer [0-9a-f]*\)".*/\1/p')
+[ -n "$network" ] || fail "No key for the network"
+expect 403 "The network without a key" http://127.0.0.1:8766/
+expect 403 "The network with the local key" http://127.0.0.1:8766/api/tutto -H "$json" -H "$key" -d '{}'
+expect 200 "The network with its key" http://127.0.0.1:8766/api/tutto -H "$json" -H "$network" -d '{}'
+expect 400 "Stopping the service from the network" http://127.0.0.1:8766/api/spegni -H "$json" -H "$network" -d '{}'
+VOXARIUM_KEY=${network##* }
+export VOXARIUM_KEY
+printf '%s\n' "$list" | timeout 60 "$exe" mcp --server http://127.0.0.1:8766 | grep -q storyteller || fail "An agent on another computer gets no voices"
+"$exe" network off | grep -q '"network": false' || fail "The network does not turn off"
 
 "$exe" stop
 "$exe" status | grep -q '"running":false' || fail "The service did not stop"
-echo "Agents, background service and interface work."
+echo "Agents, background service, interface, network and access checks work."

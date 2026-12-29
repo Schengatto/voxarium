@@ -7,7 +7,7 @@ Voxarium is one executable that plays different roles depending on its argument.
       |               |               |                  |
       |               |               |            voxarium mcp
       +-------+-------+-------+-------+------------------+
-              |  HTTP on 127.0.0.1:8765
+              |  HTTP on 127.0.0.1:8765, or 0.0.0.0:8766 from the network
         voxarium daemon      voices, projects, queue, downloads
               |  JSON lines on stdin and stdout
         voxarium --motore    model on the graphics card
@@ -30,12 +30,17 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/mcp.rs` | MCP tools and Claude Desktop setup |
 | `src/motore.rs` | Speech engine process, and the test engine |
 | `src/orecchio.rs` | Whisper transcription, on the CPU |
-| `src/audio.rs` | Resampling, loudness, trimming, pitch, MP3 and WAV |
+| `src/access.rs` | Keys, single-use links, folders and text that come from others |
+| `src/network.rs` | Server for other computers, and client of such a server |
+| `src/update.rs` | Version, update check and installation, format of the data |
+| `src/audio.rs` | Resampling, loudness, trimming, pitch |
+| `src/tuning.rs` | Shaping of a voice: tone, pace, room and the other effects |
+| `src/output.rs` | Output profiles and encoders |
 | `src/testo.rs` | Sentence splitting, Italian numbers, comparison with the transcription |
 | `src/scarica.rs` | Model download with resume and checksum |
 | `src/condividi.rs` | `.voxarium` voice sets |
 | `src/personaggi.rs` | The 72 characters and how one is chosen |
-| `ui/` | Interface: one page, no framework and no build step |
+| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views |
 | `site/` | Download page |
 | `vendor/` | Two patched libraries, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
 
@@ -47,6 +52,21 @@ The code still uses Italian names. Its translation to English is in progress.
 
 ## Access rules
 
-The page and the API answer only to requests made for this computer: other websites are refused by checking the `Host` and `Origin` headers.
-Phone access is a second listener on port 8766 that requires a random 128-bit key. Commands that touch the computer, such as installing,
-changing the setup of agents or stopping the service, are refused from a phone.
+Every request needs a secret, on this computer too: `127.0.0.1` is reachable by other users of the machine and by any page open in a browser.
+
+| From | Secret | May do |
+|---|---|---|
+| Window or browser on this computer | Cookie, given by a link that works once and for two minutes | Everything |
+| Local programs, such as `voxarium mcp` | `access.key`, in the data folder, readable only by its owner | Everything |
+| Network, port 8766, private addresses only | Key of the network, 128 random bits, new each time access is turned on | The commands in `DALLA_RETE`, in `src/api.rs` |
+
+- `Host`, `Origin` and `Sec-Fetch-Site` are checked before the secret, so other websites are refused even in a browser that has the cookie.
+- A strict Content Security Policy lets only the scripts of the interface run, and no page can frame it.
+- Before sending the key, a local client asks whoever answers on the port to prove that it knows the key.
+- Agents choose folders only on drives of their own computer. Network paths are refused, and files of others are not overwritten.
+- `.github/scripts/smoke.sh` checks these rules on the built program, on Windows and Linux.
+
+## Versions
+
+The version is in `Cargo.toml` and nowhere else. `src/update.rs` also has `DATA_FORMAT`: raise it, and add the conversion, only when older
+versions could no longer read the data folder. When two copies of different versions are installed, the newer service wins.

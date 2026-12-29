@@ -1,4 +1,5 @@
 fn main() {
+    commit();
     println!("cargo:rerun-if-changed=risorse/icona.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
@@ -13,5 +14,26 @@ fn main() {
         .set("LegalCopyright", "Copyright (c) 2026 Enrico Schintu (https://enricoschintu.com). PolyForm Noncommercial 1.0.0");
     if let Err(e) = r.compile() {
         println!("cargo:warning=icon not embedded: {e}");
+    }
+}
+
+/// The commit shown by `voxarium --version`: tells two builds of the same version apart.
+fn commit() {
+    println!("cargo:rerun-if-env-changed=GITHUB_SHA");
+    for f in [".git/HEAD", ".git/logs/HEAD"] {
+        if std::path::Path::new(f).exists() {
+            println!("cargo:rerun-if-changed={f}");
+        }
+    }
+    let git = || {
+        let o = std::process::Command::new("git").args(["rev-parse", "HEAD"]).output().ok().filter(|o| o.status.success())?;
+        String::from_utf8(o.stdout).ok()
+    };
+    let c = std::env::var("GITHUB_SHA").ok().or_else(git).unwrap_or_default();
+    let c: String = c.trim().chars().take(7).collect();
+    println!("cargo:rustc-env=VOXARIUM_COMMIT={}", if c.is_empty() { "unknown" } else { &c });
+    // Libraries loaded with the program come from the folder of Windows only, never from the one the program is in.
+    if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc") {
+        println!("cargo:rustc-link-arg-bins=/DEPENDENTLOADFLAG:0x800");
     }
 }

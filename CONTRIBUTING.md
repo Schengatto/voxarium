@@ -48,5 +48,13 @@ including commercial ones. You keep the copyright of your work.
 
 ## Releases
 
-For the maintainer: set the version in `Cargo.toml`, update the changelog, then push a tag with the same version, such as `v1.0.0`. The CI
-builds, tests and publishes the packages for Windows and Linux.
+For the maintainer. The version in `Cargo.toml` is the only source, and follows [Semantic Versioning](https://semver.org/): *patch* for fixes,
+*minor* for new features, *major* when agents, voice sets or data of earlier versions stop working.
+
+1. Keep the notes of each change under **Unreleased** in the changelog.
+2. Run `.github/scripts/set-version.sh 1.2.0`. It updates `Cargo.toml`, `Cargo.lock` and the changelog.
+3. Commit and push to `main`, and wait for the build to pass.
+4. In **Actions**, **Build**, press **Run workflow** and tick **Publish**. The CI builds and tests again, creates the tag and publishes the packages
+   with the notes from the changelog. Installed copies find the new version within a day.
+
+A version such as `1.2.0-beta.1` is published as a pre-release and is not offered to installed copies.

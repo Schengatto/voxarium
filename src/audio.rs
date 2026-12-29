@@ -1,6 +1,6 @@
 //! Lettura, rifinitura, montaggio, esportazione e "segno" (il tratto dell'intonazione).
 use crate::tr;
-use anyhow::{Context, Result, anyhow, bail};
+use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -68,6 +68,9 @@ pub fn rifila(x: &[f32]) -> Vec<f32> {
 }
 
 pub fn volume(x: &mut [f32], lufs: f64) -> Result<()> {
+    volume_con_picco(x, lufs, -1.0)
+}
+pub fn volume_con_picco(x: &mut [f32], lufs: f64, picco: f64) -> Result<()> {
     if x.len() > SR as usize / 2 {
         let mut m = ebur128::EbuR128::new(1, SR, ebur128::Mode::I)?;
         m.add_frames_f32(x)?;
@@ -77,11 +80,29 @@ pub fn volume(x: &mut [f32], lufs: f64) -> Result<()> {
             x.iter_mut().for_each(|v| *v *= g);
         }
     }
-    let picco = x.iter().fold(0f32, |a, v| a.max(v.abs()));
-    if picco > 0.89 {
-        x.iter_mut().for_each(|v| *v *= 0.89 / picco);
-    }
+    limita(x, 10f32.powf(picco as f32 / 20.0));
     Ok(())
+}
+
+/// Abbassa solo i picchi oltre il tetto, 4 ms prima che arrivino: il resto della voce resta al volume chiesto.
+fn limita(x: &mut [f32], tetto: f32) {
+    const PRIMA: usize = SR as usize / 250;
+    if x.iter().all(|v| v.abs() <= tetto) {
+        return;
+    }
+    let mut g: Vec<f32> = x.iter().map(|v| (tetto / v.abs().max(1e-9)).min(1.0)).collect();
+    let rilascio = 1.0 - (-1.0 / (0.06 * SR as f32)).exp();
+    let mut ora = 1f32;
+    for v in g.iter_mut() {
+        ora = v.min(ora + (1.0 - ora) * rilascio);
+        *v = ora;
+    }
+    // All'indietro: la discesa comincia prima del picco.
+    let passo = 1.0 / PRIMA as f32;
+    for i in (0..g.len().saturating_sub(1)).rev() {
+        g[i] = g[i].min(g[i + 1] + passo);
+    }
+    x.iter_mut().zip(g).for_each(|(v, g)| *v = (*v * g).clamp(-tetto, tetto));
 }
 
 /// Cambia la durata senza toccare l'altezza (WSOLA).
@@ -139,22 +160,25 @@ pub struct Finitura {
     pub altezza: f64,
     pub volume: f64,
     pub lufs: f64,
+    pub picco: f64,
+    pub suono: crate::tuning::Sound,
 }
 impl Default for Finitura {
     fn default() -> Self {
-        Self { velocita: 1.0, altezza: 0.0, volume: 0.0, lufs: -16.0 }
+        Self { velocita: 1.0, altezza: 0.0, volume: 0.0, lufs: -16.0, picco: -1.0, suono: Default::default() }
     }
 }
 
 /// Take grezzo -> audio come si sentira' alla fine.
 pub fn rifinisci(p: &Path, f: Finitura) -> Result<Vec<f32>> {
     let mut x = rifila(&leggi(p)?);
-    let k = 2f64.powf(f.altezza / 12.0);
-    if f.altezza.abs() > 0.01 {
+    let altezza = (f.altezza + f.suono.pitch).clamp(-12.0, 12.0);
+    let k = 2f64.powf(altezza / 12.0);
+    if altezza.abs() > 0.01 {
         x = ricampiona(&x, (SR as f64 * k).round() as u32, SR)?;
     }
-    let mut x = velocita(&x, f.velocita / k);
-    volume(&mut x, f.lufs + f.volume)?;
+    let mut x = f.suono.apply(velocita(&x, (f.velocita * f.suono.speed).clamp(0.4, 2.5) / k));
+    volume_con_picco(&mut x, f.lufs + f.volume, f.picco)?;
     Ok(x)
 }
 
@@ -178,30 +202,6 @@ pub fn wav(x: &[f32], sr: u32) -> Result<Vec<u8>> {
         b.extend(((v.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
     }
     Ok(b)
-}
-
-pub fn mp3(x: &[f32], sr: u32) -> Result<Vec<u8>> {
-    use mp3lame_encoder::{Bitrate, Builder, FlushNoGap, MonoPcm, Quality};
-    let e = |e: mp3lame_encoder::BuildError| anyhow!("MP3: {e:?}");
-    let mut b = Builder::new().ok_or_else(|| anyhow!(tr!("MP3: codificatore non disponibile", "MP3: encoder not available")))?;
-    b.set_num_channels(1).map_err(e)?;
-    b.set_sample_rate(sr).map_err(e)?;
-    b.set_brate(if sr >= 32_000 { Bitrate::Kbps128 } else { Bitrate::Kbps64 }).map_err(e)?;
-    b.set_quality(Quality::Best).map_err(e)?;
-    let mut enc = b.build().map_err(e)?;
-    let mut out = Vec::with_capacity(mp3lame_encoder::max_required_buffer_size(x.len()) + 7200);
-    enc.encode_to_vec(MonoPcm(x), &mut out).map_err(|e| anyhow!("MP3: {e:?}"))?;
-    enc.flush_to_vec::<FlushNoGap>(&mut out).map_err(|e| anyhow!("MP3: {e:?}"))?;
-    Ok(out)
-}
-
-pub fn codifica(x: &[f32], formato: &str, sr: u32) -> Result<Vec<u8>> {
-    let y = ricampiona(x, SR, sr)?;
-    match formato {
-        "mp3" => mp3(&y, sr),
-        "wav" => wav(&y, sr),
-        _ => bail!(tr!("Formato '{formato}' non previsto: usa mp3 o wav.", "Format '{formato}' isn't supported: use mp3 or wav.")),
-    }
 }
 
 /// Il tratto della voce: per ogni istante altezza (0 grave, 1 acuta) e forza (0 silenzio, 1 massimo).
@@ -339,12 +339,12 @@ mod prove {
         let mut m = ebur128::EbuR128::new(1, SR, ebur128::Mode::I).unwrap();
         m.add_frames_f32(&x).unwrap();
         assert!((m.loudness_global().unwrap() + 20.0).abs() < 0.1);
-        for (f, sr) in [("mp3", 48_000), ("mp3", 22_050), ("wav", 24_000)] {
-            let b = codifica(&x, f, sr).unwrap();
-            let (y, s) = voxcpm_rs::audio::load_audio_bytes(&b).unwrap();
-            assert_eq!(s, sr);
-            assert!((y.len() as f32 / sr as f32 - 2.0).abs() < 0.12, "{f} {}", y.len());
-        }
+        // Un colpo forte non abbassa tutto il resto.
+        x[48_000] = 3.0;
+        limita(&mut x, 0.5);
+        assert!(x.iter().all(|v| v.abs() <= 0.5));
+        let forza = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+        assert!((forza(&x[72_000..]) / forza(&x[..40_000]) - 1.0).abs() < 0.05);
     }
     #[test]
     fn intonazione_sale() {

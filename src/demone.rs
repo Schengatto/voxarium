@@ -1,12 +1,12 @@
 //! Il demone: un solo processo in sottofondo, senza finestra, che tiene voci, coda e modello.
 //! Finestra, telefono e agenti MCP sono tutti suoi clienti e possono andare e venire.
-use crate::{app, mcp, tr};
+use crate::{access, app, mcp, tr, update};
 use anyhow::{Context, Result, bail};
 use serde_json::json;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// Dopo quanto riposo lascia la scheda video. Il demone resta: alla richiesta dopo ricarica il modello.
 const RIPOSO: Duration = Duration::from_secs(10 * 60);
@@ -18,24 +18,39 @@ fn file_porta() -> PathBuf {
 /// Porta e versione del demone in funzione.
 pub fn attivo() -> Option<(u16, String)> {
     let p = std::fs::read_to_string(file_porta()).ok()?.trim().parse().ok()?;
-    let v = mcp::chiama(p, "ping", &json!({})).ok()?;
-    (v["app"] == "voxarium").then(|| (p, v["versione"].as_str().unwrap_or("").to_string()))
+    // Un altro programma potrebbe aver preso la porta: la chiave si manda solo a chi dimostra di averla gia'.
+    let (t, nonce) = (access::token()?, access::random());
+    let v = mcp::post(p, "ping", &json!({"nonce": nonce}), None).ok()?;
+    access::same(v["proof"].as_str()?, &access::proof(&t, &nonce)).then(|| (p, v["versione"].as_str().unwrap_or("").to_string()))
 }
 
 /// Gira finche' qualcuno non lo ferma. Se ce n'e' gia' uno, esce senza fare nulla.
-pub fn avvia() -> Result<()> {
-    std::fs::create_dir_all(app::dati())?;
+pub fn avvia(after_update: bool) -> Result<()> {
+    let token = access::prepare()?;
+    update::check_data()?;
     let blocco = std::fs::File::create(app::dati().join("demone.lock"))?;
     // Due agenti che partono insieme non devono creare due demoni. Il sistema toglie il blocco anche dopo un arresto brusco.
-    if !matches!(fs4::fs_std::FileExt::try_lock_exclusive(&blocco), Ok(true)) {
-        return Ok(());
+    // Dopo un aggiornamento si aspetta che il vecchio programma esca.
+    let mut attese = if after_update { 300 } else { 0 };
+    while !matches!(fs4::fs_std::FileExt::try_lock_exclusive(&blocco), Ok(true)) {
+        if attese == 0 {
+            return Ok(());
+        }
+        attese -= 1;
+        std::thread::sleep(Duration::from_millis(100));
     }
-    let (porta, stato, _rt) = crate::server()?;
+    update::clean();
+    let (porta, stato, _rt) = crate::server(token)?;
     app::scrivi(&file_porta(), porta.to_string())?;
     println!("Voxarium: http://127.0.0.1:{porta}");
+    let mut next_check = Instant::now() + Duration::from_secs(20);
     loop {
         std::thread::sleep(Duration::from_secs(5));
         riposa(&stato, RIPOSO);
+        if Instant::now() > next_check && update::reachable() && stato.impostazioni.lock().unwrap().check_updates {
+            next_check = Instant::now() + Duration::from_secs(24 * 3600);
+            std::thread::spawn(update::check);
+        }
     }
 }
 
@@ -46,14 +61,22 @@ fn riposa(stato: &Arc<app::App>, dopo: Duration) {
     }
 }
 
-/// Porta del demone, avviandolo se serve. Dopo un aggiornamento sostituisce quello vecchio, se non sta lavorando.
+/// Indirizzo dell'interfaccia, valido per una sola apertura.
+pub fn link(porta: u16) -> Result<String> {
+    let c = mcp::chiama(porta, "code", &json!({}))?;
+    Ok(format!("http://127.0.0.1:{porta}/?k={}", c["code"].as_str().unwrap_or("")))
+}
+
+/// Porta del demone, avviandolo se serve. Sostituisce solo un demone piu' vecchio che non sta lavorando: due copie di versioni diverse
+/// non si spengono a vicenda.
 pub fn assicura() -> Result<u16> {
+    update::check_data()?;
     if let Some((p, v)) = attivo() {
-        if v == env!("CARGO_PKG_VERSION") || ferma(p, false).is_err() {
+        if !update::newer(update::VERSION, &v) || ferma(p, false).is_err() {
             return Ok(p);
         }
     }
-    stacca(Command::new(std::env::current_exe()?).arg("daemon").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))
+    stacca(Command::new(update::exe()?).arg("daemon").stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))
         .context(tr!("Non riesco ad avviare Voxarium", "Can't start Voxarium"))?;
     for _ in 0..150 {
         std::thread::sleep(Duration::from_millis(100));
@@ -62,6 +85,11 @@ pub fn assicura() -> Result<u16> {
         }
     }
     bail!(tr!("Voxarium non si avvia.", "Voxarium doesn't start."))
+}
+
+/// Avvia la versione appena installata, che prende il posto di questa appena esce.
+pub fn hand_over(exe: &std::path::Path) -> Result<()> {
+    Ok(stacca(Command::new(exe).args(["daemon", "--after-update"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()))?)
 }
 
 /// Chiede al demone di chiudersi e aspetta che lo faccia. Senza `forza` rifiuta se c'e' un lavoro in corso.
@@ -91,6 +119,50 @@ pub fn spegni(stato: &Arc<app::App>, forza: bool) -> Result<()> {
         std::process::exit(0);
     });
     Ok(())
+}
+
+/// `voxarium network [on|off]`: the network access of a computer without a screen.
+pub fn network(what: Option<&str>) -> Result<()> {
+    console();
+    let p = assicura()?;
+    let v = match what {
+        Some(w @ ("on" | "off")) => mcp::chiama(p, "telefono", &json!({"attivo": w == "on"}))?,
+        None => mcp::chiama(p, "invito", &json!({}))?,
+        Some(_) => bail!("Use: voxarium network [on|off]"),
+    };
+    let on = v["attivo"] == true;
+    println!("{}", serde_json::to_string_pretty(&if on { json!({"network": true, "open_in_a_browser": v["url"], "agents": v["mcp"]}) } else { json!({"network": false}) })?);
+    Ok(())
+}
+/// `voxarium update`: looks for a new version and installs it.
+pub fn update_now() -> Result<()> {
+    console();
+    let p = assicura()?;
+    mcp::chiama(p, "update_check", &json!({}))?;
+    let mut asked = false;
+    for _ in 0..3600 {
+        std::thread::sleep(Duration::from_millis(500));
+        let Some((p, v)) = attivo() else { continue };
+        if v != update::VERSION {
+            println!("Updated to {v}");
+            return Ok(());
+        }
+        let Ok(s) = mcp::chiama(p, "stato", &json!({})) else { continue };
+        match s["update"]["phase"].as_str().unwrap_or("") {
+            "current" => {
+                println!("Voxarium {v} is the latest version");
+                return Ok(());
+            }
+            "available" if !asked => {
+                asked = true;
+                println!("Installing {}", s["update"]["latest"].as_str().unwrap_or(""));
+                mcp::chiama(p, "update_install", &json!({}))?;
+            }
+            "error" => bail!("{}", s["update"]["error"].as_str().unwrap_or("")),
+            _ => {}
+        }
+    }
+    bail!("The update is taking too long")
 }
 
 /// Avvia un processo che sopravvive a chi lo lancia: chiudere l'agente o il terminale non deve spegnere le voci.
@@ -132,7 +204,7 @@ fn stacca(c: &mut Command) -> std::io::Result<()> {
 const CHIAVE: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 #[cfg(windows)]
 fn reg(a: &[&str]) -> Result<std::process::Output> {
-    Ok(app::nascosto(Command::new("reg").args(a)).output()?)
+    Ok(app::nascosto(Command::new(access::windows_program("reg.exe")).args(a)).output()?)
 }
 #[cfg(not(windows))]
 fn file_avvio() -> Result<PathBuf> {
@@ -152,7 +224,7 @@ pub fn con_il_computer() -> bool {
 }
 
 pub fn imposta_avvio(si: bool) -> Result<()> {
-    let exe = std::env::current_exe()?;
+    let exe = update::exe()?;
     #[cfg(windows)]
     {
         let comando = format!("\"{}\" daemon", exe.display());
@@ -197,7 +269,7 @@ fn voce_avvio(exe: &str) -> String {
 
 // ------------------------------------------------------------ da terminale
 
-pub fn comando(quale: &str) -> Result<()> {
+fn console() {
     #[cfg(windows)]
     {
         unsafe extern "system" {
@@ -205,6 +277,28 @@ pub fn comando(quale: &str) -> Result<()> {
         }
         // Il programma non ha una console sua: usa quella del terminale, se l'uscita non e' gia' rediretta.
         unsafe { AttachConsole(u32::MAX) };
+    }
+}
+pub fn comando(quale: &str) -> Result<()> {
+    console();
+    match quale {
+        "--version" => {
+            println!("voxarium {} ({})", update::VERSION, update::COMMIT);
+            return Ok(());
+        }
+        "--help" => {
+            println!("voxarium            open the window\nvoxarium daemon     run the background service\nvoxarium mcp        serve an agent over stdio\n\
+                voxarium mcp --server http://<server>:8766\n                    the same, with the voices of another computer; the key goes in VOXARIUM_KEY\n\
+                voxarium network [on|off]\n                    share this computer's voices with the other devices of the network\n\
+                voxarium status     show the state of the service, as JSON\nvoxarium link       print a link that opens the interface once\n\
+                voxarium stop       stop the service\nvoxarium update     install the latest version\nvoxarium --version  print the version");
+            return Ok(());
+        }
+        "link" => {
+            println!("{}", link(assicura()?)?);
+            return Ok(());
+        }
+        _ => {}
     }
     match (quale, attivo()) {
         ("status", Some((p, v))) => {

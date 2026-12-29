@@ -1,0 +1,23 @@
+# Security advisories about the dependencies that are really compiled into Voxarium, for the systems it supports.
+# Run it with: cargo deny check advisories
+[graph]
+targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu", "aarch64-apple-darwin", "x86_64-apple-darwin"]
+
+[advisories]
+yanked = "warn"
+# Libraries without a maintainer are reported only when Voxarium uses them directly.
+unmaintained = "workspace"
+unsound = "all"
+ignore = [
+    # flacenc 0.5.1 needs heapless 0.8 but uses only its Vec: these advisories are about its queues, maps, lists and pools.
+    "RUSTSEC-2026-0574",
+    "RUSTSEC-2026-0575",
+    "RUSTSEC-2026-0576",
+    "RUSTSEC-2026-0578",
+    "RUSTSEC-2026-0579",
+    "RUSTSEC-2026-0580",
+    "RUSTSEC-2026-0581",
+    "RUSTSEC-2026-0582",
+    # About values whose Drop panics: the FLAC encoder stores plain numbers and frames, without a Drop of their own.
+    "RUSTSEC-2026-0577",
+]

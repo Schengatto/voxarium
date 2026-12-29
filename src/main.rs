@@ -1,5 +1,6 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
-//! Voxarium. Senza argomenti apre la finestra; `daemon` lavora in sottofondo; `mcp` parla con gli agenti; `status` e `stop` dal terminale.
+//! Voxarium. Senza argomenti apre la finestra; `daemon` lavora in sottofondo; `mcp` parla con gli agenti; `status`, `stop`, `link` e `--version` dal terminale.
+mod access;
 mod api;
 mod app;
 mod audio;
@@ -7,10 +8,14 @@ mod condividi;
 mod demone;
 mod mcp;
 mod motore;
+mod network;
 mod orecchio;
+mod output;
 mod personaggi;
 mod scarica;
 mod testo;
+mod tuning;
+mod update;
 
 use anyhow::{Context, Result};
 use std::path::PathBuf;
@@ -31,6 +36,8 @@ macro_rules! tr {
 }
 
 const PORTA: u16 = 8765;
+/// The port really in use on 127.0.0.1.
+pub static LOCAL_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(PORTA);
 
 pub fn casa() -> Option<PathBuf> {
     std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
@@ -42,9 +49,11 @@ fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
     let r = match a.first().map(String::as_str) {
         Some("--motore") => motore::avvia(&PathBuf::from(a.get(1).cloned().unwrap_or_default())),
-        Some("mcp") => mcp::avvia(),
-        Some("daemon") => demone::avvia(),
-        Some(c @ ("status" | "stop")) => demone::comando(c),
+        Some("mcp") => mcp::avvia((a.get(1).is_some_and(|x| x == "--server")).then(|| a.get(2).cloned().unwrap_or_default())),
+        Some("network") => demone::network(a.get(1).map(String::as_str)),
+        Some("update") => demone::update_now(),
+        Some("daemon") => demone::avvia(a.get(1).is_some_and(|x| x == "--after-update")),
+        Some(c @ ("status" | "stop" | "link" | "--version" | "--help")) => demone::comando(c),
         _ => apri(),
     };
     if let Err(e) = r {
@@ -59,9 +68,9 @@ fn main() {
 
 type Avviata = (u16, std::sync::Arc<app::App>, tokio::runtime::Runtime);
 
-fn server() -> Result<Avviata> {
+fn server(token: String) -> Result<Avviata> {
     let rt = tokio::runtime::Builder::new_multi_thread().worker_threads(3).enable_all().build()?;
-    let stato = app::App::nuova(rt.handle().clone())?;
+    let stato = app::App::nuova(rt.handle().clone(), token)?;
     stato.assegna_personaggi();
     let ascolto = rt.block_on(async {
         match tokio::net::TcpListener::bind(("127.0.0.1", PORTA)).await {
@@ -70,6 +79,7 @@ fn server() -> Result<Avviata> {
         }
     }).context(tr!("Non riesco ad aprire una porta locale", "Can't open a local port"))?;
     let porta = ascolto.local_addr()?.port();
+    LOCAL_PORT.store(porta, std::sync::atomic::Ordering::Relaxed);
     let r = api::rotte(stato.clone(), porta, false);
     rt.spawn(async move { axum::serve(ascolto, r).await });
     if stato.impostazioni.lock().unwrap().telefono
@@ -91,7 +101,7 @@ pub fn telefono(app: &std::sync::Arc<app::App>, si: bool) -> Result<()> {
         let presa = std::net::TcpListener::bind(("0.0.0.0", PORTA_RETE))
             .with_context(|| tr!("La porta {PORTA_RETE} è già occupata da un altro programma", "Port {PORTA_RETE} is used by another program"))?;
         presa.set_nonblocking(true)?;
-        let r = api::rotte(app.clone(), PORTA_RETE, true);
+        let r = api::rotte(app.clone(), PORTA_RETE, true).into_make_service_with_connect_info::<std::net::SocketAddr>();
         let _g = app.giro.enter();
         let presa = tokio::net::TcpListener::from_std(presa)?;
         *app.rete.lock().unwrap() = Some(app.giro.spawn(async move {
@@ -101,13 +111,8 @@ pub fn telefono(app: &std::sync::Arc<app::App>, si: bool) -> Result<()> {
     app.salva_impostazioni(|i| {
         i.telefono = si;
         // Chiave nuova a ogni accensione: spegnere scollega tutti i telefoni.
-        i.chiave = if !si { String::new() } else if i.chiave.is_empty() { chiave() } else { i.chiave.clone() };
+        i.chiave = if !si { String::new() } else if i.chiave.is_empty() { access::random() } else { i.chiave.clone() };
     })
-}
-fn chiave() -> String {
-    let mut b = [0u8; 16];
-    getrandom::fill(&mut b).expect("generatore casuale del sistema");
-    b.iter().map(|b| format!("{b:02x}")).collect()
 }
 /// Indirizzo e codice QR da inquadrare col telefono.
 pub fn invito(app: &app::App) -> serde_json::Value {
@@ -120,13 +125,13 @@ pub fn invito(app: &app::App) -> serde_json::Value {
     let Ok(ip) = ip else { return serde_json::json!({"attivo": true, "url": null}) };
     let url = format!("http://{}:{PORTA_RETE}/?k={}", ip.ip(), i.chiave);
     let qr = qrcode::QrCode::new(&url).map(|q| q.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build()).unwrap_or_default();
-    serde_json::json!({"attivo": true, "url": url, "qr": qr})
+    serde_json::json!({"attivo": true, "url": url, "qr": qr, "mcp": network::connection(&format!("{}:{PORTA_RETE}", ip.ip()), &i.chiave)})
 }
 
 /// Linux: finestra senza barre se c'e' un browser della famiglia Chrome, altrimenti una scheda normale.
 #[cfg(not(any(windows, target_os = "macos")))]
 fn apri() -> Result<()> {
-    let url = format!("http://127.0.0.1:{}", demone::assicura()?);
+    let url = demone::link(demone::assicura()?)?;
     let app = format!("--app={url}");
     let prove = ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser", "microsoft-edge", "brave-browser"];
     let muto = std::process::Stdio::null;
@@ -147,7 +152,7 @@ fn apri() -> Result<()> {
         event_loop::{ControlFlow, EventLoopBuilder},
         window::WindowBuilder,
     };
-    let url = format!("http://127.0.0.1:{}", demone::assicura()?);
+    let url = demone::link(demone::assicura()?)?;
     let ev = EventLoopBuilder::<String>::with_user_event().build();
     let finestra = WindowBuilder::new()
         .with_title("Voxarium")
@@ -166,7 +171,7 @@ fn apri() -> Result<()> {
         // I collegamenti esterni vanno nel browser, non in una seconda finestra dell'app.
         .with_new_window_req_handler(|url, _| {
             if url.starts_with("https://") {
-                let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" }).arg(url).spawn();
+                let _ = access::open(url);
             }
             wry::NewWindowResponse::Deny
         })
@@ -176,7 +181,7 @@ fn apri() -> Result<()> {
         // Senza WebView2 si usa il browser: l'interfaccia e' la stessa.
         Err(_) => {
             drop(finestra);
-            std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" }).arg(url).spawn()?;
+            access::open(url)?;
             return Ok(());
         }
     };

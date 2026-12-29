@@ -81,7 +81,7 @@ impl ZipSource {
         let mut file_list = Vec::new();
         for i in 0..archive.len() {
             let file = archive.by_index(i)?;
-            let name = file.name().to_string();
+            let name = file.name()?.to_string();
             let offset = Option::<u64>::from(file.data_start()).unwrap_or(0);
             let compressed_size = file.compressed_size();
             file_list.push((name, offset, compressed_size));

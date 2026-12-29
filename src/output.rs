@@ -1,0 +1,399 @@
+//! Output tracks: how a finished line becomes a file. Each profile has a name, and the default one is used by the Studio and by agents.
+use crate::app::{dati, leggi_json, scrivi};
+use crate::audio::{self, SR};
+use crate::tr;
+use anyhow::{Context, Result, anyhow, bail};
+use serde::{Deserialize, Serialize};
+use std::num::{NonZeroU8, NonZeroU32};
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Format {
+    #[default]
+    Mp3,
+    Opus,
+    Ogg,
+    Flac,
+    Wav,
+}
+impl Format {
+    pub fn parse(s: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::Value::String(s.to_lowercase())).ok()
+    }
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Mp3 => "mp3",
+            Self::Opus => "opus",
+            Self::Ogg => "ogg",
+            Self::Flac => "flac",
+            Self::Wav => "wav",
+        }
+    }
+    pub fn mime(self) -> &'static str {
+        match self {
+            Self::Mp3 => "audio/mpeg",
+            Self::Opus | Self::Ogg => "audio/ogg",
+            Self::Flac => "audio/flac",
+            Self::Wav => "audio/wav",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Output {
+    pub name: String,
+    pub format: Format,
+    /// Kilobits per second, for MP3, Opus and Ogg Vorbis.
+    pub bitrate: u32,
+    /// Opus only: the bitrate follows the voice instead of staying fixed.
+    pub variable: bool,
+    /// Opus always declares 48000.
+    pub sample_rate: u32,
+    pub channels: u8,
+    /// WAV and FLAC: 16 or 24.
+    pub bits: u8,
+    /// LUFS.
+    pub loudness: f64,
+    /// Highest level, in dB below full scale.
+    pub peak: f64,
+    pub silence_before: f64,
+    pub silence_after: f64,
+    pub fade_in: f64,
+    pub fade_out: f64,
+}
+impl Default for Output {
+    fn default() -> Self {
+        Self {
+            name: "Everywhere".into(), format: Format::Mp3, bitrate: 96, variable: true, sample_rate: 44_100, channels: 1, bits: 16,
+            loudness: -16.0, peak: -1.0, silence_before: 0.0, silence_after: 0.0, fade_in: 0.0, fade_out: 0.0,
+        }
+    }
+}
+
+pub const SAMPLE_RATES: [u32; 7] = [8_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000];
+const MP3_BITRATES: [u32; 14] = [8, 16, 24, 32, 40, 48, 64, 80, 96, 112, 128, 160, 192, 320];
+
+impl Output {
+    pub fn checked(mut self) -> Self {
+        fn within(v: &mut f64, min: f64, max: f64, base: f64) {
+            *v = if v.is_finite() { v.clamp(min, max) } else { base };
+        }
+        self.name = self.name.trim().chars().filter(|c| !c.is_control()).take(40).collect();
+        self.sample_rate = *SAMPLE_RATES.iter().min_by_key(|r| r.abs_diff(self.sample_rate)).unwrap();
+        self.channels = self.channels.clamp(1, 2);
+        self.bits = if self.bits >= 24 { 24 } else { 16 };
+        self.bitrate = match self.format {
+            Format::Mp3 => {
+                // LAME accepts high bitrates only at 32 kHz or more, and very low ones only below.
+                let (min, max) = if self.sample_rate >= 32_000 { (32, 320) } else { (8, if self.sample_rate < 16_000 { 64 } else { 160 }) };
+                *MP3_BITRATES.iter().filter(|b| (min..=max).contains(*b)).min_by_key(|b| b.abs_diff(self.bitrate)).unwrap()
+            }
+            Format::Opus => self.bitrate.clamp(8, 256),
+            _ => self.bitrate.clamp(16, 320),
+        };
+        within(&mut self.loudness, -36.0, -9.0, -16.0);
+        within(&mut self.peak, -12.0, -0.1, -1.0);
+        for v in [&mut self.silence_before, &mut self.silence_after, &mut self.fade_in, &mut self.fade_out] {
+            within(v, 0.0, 5.0, 0.0);
+        }
+        self
+    }
+
+    /// Level of the single channel: the same voice on two channels measures 3 LU more.
+    pub fn voice_loudness(&self) -> f64 {
+        if self.channels == 2 { self.loudness - 10.0 * 2f64.log10() } else { self.loudness }
+    }
+
+    /// Fades and silences around one file. Loudness is already right when the voice arrives here.
+    pub fn frame(&self, x: &[f32]) -> Vec<f32> {
+        let samples = |s: f64| (s * SR as f64) as usize;
+        let mut y = vec![0f32; samples(self.silence_before)];
+        let n = x.len();
+        let (i, o) = (samples(self.fade_in).min(n), samples(self.fade_out).min(n));
+        y.extend(x.iter().enumerate().map(|(k, v)| {
+            let up = if k < i { k as f32 / i as f32 } else { 1.0 };
+            let down = if n - k <= o { (n - k - 1) as f32 / o as f32 } else { 1.0 };
+            v * up * down
+        }));
+        y.resize(y.len() + samples(self.silence_after), 0.0);
+        y
+    }
+
+    pub fn encode(&self, x: &[f32]) -> Result<Vec<u8>> {
+        let o = self.clone().checked();
+        let x = o.frame(x);
+        if x.is_empty() {
+            bail!(tr!("Non c'è audio da salvare.", "There is no audio to save."));
+        }
+        if o.format == Format::Opus {
+            return opus(&x, &o);
+        }
+        let x = audio::ricampiona(&x, SR, o.sample_rate)?;
+        match o.format {
+            Format::Mp3 => mp3(&x, &o),
+            Format::Ogg => vorbis(&x, &o),
+            Format::Flac => flac(&x, &o),
+            _ => Ok(wav(&x, &o)),
+        }
+        .with_context(|| format!("{:?}", o.format))
+    }
+}
+
+fn integers(x: &[f32], o: &Output) -> Vec<i32> {
+    let top = ((1i64 << (o.bits - 1)) - 1) as f32;
+    x.iter().flat_map(|v| std::iter::repeat_n((v.clamp(-1.0, 1.0) * top).round() as i32, o.channels as usize)).collect()
+}
+
+fn wav(x: &[f32], o: &Output) -> Vec<u8> {
+    let bytes = o.bits as u32 / 8;
+    let frame = bytes * o.channels as u32;
+    let n = x.len() as u32 * frame;
+    let mut b = Vec::with_capacity(45 + n as usize);
+    b.extend(b"RIFF");
+    b.extend((36 + n + n % 2).to_le_bytes());
+    b.extend(b"WAVEfmt ");
+    b.extend(16u32.to_le_bytes());
+    b.extend(1u16.to_le_bytes());
+    b.extend((o.channels as u16).to_le_bytes());
+    b.extend(o.sample_rate.to_le_bytes());
+    b.extend((o.sample_rate * frame).to_le_bytes());
+    b.extend((frame as u16).to_le_bytes());
+    b.extend((o.bits as u16).to_le_bytes());
+    b.extend(b"data");
+    b.extend(n.to_le_bytes());
+    integers(x, o).iter().for_each(|v| b.extend(&v.to_le_bytes()[..bytes as usize]));
+    b.resize(b.len() + n as usize % 2, 0);
+    b
+}
+
+fn flac(x: &[f32], o: &Output) -> Result<Vec<u8>> {
+    use flacenc::{component::BitRepr, error::Verify};
+    let config = flacenc::config::Encoder::default().into_verified().map_err(|e| anyhow!("{e:?}"))?;
+    let source = flacenc::source::MemSource::from_samples(&integers(x, o), o.channels as usize, o.bits as usize, o.sample_rate as usize);
+    let stream = flacenc::encode_with_fixed_block_size(&config, source, config.block_size).map_err(|e| anyhow!("{e:?}"))?;
+    let mut sink = flacenc::bitsink::ByteSink::new();
+    stream.write(&mut sink).map_err(|e| anyhow!("{e:?}"))?;
+    let mut b = sink.as_slice().to_vec();
+    // The last block is shorter, and the header would declare a variable block size that strict decoders refuse.
+    if b.len() > 12 && b.starts_with(b"fLaC") {
+        b.copy_within(10..12, 8);
+    }
+    Ok(b)
+}
+
+fn mp3(x: &[f32], o: &Output) -> Result<Vec<u8>> {
+    use mp3lame_encoder::{Bitrate::*, Builder, DualPcm, FlushNoGap, MonoPcm, Quality, max_required_buffer_size};
+    let e = |e: mp3lame_encoder::BuildError| anyhow!("{e:?}");
+    let rates = [Kbps8, Kbps16, Kbps24, Kbps32, Kbps40, Kbps48, Kbps64, Kbps80, Kbps96, Kbps112, Kbps128, Kbps160, Kbps192, Kbps320];
+    let mut b = Builder::new().context("LAME")?;
+    b.set_num_channels(o.channels).map_err(e)?;
+    b.set_sample_rate(o.sample_rate).map_err(e)?;
+    b.set_brate(rates[MP3_BITRATES.iter().position(|r| *r == o.bitrate).context("bitrate")?]).map_err(e)?;
+    b.set_quality(Quality::Best).map_err(e)?;
+    let mut enc = b.build().map_err(e)?;
+    let mut out = Vec::with_capacity(max_required_buffer_size(x.len()) * 2 + 7200);
+    if o.channels == 2 { enc.encode_to_vec(DualPcm { left: x, right: x }, &mut out) } else { enc.encode_to_vec(MonoPcm(x), &mut out) }
+        .map_err(|e| anyhow!("{e:?}"))?;
+    enc.flush_to_vec::<FlushNoGap>(&mut out).map_err(|e| anyhow!("{e:?}"))?;
+    Ok(out)
+}
+
+fn vorbis(x: &[f32], o: &Output) -> Result<Vec<u8>> {
+    use vorbis_rs::{VorbisBitrateManagementStrategy::*, VorbisEncoderBuilder};
+    let run = |strategy| -> Result<Vec<u8>> {
+        let mut out = Vec::new();
+        let mut b = VorbisEncoderBuilder::new(NonZeroU32::new(o.sample_rate).unwrap(), NonZeroU8::new(o.channels).unwrap(), &mut out)?;
+        b.stream_serial(1).bitrate_management_strategy(strategy);
+        let mut enc = b.build()?;
+        for c in x.chunks(4096) {
+            enc.encode_audio_block(vec![c; o.channels as usize])?;
+        }
+        enc.finish()?;
+        Ok(out)
+    };
+    // The encoder refuses bitrates that are out of range for a sample rate: then quality decides.
+    run(Vbr { target_bitrate: NonZeroU32::new(o.bitrate * 1000).unwrap() })
+        .or_else(|_| run(QualityVbr { target_quality: ((o.bitrate as f32 / o.channels as f32 - 48.0) / 160.0).clamp(-0.1, 1.0) }))
+}
+
+fn opus(x: &[f32], o: &Output) -> Result<Vec<u8>> {
+    use ogg::writing::{PacketWriteEndInfo::*, PacketWriter};
+    use unsafe_libopus::*;
+    const FRAME: usize = SR as usize / 50;
+    let ch = o.channels as usize;
+    struct Encoder(*mut OpusEncoder);
+    impl Drop for Encoder {
+        fn drop(&mut self) {
+            // SAFETY: created below and never freed elsewhere.
+            unsafe { opus_encoder_destroy(self.0) }
+        }
+    }
+    let mut err = 0;
+    // SAFETY: the pointer is checked before use, and every buffer passed later has the length that is declared with it.
+    let enc = Encoder(unsafe { opus_encoder_create(SR as i32, ch as i32, OPUS_APPLICATION_AUDIO, &mut err) });
+    if err != OPUS_OK || enc.0.is_null() {
+        bail!("Opus {err}");
+    }
+    let mut lookahead = 0i32;
+    unsafe {
+        opus_encoder_ctl!(enc.0, OPUS_SET_BITRATE_REQUEST, o.bitrate as i32 * 1000);
+        opus_encoder_ctl!(enc.0, OPUS_SET_VBR_REQUEST, o.variable as i32);
+        opus_encoder_ctl!(enc.0, OPUS_SET_SIGNAL_REQUEST, OPUS_SIGNAL_VOICE);
+        opus_encoder_ctl!(enc.0, OPUS_SET_COMPLEXITY_REQUEST, 10i32);
+        opus_encoder_ctl!(enc.0, OPUS_GET_LOOKAHEAD_REQUEST, &mut lookahead);
+    }
+    let skip = lookahead.max(0) as usize;
+    let mut out = Vec::new();
+    let mut w = PacketWriter::new(&mut out);
+    let mut head = b"OpusHead\x01".to_vec();
+    head.push(o.channels);
+    head.extend((skip as u16).to_le_bytes());
+    head.extend(SR.to_le_bytes());
+    head.extend([0, 0, 0]);
+    w.write_packet(head, 1, EndPage, 0)?;
+    let mut tags = b"OpusTags".to_vec();
+    tags.extend(8u32.to_le_bytes());
+    tags.extend(b"Voxarium");
+    tags.extend(0u32.to_le_bytes());
+    w.write_packet(tags, 1, EndPage, 0)?;
+    let total = x.len() + skip;
+    let frames = total.div_ceil(FRAME);
+    let mut packet = vec![0u8; 4000];
+    for f in 0..frames {
+        let pcm: Vec<f32> = (0..FRAME).flat_map(|i| std::iter::repeat_n(x.get(f * FRAME + i).copied().unwrap_or(0.0), ch)).collect();
+        let n = unsafe { opus_encode_float(enc.0, pcm.as_ptr(), FRAME as i32, packet.as_mut_ptr(), packet.len() as i32) };
+        if n < 0 {
+            bail!("Opus {n}");
+        }
+        let last = f + 1 == frames;
+        // The position of the last page tells players where the voice ends.
+        let position = if last { total } else { (f + 1) * FRAME } as u64;
+        w.write_packet(packet[..n as usize].to_vec(), 1, if last { EndStream } else if f % 50 == 49 { EndPage } else { NormalPacket }, position)?;
+    }
+    drop(w);
+    Ok(out)
+}
+
+// ------------------------------------------------------------ saved profiles
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Profiles {
+    pub default: String,
+    pub outputs: Vec<Output>,
+}
+impl Default for Profiles {
+    fn default() -> Self {
+        let o = Output::default;
+        let named = |n: &str| n.to_string();
+        Self {
+            default: "Everywhere".into(),
+            outputs: vec![
+                o(),
+                Output { name: named("Light app"), format: Format::Opus, bitrate: 32, sample_rate: 48_000, ..o() },
+                Output { name: named("Smallest"), format: Format::Opus, bitrate: 14, sample_rate: 48_000, ..o() },
+                Output { name: named("Game engine"), format: Format::Ogg, bitrate: 72, ..o() },
+                Output { name: named("Archive"), format: Format::Flac, bits: 24, sample_rate: 48_000, ..o() },
+                Output { name: named("Studio master"), format: Format::Wav, bits: 24, sample_rate: 48_000, ..o() },
+                Output { name: named("TV and radio"), format: Format::Wav, bits: 24, sample_rate: 48_000, channels: 2, loudness: -23.0, peak: -2.0, ..o() },
+                Output { name: named("Phone menu"), format: Format::Wav, sample_rate: 8_000, loudness: -18.0, ..o() },
+            ],
+        }
+    }
+}
+impl Profiles {
+    pub fn load() -> Self {
+        leggi_json(&dati().join("outputs.json")).ok().and_then(|p: Self| p.checked().ok()).unwrap_or_default()
+    }
+    pub fn save(self) -> Result<()> {
+        scrivi(&dati().join("outputs.json"), serde_json::to_string_pretty(&self.checked()?)?)
+    }
+    fn checked(mut self) -> Result<Self> {
+        self.outputs = self.outputs.into_iter().take(50).map(Output::checked).collect();
+        if self.outputs.is_empty() || self.outputs.iter().any(|o| o.name.is_empty()) {
+            bail!(tr!("Ogni profilo deve avere un nome.", "Every profile needs a name."));
+        }
+        for (i, o) in self.outputs.iter().enumerate() {
+            if self.outputs[..i].iter().any(|p| p.name.eq_ignore_ascii_case(&o.name)) {
+                bail!(tr!("Il nome «{}» è ripetuto.", "The name “{}” is repeated.", o.name));
+            }
+        }
+        if !self.outputs.iter().any(|o| o.name == self.default) {
+            self.default = self.outputs[0].name.clone();
+        }
+        Ok(self)
+    }
+    /// The profile with this name, or the default one when the name is empty.
+    pub fn get(&self, name: &str) -> Result<Output> {
+        let name = if name.is_empty() { &self.default } else { name };
+        self.outputs.iter().find(|o| o.name.eq_ignore_ascii_case(name)).cloned().with_context(|| {
+            let all = self.outputs.iter().map(|o| o.name.as_str()).collect::<Vec<_>>().join(", ");
+            tr!("Il profilo di uscita «{name}» non esiste. Disponibili: {all}.", "The output profile “{name}” doesn't exist. Available: {all}.")
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn speech() -> Vec<f32> {
+        (0..SR as usize * 2).map(|i| (i as f32 * 0.03).sin() * 0.3 * (i as f32 * 0.0004).sin().abs()).collect()
+    }
+    #[test]
+    fn every_format_can_be_read_back() {
+        for p in Profiles::default().outputs {
+            for channels in [1, 2] {
+                let o = Output { channels, ..p.clone() };
+                let b = o.encode(&speech()).unwrap_or_else(|e| panic!("{}: {e:#}", o.name));
+                if o.format == Format::Opus {
+                    assert!(b.starts_with(b"OggS") && b[28..].starts_with(b"OpusHead"));
+                    continue; // The decoder in the test has no Opus. CI checks it with ffmpeg.
+                }
+                let (y, sr) = voxcpm_rs::audio::load_audio_bytes(&b).unwrap_or_else(|e| panic!("{}: {e}", o.name));
+                // At low bitrates LAME lowers the sample rate by itself, because it sounds better.
+                assert!(sr == o.sample_rate || o.format == Format::Mp3 && sr < o.sample_rate, "{}", o.name);
+                let seconds = y.len() as f32 / sr as f32;
+                assert!((seconds - 2.0).abs() < 0.12, "{} {channels}: {seconds}", o.name);
+            }
+        }
+    }
+    #[test]
+    fn small_formats_are_small() {
+        let size = |n: &str| Profiles::default().get(n).unwrap().encode(&speech()).unwrap().len();
+        assert!(size("Smallest") < size("Light app") && size("Light app") < size("Everywhere") && size("Everywhere") < size("Studio master") / 8);
+        assert!(size("Archive") < size("Studio master"));
+    }
+    #[test]
+    fn every_combination_is_accepted() {
+        let x: Vec<f32> = speech()[..SR as usize / 3].to_vec();
+        for format in [Format::Mp3, Format::Ogg, Format::Opus] {
+            for sample_rate in SAMPLE_RATES {
+                for bitrate in [1, 14, 48, 96, 1000] {
+                    let o = Output { format, sample_rate, bitrate, ..Default::default() };
+                    assert!(o.encode(&x).is_ok(), "{format:?} {sample_rate} {bitrate}");
+                }
+            }
+        }
+    }
+    #[test]
+    fn silences_and_fades() {
+        let o = Output { silence_before: 0.5, silence_after: 0.25, fade_in: 0.1, fade_out: 0.1, ..Default::default() };
+        let y = o.frame(&vec![1.0; SR as usize]);
+        assert_eq!(y.len(), SR as usize * 7 / 4);
+        assert_eq!((y[24_000], y[48_000], y[71_999]), (0.0, 1.0, 0.0));
+        assert!((y[24_000 + 2_400] - 0.5).abs() < 0.01);
+    }
+    #[test]
+    fn profiles() {
+        let p = Profiles::default();
+        assert_eq!(p.get("").unwrap().name, "Everywhere");
+        assert_eq!(p.get("light APP").unwrap().format, Format::Opus);
+        assert!(p.get("nope").is_err());
+        assert!(Profiles { outputs: vec![Output::default(), Output::default()], ..p.clone() }.checked().is_err());
+        assert_eq!(Profiles { default: "gone".into(), ..p }.checked().unwrap().default, "Everywhere");
+        assert_eq!(Format::parse("OPUS"), Some(Format::Opus));
+        assert_eq!(Format::parse("aac"), None);
+    }
+}
