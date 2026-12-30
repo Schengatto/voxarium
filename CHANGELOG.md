@@ -5,6 +5,24 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-30
+
+### Added
+
+- **A new Studio.** A project has a title that you can change, an optional description, and the voices you choose. Each line is built with three
+  choices: who speaks, in what tone, and what they say, with a preview of that voice in that tone. Projects are listed with their cast.
+- A text that is already written can be pasted in a plain form, such as `Anna (angry): Who is it?`, and Voxarium shows what it understood.
+- **Rename a voice.** Projects follow, recordings stay valid, and agents that use the old name still find it.
+
+### Changed
+
+- **Settings are in tabs**: general, models, tones and pronunciations, terms and privacy.
+- The models are in three groups: the one in use, those already downloaded, and those to download, with what each one can do.
+
+### Fixed
+
+- A button to add languages appeared under models that do not need it, and did nothing.
+
 ## [1.2.0] - 2026-12-30
 
 ### Added
@@ -87,7 +105,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.2.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.3.0...main
+[1.3.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.2.0
 [1.1.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.1.1
 [1.1.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.1.0

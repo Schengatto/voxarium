@@ -35,6 +35,15 @@ curl -fsS -c cookies.txt "$link" -o /dev/null
 curl -fsS -b cookies.txt "$url/" -o page.html; grep -q Voxarium page.html || fail "The interface does not answer"; rm page.html cookies.txt
 curl -fsS "$url/mcp" -H "$json" -H "$key" -d "$list" | grep -q storyteller || fail "MCP over HTTP does not answer"
 
+# A project with a free title, and a voice that does not exist.
+api() { curl -s "$url/api/$1" -H "$json" -H "$key" -d "$2"; }
+api crea_progetto '{"title":"The mill: a \"tale\"?","description":"For children","cast":["Nobody"]}' | grep -q '"nome":"The_mill_a_tale"' || fail "A project can't be created"
+api crea_progetto '{"title":"The mill: a \"tale\"?"}' | grep -q '"nome":"The_mill_a_tale_2"' || fail "Two projects can't have the same title"
+api salva_progetto '{"nome":"The_mill_a_tale","title":"New title","righe":[],"opzioni":{}}' > /dev/null
+api tutto '{}' | grep -q '"title":"New title"' || fail "The title of a project does not change"
+expect 400 "A project without a title" "$url/api/crea_progetto" -H "$json" -H "$key" -d '{"title":" "}'
+expect 400 "Renaming a voice that does not exist" "$url/api/rename_voice" -H "$json" -H "$key" -d '{"nome":"Nobody","name":"Somebody"}'
+
 # Who must stay out.
 expect 403 "A link used twice" "$link"
 expect 403 "The interface without a key" "$url/"

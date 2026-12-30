@@ -204,10 +204,31 @@ impl Opzioni {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Progetto {
+    /// What the user reads. The folder keeps the name it was born with, so changing the title moves nothing.
+    pub title: String,
+    pub description: String,
+    /// The voices chosen for this project, in the order of the user.
+    pub cast: Vec<String>,
     pub opzioni: Opzioni,
     /// Nome del profilo di uscita. Vuoto: quello predefinito.
     pub output: String,
     pub righe: Vec<Riga>,
+}
+
+impl Progetto {
+    pub fn title_or(&self, folder: &str) -> String {
+        if self.title.is_empty() { folder.replace('_', " ") } else { self.title.clone() }
+    }
+    /// The chosen voices, then those that only the lines use: projects made before the cast have no list.
+    pub fn voices(&self) -> Vec<String> {
+        let mut v = self.cast.clone();
+        for r in self.righe.iter().filter(|r| !r.voce.is_empty()) {
+            if !v.contains(&r.voce) {
+                v.push(r.voce.clone());
+            }
+        }
+        v
+    }
 }
 
 // ------------------------------------------------------------ motore
@@ -787,8 +808,9 @@ impl App {
         v.former.push(old.clone());
         scrivi_json(&to.join("voce.json"), &v)?;
         for p in self.progetti() {
-            if self.progetto(&p).is_ok_and(|d| d.righe.iter().any(|r| r.voce == old)) {
+            if self.progetto(&p).is_ok_and(|d| d.cast.contains(&old) || d.righe.iter().any(|r| r.voce == old)) {
                 self.modifica(&p, |d| {
+                    d.cast.iter_mut().filter(|c| **c == old).for_each(|c| *c = new.clone());
                     d.righe.iter_mut().filter(|r| r.voce == old).for_each(|r| r.voce = new.clone());
                     Ok(())
                 })?;
@@ -968,6 +990,33 @@ impl App {
         let mut v = sottocartelle(&dati().join("progetti"));
         v.sort_by_key(|n| n.to_lowercase());
         v
+    }
+    /// What the list of projects shows.
+    pub fn projects(&self) -> Vec<Value> {
+        let mut cx = self.contesto();
+        self.progetti().iter().filter_map(|n| {
+            let d = self.progetto(n).ok()?;
+            let f = self.cartella_progetto(n).ok()?.join("progetto.json");
+            let changed = f.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |t| t.as_millis() as u64);
+            let written: Vec<_> = d.righe.iter().filter(|r| !r.testo.trim().is_empty()).collect();
+            // As in the script: a take made with other words, voice or settings no longer counts.
+            let recorded = written.iter().filter(|r| {
+                let now = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &d.opzioni, &mut cx).firma;
+                r.takes.iter().any(|t| t.firma == now)
+            }).count();
+            Some(json!({"name": n, "title": d.title_or(n), "description": d.description, "cast": d.voices(),
+                "lines": written.len(), "recorded": recorded, "changed": changed}))
+        }).collect()
+    }
+    /// A folder for a title: any title is fine, also twice.
+    pub fn new_project(&self, title: &str, d: &Progetto) -> Result<String> {
+        let words: String = title.chars().map(|c| if c.is_alphanumeric() || c == '-' { c } else { ' ' }).collect();
+        let base: String = words.split_whitespace().collect::<Vec<_>>().join("_").chars().take(50).collect();
+        let base = if base.is_empty() { "project".to_string() } else { base };
+        let taken: Vec<String> = self.progetti().iter().map(|p| p.to_lowercase()).collect();
+        let n = (1..).map(|i| if i == 1 { base.clone() } else { format!("{base}_{i}") }).find(|n| !taken.contains(&n.to_lowercase())).unwrap();
+        self.crea_progetto(&n, d)?;
+        Ok(n)
     }
     pub fn progetto(&self, p: &str) -> Result<Progetto> {
         leggi_json(&self.cartella_progetto(p)?.join("progetto.json")).map_err(|_| anyhow!(tr!("Il progetto «{p}» non esiste.", "The project “{p}” doesn't exist.")))

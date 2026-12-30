@@ -33,7 +33,8 @@ with VoxCPM2 and then switch model: the voice stays.
 
 ![Choosing the part of a recording to use](images/clone.webp)
 
-**Delete** is on the Voices page and in each voice. It can also skip the bin.
+**Rename** and **Delete** are on the Voices page and in each voice. A new name reaches the projects of the Studio too, nothing has to be recorded
+again, and agents that use the old name still find the voice. Deleting asks first, and can also skip the bin.
 
 ## Shape the voice
 
@@ -106,15 +107,27 @@ of **Shape the voice** do.
 
 ## Studio
 
-A project is a script. Each line has a voice, a tone and one or more takes. **Generate** records only the lines that need it, and
-**Mix and listen** plays the whole script on stage. Then choose an output profile and download the script as one track, or one file per line with
-a `voices.json` index.
+1. **New project** asks for a title, a description if you want one, and who acts: tap the voices, and listen to them there. You can change all of it
+   later with **Edit title and voices**.
+2. Inside the project, each line is three choices: **who speaks**, **in what tone**, **what they say**. Listen to the voice in that tone before
+   deciding. If that sample does not exist yet, Voxarium records it. Press Enter to add the line and go on with the next one: in a dialogue
+   the speakers alternate by themselves.
+3. **Record** makes the lines that need it. **Listen to it all** plays the script on stage. Then choose an output profile and download one track,
+   or one file per line with their `voices.json`.
 
-| Control | Effect |
-|---|---|
-| Takes per line | How many versions to record, so you can choose |
-| Tone adherence | Higher acts more, but can sound forced |
-| Polish | More steps give a cleaner sound and take longer |
+**Edit** opens a line again, with all its takes to compare, an extra direction for the actor, language, speed, pitch, volume and pause. A line that
+changed after its recording says so.
+
+If the text is already written, **Paste a text you already have**. One line per row, with the name before a colon and the tone in brackets:
+
+```text
+Grandma Rose: Good morning everyone.
+Captain Barnaby (angry): Who knocked at the door?
+```
+
+Voxarium shows what it understood before adding the lines.
+
+![The Studio with a three-voice script](images/studio.webp)
 
 ## Output tracks
 
@@ -291,7 +304,7 @@ folder.
 ## Versions and updates
 
 Voxarium follows [Semantic Versioning](https://semver.org/). The version is always at the bottom of the menu, with
-**Check for updates** under it. **Settings** and `voxarium --version` also show the commit it was built from, and the
+**Check for updates** under it. **Settings**, **General** and `voxarium --version` also show the commit it was built from, and the
 [changelog](../CHANGELOG.md) lists what changed.
 
 Once a day the service asks GitHub whether there is a newer version. GitHub sees your address, as with any site you visit, and nothing about your

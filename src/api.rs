@@ -43,6 +43,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/personaggio/{n}", get(personaggio))
         .route("/shaping.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../ui/shaping.css")) }))
         .route("/models.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/models.js")) }))
+        .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
         .route("/sample.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/sample.js")) }))
         .route("/spectrum.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/spectrum.js")) }))
@@ -346,6 +347,25 @@ fn download(r: Result<(String, &'static str, Vec<u8>)>) -> Response {
     }
 }
 
+/// A title can hold characters that a file name can't.
+fn file_title(t: &str) -> String {
+    let t: String = t.chars().map(|c| if c.is_alphanumeric() || " -_.,()".contains(c) { c } else { ' ' }).collect();
+    let t = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    if t.trim_matches('.').is_empty() { "Voxarium".into() } else { t.trim_matches('.').into() }
+}
+/// Title, description and voices of a project, as written by the user.
+fn about_project(app: &App, c: &Value) -> Result<(String, String, Vec<String>)> {
+    let clean = |k: &str, n: usize| s(c, k).chars().filter(|x| !x.is_control() || *x == '\n').take(n).collect::<String>().trim().to_string();
+    let title = clean("title", 100).replace('\n', " ");
+    if title.is_empty() {
+        bail!(tr!("Dai un titolo al progetto.", "Give the project a title."));
+    }
+    let mut cast: Vec<String> = tipo(&c["cast"]).unwrap_or_default();
+    let mut seen = std::collections::HashSet::new();
+    cast.retain(|v| app.voce(v).is_ok() && seen.insert(v.clone()));
+    Ok((title, clean("description", 1000), cast))
+}
+
 /// The whole script in one file, or with `split` one file per line in a zip with the same voices.json that agents get.
 async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<HashMap<String, String>>) -> Response {
     let r = blocca(move || {
@@ -354,7 +374,7 @@ async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<Ha
         let e = o.format.extension();
         if !q.contains_key("split") {
             let (x, _) = app.montaggio(&project, &d, &o)?;
-            return Ok((format!("{project}.{e}"), o.format.mime(), o.encode(&x)?));
+            return Ok((format!("{}.{e}", file_title(&d.title_or(&project))), o.format.mime(), o.encode(&x)?));
         }
         use std::io::Write;
         let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
@@ -376,7 +396,7 @@ async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<Ha
         }
         z.start_file("voices.json", opt)?;
         z.write_all(serde_json::to_string_pretty(&index)?.as_bytes())?;
-        Ok((format!("{project}.zip"), "application/zip", z.finish()?.into_inner()))
+        Ok((format!("{}.zip", file_title(&d.title_or(&project))), "application/zip", z.finish()?.into_inner()))
     });
     download(r.await)
 }
@@ -541,7 +561,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
-            "progetti": app.progetti(), "impostazioni": &*app.impostazioni.lock().unwrap(),
+            "progetti": app.progetti(), "projects": app.projects(), "impostazioni": &*app.impostazioni.lock().unwrap(),
             "dati": dati(), "mcp": crate::mcp::collegamento(porta),
         })),
 
@@ -899,6 +919,10 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
 
         // ---------------------------------------------------- progetti
         "progetto" => Ok(serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)?),
+        "crea_progetto" if c["title"].is_string() => {
+            let (title, description, cast) = about_project(app, &c)?;
+            Ok(json!({"nome": app.new_project(&title, &Progetto { title: title.clone(), description, cast, ..Default::default() })?}))
+        }
         "crea_progetto" => {
             let voce = Some(app.impostazioni.lock().unwrap().voce.clone()).filter(|v| app.voce(v).is_ok())
                 .or_else(|| app.voci().first().map(|v| v.nome.clone())).unwrap_or_default();
@@ -914,6 +938,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let p = s(&c, "nome");
             let righe: Vec<Riga> = tipo(&c["righe"])?;
             let opzioni: Opzioni = tipo::<Opzioni>(&c["opzioni"])?.limita();
+            let about = if c["title"].is_string() { Some(about_project(app, &c)?) } else { None };
             app.modifica(p, |d| {
                 let mut vecchie: HashMap<String, Riga> = d.righe.drain(..).map(|r| (r.id.clone(), r)).collect();
                 d.righe = righe.into_iter().map(|r| {
@@ -925,6 +950,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                         velocita: r.velocita.clamp(0.5, 2.0), altezza: r.altezza.clamp(-6.0, 6.0), volume: r.volume.clamp(-20.0, 12.0), ..r }
                 }).collect();
                 d.opzioni = opzioni;
+                if let Some(a) = about {
+                    (d.title, d.description, d.cast) = a;
+                }
                 d.output = s(&c, "output").chars().take(40).collect();
                 Ok(())
             })?;

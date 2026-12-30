@@ -46,7 +46,7 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/scarica.rs` | Model download with resume and checksum |
 | `src/condividi.rs` | `.voxarium` voice sets |
 | `src/personaggi.rs` | The 72 characters and how one is chosen |
-| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views, `models.js` the choice of the model, `sample.js` the choice of the sample, `spectrum.js` the spectrum |
+| `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views, `models.js` the choice of the model, `studio.js` the Studio, `sample.js` the choice of the sample, `spectrum.js` the spectrum |
 | `ui/toni/` | The masks of the tones and the logo. The website has its own copy in `site/toni/` |
 | `installer/` | Windows installer, for Inno Setup |
 | `site/` | Download page |

@@ -142,3 +142,40 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .can li{display:flex;gap:.35rem}.can .yes>span:first-child{color:var(--bene)}.can .no{color:var(--tenue);font-weight:400}
 .small{font-size:.95rem}
 @media(max-width:700px){.modelpage .model{grid-template-columns:minmax(0,1fr)}.modelpage .do{justify-items:start}}
+
+/* Studio */
+.empty{display:grid;gap:.9rem;justify-items:start}.empty p{max-width:62ch}
+.back{justify-self:start;margin:0 0 -1rem -.5rem}
+.projects{display:grid;grid-template-columns:repeat(auto-fill,minmax(17.5rem,1fr));gap:1rem}
+.project{display:grid;gap:.35rem;align-content:start;text-align:left;background:var(--foglio);border-radius:10px;padding:1.1rem 1.2rem}
+.project>b{font:650 1.2rem/1.25 Copione,Georgia,serif}.project:hover{box-shadow:inset 0 0 0 2px var(--oro)}
+.about{white-space:pre-line;overflow-wrap:anywhere}.project .about{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.troupe{display:flex;gap:.4rem;align-items:end;flex-wrap:wrap;min-height:4.4rem}.troupe .figura{width:52px;height:66px}
+.member{display:grid;justify-items:center;gap:.15rem;padding:.2rem;border-radius:8px}.member small{color:var(--tenue);max-width:5.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.projectform{display:grid;gap:1.2rem}
+.actors{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.6rem,1fr));gap:.8rem}
+.actorbox{display:grid;gap:.4rem;justify-items:center;align-content:start}
+.actor{position:relative;width:100%;display:grid;gap:.15rem;justify-items:center;text-align:center;border-radius:10px;padding:.7rem .5rem;box-shadow:inset 0 0 0 1.5px var(--riga)}
+.actor .figura{width:92px;height:112px;background:none}.actor small{color:var(--tenue)}
+.actor[aria-pressed=true]{background:var(--velo);box-shadow:inset 0 0 0 3px var(--oro)}
+.actor[aria-pressed=true]::after{content:"✓";position:absolute;top:.5rem;right:.5rem;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--oro);color:#2b1613;font-weight:700;line-height:1.5rem}
+.listento{display:inline-flex;gap:.5rem;align-items:center}.actorbox .listento{padding:.25rem .8rem;font-size:.92rem}
+.bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.9rem 1.2rem;position:sticky;top:0;z-index:2;box-shadow:0 -3rem 0 var(--nebbia),0 6px 14px -8px #0005}
+.copione{list-style:none;margin:0;padding:.3rem 1.6rem}
+.battuta{display:grid;grid-template-columns:64px minmax(0,1fr);gap:1.1rem;padding:1.1rem 0;border-top:1.5px solid var(--riga)}.battuta:first-child{border:0}.battuta.open{grid-template-columns:minmax(0,1fr)}.battuta.open>.figura{display:none}
+.battuta>.figura{width:64px;height:80px}.battuta .body{display:grid;gap:.45rem;min-width:0}
+.battuta .speaker{display:flex;flex-wrap:wrap;gap:.2rem .9rem;align-items:center;margin:0}.battuta .speaker>b{color:var(--v);font-size:1.05rem}
+.withtone{display:inline-flex;gap:.35rem;align-items:center;font-weight:600;font-size:.95rem}.withtone img,.withtone svg{width:22px;height:27px}
+.battuta .said{white-space:pre-line;margin:0;font-size:1.2rem;overflow-wrap:anywhere}
+.battuta.suona .said{background:linear-gradient(transparent 6%,var(--evid) 6% 94%,transparent 94%)!important}
+.battuta .takes{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center;margin:0}.battuta .takes:empty{display:none}.battuta .tools{gap:.2rem}.battuta .rec{margin-right:.5rem}.battuta .tools .piano{padding:.3rem .6rem}
+.line-editor{display:grid;gap:1.1rem;min-width:0}.choices{display:grid;gap:1.1rem}.step{display:grid;gap:.5rem;justify-items:start}.step>textarea{width:100%}
+.speakers,.tonepick{display:flex;flex-wrap:wrap;gap:.5rem}
+.speakers button,.tonepick button{display:flex;gap:.5rem;align-items:center;border-radius:9px;box-shadow:inset 0 0 0 1.5px var(--riga);font-weight:600}
+.speakers button{padding:.35rem .9rem .35rem .4rem}.speakers .figura{width:44px;height:54px}
+.tonepick button{padding:.3rem .8rem .3rem .45rem}.tonepick img,.tonepick svg{width:26px;height:32px}
+.speakers button:hover,.tonepick button:hover{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.speakers [aria-pressed=true],.tonepick [aria-pressed=true]{background:var(--velo);box-shadow:inset 0 0 0 2.5px var(--oro)}
+#composer{display:grid;gap:1.1rem}
+@media(prefers-color-scheme:dark){.battuta .speaker>b{filter:brightness(1.7) saturate(.85)}}
+@media(max-width:620px){.battuta{grid-template-columns:minmax(0,1fr)}.battuta>.figura{display:none}.copione{padding:.3rem 1rem}}
