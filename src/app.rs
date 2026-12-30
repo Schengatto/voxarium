@@ -112,6 +112,9 @@ pub struct Voce {
     /// Settings of single tones. A tone that is not here follows those of the voice.
     #[serde(default)]
     pub tones: BTreeMap<String, Tuning>,
+    /// Tones whose recording must not be the model for the new ones.
+    #[serde(default)]
+    pub unguided: Vec<String>,
     /// The names it had before. Agents that still use one of them reach this voice.
     #[serde(default)]
     pub former: Vec<String>,
@@ -809,7 +812,7 @@ impl App {
         scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
         scrivi_json(
             &d.join("voce.json"),
-            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new(), former: vec![] },
+            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new(), unguided: vec![], former: vec![] },
         )?;
         if self.impostazioni.lock().unwrap().voce.is_empty() {
             let n = nome_valido(nome)?;
@@ -894,8 +897,17 @@ impl App {
         self.recita(l)?;
         self.registra_provino(voce, tono, &x.lingua, testo, used, &x.tuning)
     }
+    /// A recording of a tone that arrives with a shared voice.
+    pub fn add_audition(&self, voce: &str, tono: &str, lingua: &str, testo: &str, y: &[f32], used: (u64, f32, usize)) -> Result<()> {
+        let d = self.cartella_voce(voce)?.join("provini");
+        std::fs::create_dir_all(&d)?;
+        let lingua = testo::lingua_valida(lingua);
+        scrivi(&d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))), audio::wav(y, audio::SR)?)?;
+        let v = self.voce(voce)?;
+        self.registra_provino(voce, tono, &lingua, testo, used, v.per_tono(tono))
+    }
     /// Finishes the raw recording of a tone and writes it in the index of the auditions.
-    fn registra_provino(&self, voce: &str, tono: &str, lingua: &str, testo: &str, (seme, cfg, passi): (u64, f32, usize), t: &Tuning) -> Result<()> {
+    pub fn registra_provino(&self, voce: &str, tono: &str, lingua: &str, testo: &str, (seme, cfg, passi): (u64, f32, usize), t: &Tuning) -> Result<()> {
         let d = self.cartella_voce(voce)?.join("provini");
         let k = impronta(&format!("{tono}/{lingua}"));
         let y = audio::rifinisci(&d.join(format!("{k}.raw.wav")), finitura(t, tono))?;
@@ -904,6 +916,36 @@ impl App {
         i[&k] = json!({"tono": tono, "lingua": lingua, "testo": testo, "durata": y.len() as f32 / audio::SR as f32,
             "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme, "adherence": cfg, "steps": passi});
         scrivi_json(&d.join("indice.json"), &i)
+    }
+    /// The recording of a tone is the model for what is said next in that tone: it takes the place of the plain sample of the voice, so that the
+    /// delivery the user chose is heard again and not only asked for in words. Same language only, and never for the neutral tone, which is the sample.
+    /// The auditions themselves always start from the sample: copies of copies would drift away from the voice.
+    pub fn follow_tone(&self, x: &mut Pronta, tono: &str) {
+        let tono = tono.trim().to_lowercase();
+        let Some(v) = x.voce.as_mut().filter(|v| tono != "neutro" && !v.unguided.contains(&tono)) else { return };
+        let k = impronta(&format!("{tono}/{}", x.lingua));
+        let Ok(d) = self.cartella_voce(&v.nome) else { return };
+        let (f, p) = (d.join("provini").join(format!("{k}.raw.wav")), &self.provini(&v.nome)[&k]);
+        let said = p["testo"].as_str().unwrap_or("");
+        // Less than this says too little about how someone speaks.
+        if p["durata"].as_f64().unwrap_or(0.0) >= 1.2 && !said.is_empty() && f.exists() {
+            v.testo = testo::prepara(said, &x.lingua, &[]);
+            x.riferimento = f;
+        }
+    }
+    pub fn guide_tone(&self, nome: &str, tono: &str, on: bool) -> Result<()> {
+        let mut v = self.voce(nome)?;
+        let tono = tono.trim().to_lowercase();
+        if !self.toni().contains_key(&tono) {
+            bail!(tr!("Questo tono non esiste.", "There is no such tone."));
+        }
+        v.unguided.retain(|t| *t != tono);
+        if !on {
+            v.unguided.push(tono);
+        }
+        scrivi_json(&self.cartella_voce(&v.nome)?.join("voce.json"), &v)?;
+        self.cambiato();
+        Ok(())
     }
     /// A quick take becomes the audition of a tone, and its settings become those of the tone.
     pub fn keep_take(&self, voce: &str, tono: &str, lingua: &str, testo: &str, take: &str, t: Tuning) -> Result<()> {
@@ -917,7 +959,8 @@ impl App {
         std::fs::copy(f.with_extension("raw.wav"), d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))
             .context(tr!("Questa prova non c'è più: registrane un'altra.", "This take is no longer there: record another one."))?;
         self.registra_provino(voce, tono, &lingua, testo, (seme, t.adherence, t.steps), &t)?;
-        self.cambiato();
+        // Chosen by ear: this is how the tone must sound from now on.
+        self.guide_tone(voce, tono, true)?;
         Ok(())
     }
     /// `None`: the tone follows the settings of the voice again.
@@ -1103,7 +1146,8 @@ impl App {
         let mut cx = self.contesto();
         let mut piano = Vec::new();
         for r in d.righe.iter().filter(|r| ids.contains(&r.id) && !r.testo.trim().is_empty()) {
-            let x = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &o, &mut cx);
+            let mut x = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &o, &mut cx);
+            self.follow_tone(&mut x, &r.tono);
             if x.voce.is_none() {
                 bail!(tr!("Scegli una voce per la battuta «{}».", "Choose a voice for the line “{}”.", r.testo.chars().take(40).collect::<String>()));
             }

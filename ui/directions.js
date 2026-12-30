@@ -39,3 +39,7 @@ function directionField(value, changed, max = 200) {
   labels.onclick = e => { if (e.target === labels) input.focus() };
   show(); return box;
 }
+
+/* The recording of a tone is the model for the new ones, unless this is turned off. */
+const guideSwitch = (v, t) => { const c = el('input', { type: 'checkbox', checked: !v.unguided?.includes(t), onchange: prova(async () => { try { await api('guide_tone', { voce: v.nome, tono: t, on: c.checked }); T = await api('tutto') } catch (e) { c.checked = !c.checked; throw e } }) });
+  return el('label', { class: 'spunta guide', title: _('Le nuove battute in questo tono imitano questa registrazione, oltre a usarne i parametri', 'New lines in this tone follow this recording, besides using its settings') }, c, _('Modello per questo tono', 'Model for this tone')) };

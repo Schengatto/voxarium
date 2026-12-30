@@ -163,7 +163,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 32] = ["ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+const DALLA_RETE: [&str; 33] = ["guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -833,6 +833,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let t = if c["tuning"].is_null() { None } else { Some(tipo::<Tuning>(&c["tuning"])?) };
             app.set_tone_tuning(s(&c, "voce"), s(&c, "tono"), t).map(|_| json!({}))
         }
+        "guide_tone" => app.guide_tone(s(&c, "voce"), s(&c, "tono"), c["on"] == true).map(|_| json!({})),
         "keep_take" => {
             let t = tipo::<Tuning>(&c["tuning"])?;
             app.keep_take(s(&c, "voce"), s(&c, "tono"), s(&c, "lingua"), s(&c, "testo"), s(&c, "id"), t).map(|_| json!({}))
@@ -889,7 +890,11 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 v.tones.clear();
                 cx.voci.insert(s(&c, "voce").to_string(), Some(v));
             }
-            let x = app.prepara(s(&c, "voce"), s(&c, "tono"), s(&c, "indicazione"), s(&c, "testo"), s(&c, "lingua"), &o, &mut cx);
+            let mut x = app.prepara(s(&c, "voce"), s(&c, "tono"), s(&c, "indicazione"), s(&c, "testo"), s(&c, "lingua"), &o, &mut cx);
+            // While a tone is being shaped it must be free to change.
+            if c["tuning"].is_null() {
+                app.follow_tone(&mut x, s(&c, "tono"));
+            }
             let tono = s(&c, "tono").to_string();
             x.voce.as_ref().context(tr!("Scegli una voce.", "Choose a voice."))?;
             if x.detto.is_empty() {
@@ -1215,7 +1220,8 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         if !cx.toni.contains_key(&tono.to_lowercase()) {
             bail!(tr!("Il tono «{tono}» non esiste. Disponibili: {}. Per altro usa 'indicazione'.", "The tone “{tono}” doesn't exist. Available: {}. For anything else use 'direction'.", cx.toni.keys().cloned().collect::<Vec<_>>().join(", ")));
         }
-        let x = app.prepara(&voce, &tono, &scelta("indicazione"), s(b, "testo"), &lingua, &o, &mut cx);
+        let mut x = app.prepara(&voce, &tono, &scelta("indicazione"), s(b, "testo"), &lingua, &o, &mut cx);
+        app.follow_tone(&mut x, &tono);
         if x.voce.is_none() {
             if app.voci().is_empty() {
                 bail!(tr!("Non c'è ancora nessuna voce salvata: aprire Voxarium e crearne una.", "There are no saved voices yet: open Voxarium and create one."));
