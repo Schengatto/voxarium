@@ -297,6 +297,7 @@ type Compito = (u64, String, Box<dyn FnOnce(&App) -> Result<()> + Send>);
 pub struct App {
     pub scaricatore: Scaricatore,
     pub workshop: crate::engine::Workshop,
+    pub cleaner: crate::clean::Cleaner,
     pub impostazioni: Mutex<Impostazioni>,
     pub vista: Mutex<Vista>,
     pub registro: Mutex<VecDeque<String>>,
@@ -334,6 +335,8 @@ pub struct Pronta {
     pub cfg: f32,
     pub passi: usize,
     pub tuning: Tuning,
+    /// The model reads the English pronunciations written in the text.
+    pub phonemes: bool,
 }
 
 impl App {
@@ -353,6 +356,7 @@ impl App {
             token,
             scaricatore: Scaricatore::new(),
             workshop: crate::engine::Workshop::new(),
+            cleaner: crate::clean::Cleaner::default(),
             impostazioni: Mutex::new(imp),
             vista: Mutex::default(),
             registro: Mutex::default(),
@@ -828,6 +832,23 @@ impl App {
         }
         self.voci().into_iter().find(|v| v.former.iter().any(|f| f == n)).map_or_else(|| n.to_string(), |v| v.nome)
     }
+    /// The same words in a better recording. The one before stays next to it, until the voice is deleted.
+    pub fn replace_sample(&self, nome: &str, x: &[f32]) -> Result<()> {
+        let mut v = self.voce(nome)?;
+        let d = self.cartella_voce(&v.nome)?;
+        let seconds = |n: usize| n as f32 / audio::SR as f32;
+        if (seconds(x.len()) - seconds(audio::leggi(&d.join("riferimento.wav"))?.len())).abs() > 0.2 {
+            bail!(tr!("Il nuovo campione deve contenere le stesse parole di prima.", "The new sample must hold the same words as before."));
+        }
+        let mut x = x.to_vec();
+        audio::volume(&mut x, -20.0)?;
+        std::fs::copy(d.join("riferimento.wav"), d.join("before-cleaning.wav"))?;
+        scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
+        v.segno = audio::segno(&x, PUNTI);
+        scrivi_json(&d.join("voce.json"), &v)?;
+        self.cambiato();
+        Ok(())
+    }
     /// The recordings do not depend on the name, so nothing has to be made again.
     pub fn rename(&self, old: &str, new: &str) -> Result<String> {
         let new = nome_valido(new)?;
@@ -1069,7 +1090,7 @@ impl App {
             parts.as_array_mut().unwrap().push(json!(m));
         }
         let firma = impronta(&parts.to_string());
-        Pronta { voce: v, riferimento: rif, guida, detto, firma, lingua, cfg, passi, tuning: t }
+        Pronta { voce: v, riferimento: rif, guida, detto, firma, phonemes: lingua == "en" && cx.model.as_deref().is_none_or(|m| m.starts_with("voxcpm2")), lingua, cfg, passi, tuning: t }
     }
     pub fn contesto(&self) -> Contesto {
         let model = Some(self.impostazioni.lock().unwrap().model.clone()).filter(|m| !m.is_empty() && m != FULL);
@@ -1318,7 +1339,7 @@ impl Pronta {
     /// `k`: quale tentativo. Con un seme fisso anche i tentativi successivi sono ripetibili.
     pub fn lavoro(&self, uscita: &Path, k: u64) -> Lavoro {
         Lavoro {
-            testo: self.detto.clone(),
+            testo: crate::phonetics::spoken(&self.detto, self.phonemes),
             guida: self.guida.clone(),
             riferimento: Some(self.riferimento.clone()),
             riferimento_testo: self.voce.as_ref().map(|v| v.testo.clone()).unwrap_or_default(),

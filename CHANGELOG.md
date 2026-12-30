@@ -5,6 +5,17 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-30
+
+### Added
+
+- **Clean a recording.** When you clone a voice from the microphone or a file, **Remove noise** takes away hiss, fans and traffic, and **Remove music and noise** leaves only
+  the voice. You compare the two versions and choose. Voices already cloned have **Clean the sample**. It all happens on your computer; the tool for music, 67 MB, is downloaded the first time.
+- **Pronunciation.** Under a line, Voxarium asks about words that are written alike and said in two ways, such as *principi* or *read*, and one tap writes the right one. It holds a
+  dictionary of 126,000 English words and one of Italian stress: when the word check hears a wrong word, **Help the pronunciation** writes how it is said, and agents get that on
+  their second attempt. In English you can write the sounds after a word, as in `read{R EH1 D}`; VoxCPM2 follows them.
+- Agents must say which reading they mean before those words are recorded, and look up the others with the new tool `check_pronunciation`.
+
 ### Changed
 
 - **You direct the tones.** The page that remakes a tone is new. You say what should change with six controls in plain words, energy, pace, acting, warmth, strength and
@@ -180,7 +191,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.6.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.7.0...main
+[1.7.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.0
 [1.6.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.6.0
 [1.5.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.5.0
 [1.4.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.4.0

@@ -31,6 +31,14 @@ The files in GGUF format are conversions published by [ggml-org](https://hugging
 | [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | Microsoft | MIT | Downloaded, and copied into the package of each voice |
 | [uv](https://github.com/astral-sh/uv), [Python](https://www.python.org), [PyTorch](https://pytorch.org), [NumPy](https://numpy.org), [ONNX](https://onnx.ai) | Their authors | MIT or Apache-2.0, PSF, BSD-3-Clause, BSD-3-Clause, Apache-2.0 | Downloaded, for training only |
 
+## Cleaning recordings and pronunciation
+
+| Component | Author | License | Where |
+|---|---|---|---|
+| [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), through [deep-filter-rt](https://crates.io/crates/deep-filter-rt) | Hendrik Schröter and contributors | MIT or Apache-2.0 | Inside the program |
+| Kim Vocal 2, distributed with [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) | Kimberley Jensen | [MIT](https://github.com/KimberleyJensen/Mel-Band-Roformer-Vocal-Model/issues/18) | Downloaded when music is removed for the first time |
+| [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) | Carnegie Mellon University | BSD, with its text in the archive | `risorse/cmudict.zip`, without the alternative readings |
+
 ## Modified libraries, in `vendor/`
 
 | Library | License | What was changed |

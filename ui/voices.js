@@ -7,6 +7,7 @@ const ICONS = {
   bin: '<path d="M4.5 7h15M9.5 7V4.8h5V7M6.5 7l.9 12.2h9.2L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5"/>',
   share: '<path d="M12 15V4M8 7.500L12 3.500l4 4M5 12.500V20h14v-7.500"/>', star: '<path d="M12 4l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/>',
   stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5" fill="currentColor" stroke="none"/>',
+  clean: '<path d="M12 3.5l1.8 5.7 5.7 1.8-5.7 1.8L12 18.5l-1.8-5.7L4.5 11l5.7-1.8zM19 16.5v4M17 18.5h4"/>',
   next: '<path d="M9.500 5.500l6.500 6.500-6.500 6.500"/>', back: '<path d="M14.500 5.500L8 12l6.500 6.500"/>',
 };
 const icon = n => { const x = el('span', { class: 'icon', 'aria-hidden': 'true' }); x.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[n]}</svg>`; return x };

@@ -10,7 +10,9 @@ Use it whenever an app, game or video needs spoken audio. Call list_voices first
 prefer if it isn't clear. For an app, call generate_voices once with all the lines and the project's assets folder: it writes one file per \
 line plus the index voices.json (id -> file, duration, text, voice, tone, language) for your code to load. Calling it again only regenerates \
 what changed. To localize an app, call it once per language with a separate folder for each: a saved voice can speak every language. Write \
-natural text with punctuation, in the language you set. If a file has 'check', tell the user it may have mispronounced words. \
+natural text with punctuation, in the language you set, and give the voice every hint about pronunciation that the context gives you: numbers, acronyms and symbols in words when \
+their reading is not obvious; in Italian the written accent on words that can be said in two ways (prìncipi or princìpi, àncora or ancóra) and on rare names; in English, after a \
+name or a word that is often misread, its sounds in CMU symbols, as in Siobhan{SH AH0 V AO1 N}. check_pronunciation gives them. If a file has 'check', tell the user it may have mispronounced words. \
 When a line must sound a precise way, look for it with one short sentence: 1) get_voice shows how the voice does each tone; 2) try_variants makes a few readings and \
 measures them, since you may be unable to listen: pace, pitch, how much pitch and loudness move (more is livelier, less is calmer) and whether the words are right; \
 3) call it again with 'from' and one or two changes at a time, and let the user listen to the files of the best two or three when the choice is a matter of taste; \
@@ -63,6 +65,7 @@ longer jobs return a job id for job_status.",
             "voice": {"type": "string", "description": "Voice for all lines. If missing, the user's default voice"},
             "language": {"type": "string", "description": "Language code of the text, e.g. it, en, es. If missing, the voice's own language"},
             "tone": {"type": "string"}, "direction": {"type": "string"},
+            "pronunciation": {"type": "string", "enum": ["as_written"], "description": "Skips the question about words that can be said in two ways. Only after reading them in their context"},
             "output": {"type": "string", "description": "Name of an output profile from list_voices. If missing, the user's default profile. The options below change it for this call"},
             "format": {"type": "string", "enum": ["mp3", "opus", "ogg", "flac", "wav"], "description": "opus is the smallest and suits apps for recent systems; ogg (Vorbis) suits game engines; mp3 plays everywhere; flac and wav are lossless"},
             "bitrate": {"type": "integer", "minimum": 8, "maximum": 320, "description": "Kilobits per second. Good for speech: opus 24-32, ogg 64-80, mp3 64-96"},
@@ -84,6 +87,7 @@ longer jobs return a job id for job_status.",
             "text": {"type": "string", "description": "One or two sentences that suit the tone. Not needed with 'from'"},
             "voice": {"type": "string"}, "tone": {"type": "string", "description": "One of the tones from list_voices"}, "direction": {"type": "string", "description": "Acting direction for all the variants, best in English"},
             "language": {"type": "string"}, "from": {"type": "string", "description": "Id of the variant to start from"},
+            "pronunciation": {"type": "string", "enum": ["as_written"]},
             "count": {"type": "integer", "minimum": 1, "maximum": 6, "default": 3, "description": "How many, if you don't list the variants"},
             "variants": {"type": "array", "maxItems": 6, "items": variant, "description": "One object for each reading, with only the settings to change. An empty object is the starting point as it is"}
          }}, "annotations": {"readOnlyHint": false, "destructiveHint": false}},
@@ -105,6 +109,9 @@ longer jobs return a job id for job_status.",
             "reset": {"type": "boolean", "description": "Start again from the defaults or, for a tone, from the settings of the voice"},
             "recording_guides_new_lines": {"type": "boolean", "description": "For a tone: whether its recording is the model for the new lines"}}, "required": ["voice"]},
          "annotations": {"readOnlyHint": false, "destructiveHint": true, "idempotentHint": true}},
+        {"name": "check_pronunciation", "title": "Check pronunciation",
+         "description": "How to write words so that they are said right: the two readings of ambiguous ones, the accented form in Italian, the sounds in English. Use it for names, rare words and words that came out wrong.",
+         "inputSchema": {"type": "object", "properties": {"words": {"type": "array", "items": {"type": "string"}, "maxItems": 50}, "language": {"type": "string", "enum": ["it", "en"]}}, "required": ["words", "language"]}, "annotations": {"readOnlyHint": true}},
         {"name": "job_status", "title": "Job status",
          "description": "Progress of generate_voices or try_variants, and the files ready so far. Waits up to 45 seconds for it to finish.",
          "inputSchema": {"type": "object", "properties": {"job": {"type": "string"}}, "required": ["job"]}, "annotations": {"readOnlyHint": true}},
@@ -220,6 +227,7 @@ fn usa(via: &Via, nome: &str, a: &Value) -> Result<Value> {
             }
             testo(&v)
         }
+        "check_pronunciation" => testo(&chiama(porta, "mcp_say", a)?),
         "get_voice" => testo(&chiama(porta, "mcp_voice", a)?),
         "keep_variant" => testo(&chiama(porta, "mcp_keep", a)?),
         "reject_variant" => testo(&chiama(porta, "mcp_reject", a)?),

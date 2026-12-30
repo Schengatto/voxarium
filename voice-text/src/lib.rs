@@ -1,6 +1,7 @@
 //! Text as an instant voice reads it: numbers and symbols in words, then the sounds of the language. The same code runs in Voxarium and,
 //! compiled to WebAssembly, inside the apps that use a voice.
 
+pub mod accents;
 pub mod guard;
 pub mod italian;
 pub mod mark;

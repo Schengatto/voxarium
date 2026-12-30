@@ -4,6 +4,7 @@
 - [Models](models.md)
 - [Voxarium in a container](docker.md)
 - [Shape the voice](#shape-the-voice)
+- [Pronunciation](#pronunciation)
 - [Characters](#characters)
 - [Tones and directions](#tones-and-directions)
 - [Trace and spectrum](#trace-and-spectrum)
@@ -35,6 +36,12 @@ with VoxCPM2 and then switch model: the voice stays.
 
 **Rename** and **Discard voice** are on the pages of each voice. A new name reaches the projects of the Studio too, nothing has to be recorded
 again, and agents that use the old name still find the voice. Deleting asks first, and can also skip the bin.
+
+### Clean the recording
+
+Under the waveform, **Remove noise** takes away hiss, fans and traffic. **Remove music and noise** keeps only the voice, and takes longer; the first time it downloads 67 MB. Then
+choose **Original** or **Clean**: the one shown is used. If the voice sounds thin or broken after cleaning, the original is better. For a voice that already exists, open it and press
+**Clean the sample**.
 
 ## Shape the voice
 
@@ -72,11 +79,12 @@ In the page of a voice, every tone has a card:
 
 - **Another line** records a different line with the same tone, settings and reading, then plays it. You can also type your own words: a button to
   record them takes the place of the old recording.
-- **Regenerate tone** opens the settings of that tone only.
-  - **Create 3 automatic variants** records a more natural, a softer and a more expressive version. Under each one you read what changed.
-  - Or move any control yourself and press **Record with these settings**.
-  - **Keep this one** makes a variant the recording of the tone, and its settings become those of the tone. **Start from here** loads its settings,
-    so you can adjust them further.
+- **Direct** opens the director's desk for that tone:
+  1. Say what should change. **Quick notes** and the six controls, energy, pace, acting, warmth, strength and intonation, tell the actor in plain words; add your own if you like.
+  2. Choose how many takes to record and press **Record**. The sentence above the button says what the actor will hear.
+  3. Listen to the takes next to the one in use. **Keep this one** makes it the recording of the tone. **Start from this** brings back its notes, so that you can go one step
+     further; with **Stay close to the starting take** the next ones resemble it.
+  4. **Touches to the sound**, below the takes, change pitch, colour, speed and place without recording again.
 
 The recording of a tone is the **model** for the new ones: whatever the voice says next in that tone, in the same language, follows its delivery and uses its
 settings. So record a tone again until you like it. To use only the settings, clear **Model for this tone** on its card.
@@ -84,7 +92,7 @@ settings. So record a tone again until you like it. To use only the settings, cl
 A tone with its own settings says so on its card, and uses them in the Studio and for agents too. It no longer follows changes to the voice, until
 you press **Use the settings of the voice**.
 
-![Regenerate a tone: variants to compare and all its settings](images/tone.webp)
+![The director's desk: what should change, and the takes to compare](images/tone.webp)
 
 ## Characters
 
@@ -99,6 +107,15 @@ recording for a cloned voice. Click the portrait to change it: only the look cha
 A tone is a short direction in English that the model follows. Only VoxCPM2 follows them: the other [models](models.md) read
 naturally but ignore tones, and the page says so. There are twelve, and you can edit them or add more in **Settings**. In the
 Studio you can add an extra direction to a single line, such as "tired but amused, slow".
+
+## Pronunciation
+
+- Under a line, Voxarium asks about words that are written alike and said in two ways, such as *principi* in Italian. One tap writes the right one in the text.
+- In Italian, a written accent moves the stress: `prìncipi`, `princìpi`. The model follows it most of the times, not always: listen.
+- In English, write the sounds after the word, in the symbols of the [CMU dictionary](http://www.speech.cs.cmu.edu/cgi-bin/cmudict): `read{R EH1 D}`. VoxCPM2 follows them, and nobody
+  sees them on stage or in the files. The other models read the plain word.
+- When the word check finds a wrong word, **Help the pronunciation** next to the take writes how it is said and records again.
+- Names and acronyms that come back often go in **Settings**, **Tones and pronunciations**.
 
 ## Trace and spectrum
 
@@ -237,6 +254,7 @@ page and `voxarium status` show the right address.
 | `list_voices` | Lists saved voices, tones, output profiles and languages, and says which model is in use and whether it follows tones |
 | `generate_voices` | Creates one file per line in a folder, plus a `voices.json` index |
 | `job_status` | Follows a long job |
+| `check_pronunciation` | How to write ambiguous, rare or misread words so that they are said right, in Italian and English |
 | `get_voice` | Settings of a voice, tone by tone, with what each setting does |
 | `try_variants` | Up to 6 readings of a short text with different settings, each one measured: pace, pitch, liveliness, right words. `from` starts from an earlier variant |
 | `keep_variant` | Makes a variant the model of a tone: its settings and its recording guide the new lines |

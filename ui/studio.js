@@ -92,7 +92,7 @@ function lineChoices(r, changed, enter) {
   const text = el('textarea', { class: 'battutalibera', rows: 2, value: r.testo, placeholder: _('Scrivi la battuta', 'Write the line'), oninput: () => { r.testo = text.value; alza(text); changed() }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enter() } } });
   const direction = directionField(r.indicazione, x => { r.indicazione = x; changed() });
   const language = scelta([['', _('Quella della voce', 'The voice’s own')], ...lingue()], r.lingua || '', { onchange: () => { r.lingua = language.value; changed(); draw() } });
-  return el('div', { class: 'line-editor' }, box, el('label', { class: 'step' }, el('b', {}, _('Che cosa dice?', 'What do they say?')), text), el('div', { class: 'step' }, el('b', {}, _('Qualche indicazione in più? (facoltativo)', 'Any extra direction? (optional)')), direction),
+  return el('div', { class: 'line-editor' }, box, el('label', { class: 'step' }, el('b', {}, _('Che cosa dice?', 'What do they say?')), text), wordHints(text, () => r.lingua || voiceOf(r.voce)?.lingua || 'it'), el('div', { class: 'step' }, el('b', {}, _('Qualche indicazione in più? (facoltativo)', 'Any extra direction? (optional)')), direction),
     el('details', {}, el('summary', {}, _('Altre regolazioni', 'More settings')), el('div', { class: 'cards' }, el('div', { class: 'comelodice' }, el('label', { class: 'campo' }, el('b', {}, _('Lingua', 'Language')), language)), el('div', { class: 'fini' }, FINI().map(d => cursore(d, r[d.k], v => { r[d.k] = v; changed() }))), el('p', { class: 'aiuto letto' }))));
 }
 
@@ -111,6 +111,11 @@ function riga(r) {
     el('div', { class: 'fila tools' }, open ? el('button', { class: 'tasto', onclick: close }, _('Fatto', 'Done')) : null, rec, open ? null : el('button', { class: 'piano change', onclick: change }, _('Modifica', 'Edit')), el('button', { class: 'piano up', disabled: !i, 'aria-label': _('Sposta su', 'Move up'), title: _('Sposta su', 'Move up'), onclick: move(-1) }, '↑'), el('button', { class: 'piano down', disabled: i === P.righe.length - 1, 'aria-label': _('Sposta giù', 'Move down'), title: _('Sposta giù', 'Move down'), onclick: move(1) }, '↓'), el('button', { class: 'piano', onclick: remove }, _('Togli', 'Remove')))));
   takes(r, c); return c;
 }
+const helpWords = (r, t) => prova(async () => {
+  const x = (await api('help_words', { text: r.testo, heard: t.sentito, language: r.lingua || voiceOf(r.voce)?.lingua })).text;
+  if (x === r.testo) throw Error(_('Non trovo nulla da correggere nella pronuncia: prova a registrare di nuovo, o a scrivere le parole come si leggono.', 'There is nothing to correct in the pronunciation: record it again, or write the words as they are read.'));
+  r.testo = x; salva(); await invia(); disegna(); await api('genera', { nome: nomeP, righe: [r.id] });
+});
 /* Every take of a line, with the one in use marked. */
 let banned = null;
 function takes(r, c = $('#r' + r.id)) {
@@ -124,6 +129,7 @@ function takes(r, c = $('#r' + r.id)) {
   const one = (t, i) => { const s = t.file === r.scelto, x = t.errore, n = _('versione ', 'take ') + (i + 1); return el('div', { class: 'take' + (s ? ' scelto' : '') + (t.attuale ? '' : ' vecchio') },
     tratto(t.segno, { w: 240, h: 60, etichetta: _('Ascolta la ', 'Listen to ') + n, suona: () => `/ascolta/${nomeP}/${r.id}/${t.file}?${r.velocita}_${r.altezza}_${r.volume}_${encodeURIComponent(JSON.stringify(voiceOf(r.voce)?.tuning || 0))}` }),
     el('small', { class: x == null ? null : x > .08 ? 'male' : 'bene', title: t.sentito ? _('Ho sentito: ', 'Heard: ') + t.sentito : null }, x == null ? num(t.durata) + ' s' : x > .08 ? _('Parole diverse', 'Words differ') : _('Parole giuste', 'Words match')),
+    x > .08 && t.sentito && t.attuale && ['it', 'en'].includes(r.lingua || voiceOf(r.voce)?.lingua) ? el('button', { title: _('Scrive nel testo la pronuncia delle parole uscite male, poi registra di nuovo', 'Writes in the text how the words that came out wrong are said, then records again'), onclick: helpWords(r, t) }, _('Aiuta la pronuncia', 'Help the pronunciation')) : null,
     s ? el('b', { class: 'inuse' }, _('In uso', 'In use')) : el('button', { 'aria-label': _('Usa la ', 'Use ') + n, onclick: usa(t, false) }, _('Usa', 'Use')),
     el('button', { class: 'ban', 'aria-label': _('Suona male, ', 'Sounds bad, ') + n, title: _('Gracchia, è robotica o poco naturale: la scarta, e questa voce non userà più quei parametri per questo tono', 'Croaky, robotic or unnatural: discards it, and this voice stops using those settings for this tone'), onclick: ban(t) }, _('Suona male', 'Sounds bad')),
     el('button', { 'aria-label': _('Elimina la ', 'Delete ') + n, title: _('Elimina senza bandirla', 'Delete without banning it'), onclick: usa(t, true) }, '×')) };

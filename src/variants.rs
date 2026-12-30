@@ -163,6 +163,10 @@ pub fn attempt(app: &Arc<App>, c: &Value) -> Result<Value> {
             app.follow_tone(&mut x, &tone);
         }
         x.allowed()?;
+        let unclear = crate::phonetics::doubts(&text, &language);
+        if !unclear.is_empty() && c["pronunciation"] != "as_written" {
+            bail!("Some words can be said in two ways: write the one you mean and call again, or pass pronunciation: \"as_written\". {}", json!(unclear));
+        }
         if x.detto.is_empty() {
             bail!("The text has nothing to say.");
         }

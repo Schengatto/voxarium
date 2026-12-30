@@ -36,9 +36,9 @@ function sampleEditor(x, rate, changed) {
     [[h1, from], [h2, to]].forEach(([h, v]) => { h.setAttribute('aria-valuemin', 0); h.setAttribute('aria-valuemax', total.toFixed(1)); h.setAttribute('aria-valuenow', v.toFixed(1)); h.setAttribute('aria-valuetext', num(v) + ' s') });
     n1.show(); n2.show(); const s = to - from; say.className = good() ? 'aiuto' : 'wrong';
     say.textContent = _(`Scelti ${num(s)} secondi su ${num(total)}. `, `${num(s)} of ${num(total)} seconds chosen. `) + (s < SAMPLE.min ? _('Ne servono almeno 3.', 'At least 3 are needed.') : s > SAMPLE.max ? _('Non più di 30: stringi la selezione.', 'No more than 30: narrow the selection.') : s < SAMPLE.ideal[0] ? _('Va bene, ma con 10-20 somiglia di più.', 'Fine, but 10-20 gives a closer match.') : s > SAMPLE.ideal[1] ? _('Va bene; di solito ne bastano 20.', 'Fine; 20 are usually enough.') : _('È la durata ideale.', 'That is the ideal length.'));
-    if (playing) stop(); changed?.(good());
+    if (playing) stop(); if (washed && (washed.from !== from || washed.to !== to)) { washed = null; wash.show(_('Hai cambiato il pezzo: se serve, puliscilo di nuovo.', 'You changed the part: clean it again if needed.')) } wash.ready(good()); changed?.(good());
   }
-  const cut = () => x.slice(Math.round(from * rate), Math.round(to * rate));
+  let washed = null, useWashed = false; const original = () => x.slice(Math.round(from * rate), Math.round(to * rate)), cut = () => washed && useWashed ? washed.x : original();
   function stop() { playing?.pause(); playing = null; cancelAnimationFrame(frame); head.hidden = true; listen.textContent = _('Ascolta la selezione', 'Listen to the selection') }
   function play() { zitto(); const u = URL.createObjectURL(pcmWav(cut(), rate)), a = new Audio(u); playing = a; listen.textContent = _('Ferma', 'Stop'); a.onended = stop; a.onerror = stop; const go = () => { if (playing !== a) { URL.revokeObjectURL(u); return } if (!box.isConnected) return stop(); head.hidden = false; head.style.left = (from + a.currentTime) / total * 100 + '%'; frame = requestAnimationFrame(go) }; a.play().then(go, stop) }
   /* The nearest handle follows the pointer; in the middle of the choice, the whole choice moves. */
@@ -49,7 +49,8 @@ function sampleEditor(x, rate, changed) {
     e.preventDefault(); box.setPointerCapture(e.pointerId); (mode === 'to' ? h2 : h1).focus({ preventScroll: true }); if (mode !== 'both') move(e);
     box.onpointermove = move; box.onpointerup = box.onpointercancel = () => { box.onpointermove = null };
   };
-  stop(); const all = el('div', { class: 'sample' }, el('p', { class: 'aiuto' }, _('Trascina i due bordi per scegliere il pezzo da usare. Trascina al centro per spostarlo tutto.', 'Drag the two edges to choose the part to use. Drag the middle to move all of it.')), box, el('div', { class: 'fila' }, listen, el('label', { class: 'fila' }, _('Da', 'From'), n1), el('label', { class: 'fila' }, _('a', 'to'), n2), el('span', { class: 'aiuto' }, _('secondi', 'seconds'))), say);
+  const wash = cleaning(original, rate, got => { washed = got && { x: got, from, to }; useWashed = !!got; stop() }, on => { useWashed = on; stop(); play() });
+  stop(); const all = el('div', { class: 'sample' }, el('p', { class: 'aiuto' }, _('Trascina i due bordi per scegliere il pezzo da usare. Trascina al centro per spostarlo tutto.', 'Drag the two edges to choose the part to use. Drag the middle to move all of it.')), box, el('div', { class: 'fila' }, listen, el('label', { class: 'fila' }, _('Da', 'From'), n1), el('label', { class: 'fila' }, _('a', 'to'), n2), el('span', { class: 'aiuto' }, _('secondi', 'seconds'))), say, wash.node);
   queueMicrotask(() => { paint(); draw() });
   return { node: all, wav: () => pcmWav(cut(), rate), good, stop, seconds: () => to - from, set: (a, z) => { from = a; to = z; draw() } };
 }
@@ -69,4 +70,33 @@ async function readRecording(blob) {
   if (a.duration > SAMPLE.longest) throw Error(_('La registrazione è troppo lunga: al massimo 20 minuti.', 'The recording is too long: 20 minutes at most.'));
   const x = new Float32Array(a.length), n = a.numberOfChannels; for (let k = 0; k < n; k++) { const c = a.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] += c[i] / n }
   return x;
+}
+
+/* Takes noise or music away from a recording, with the original always one click away. `part` gives the sound to clean, `done` gets the clean one. */
+function cleaning(part, rate, done, choose) {
+  const say = el('p', { class: 'aiuto', role: 'status' }), row = el('div', { class: 'fila' }), node = el('div', { class: 'washing' }, el('b', {}, _('Rumori o musica in sottofondo?', 'Noise or music in the background?')), row, say); let ok = true, busy = false;
+  const go = music => prova(async () => {
+    if (busy) return; busy = true; zitto(); const t = Date.now(), first = music && !T.cleaner; buttons(); const tick = setInterval(() => say.textContent = (first ? _('Scarico lo strumento (67 MB, solo la prima volta) e pulisco… ', 'Downloading the tool (67 MB, only the first time) and cleaning… ') : _('Pulisco… ', 'Cleaning… ')) + Math.round((Date.now() - t) / 1000) + ' s', 500);
+    try {
+      const r = await fetch('/clean?music=' + (music ? 1 : 0), { method: 'POST', body: pcmWav(part(), rate) }); if (!r.ok) throw Error((await r.json()).errore);
+      const cx = new OfflineAudioContext(1, 1, rate), a = await cx.decodeAudioData(await r.arrayBuffer()); if (music) T.cleaner = true; done(a.getChannelData(0)); clearInterval(tick);
+      say.textContent = _('Confronta le due versioni: userò quella scelta qui. Se la voce ha perso qualcosa, meglio l’originale.', 'Compare the two versions: the one chosen here is used. If the voice lost something, the original is better.'); busy = false; buttons(true)
+    } catch (e) { say.textContent = ''; busy = false; buttons(); throw e } finally { clearInterval(tick); busy = false }
+  });
+  const buttons = compared => row.replaceChildren(...(compared ? [segments([[false, _('Originale', 'Original')], [true, _('Ripulita', 'Clean')]], true, choose, _('Quale usare', 'Which one to use'))] : []),
+    el('button', { type: 'button', class: 'bordo', disabled: busy || !ok, onclick: go(false) }, _('Togli il rumore', 'Remove noise')), el('button', { type: 'button', class: 'bordo', disabled: busy || !ok, onclick: go(true) }, _('Togli musica e rumore', 'Remove music and noise')));
+  const help = _('Il rumore è fruscio, ventole, traffico. Con la musica resta solo la voce: ci vuole di più. Tutto avviene su questo computer.', 'Noise is hiss, fans, traffic. With music only the voice stays, and it takes longer. Everything happens on this computer.');
+  buttons(); say.textContent = help;
+  return { node, show: t => { say.textContent = t; buttons() }, ready: g => { if (g !== ok) { ok = g; buttons() } } };
+}
+
+/* The sample of a voice that already exists. */
+async function cleanSample(v) {
+  const x = await readRecording(await (await fetch(`/voce/${v.nome}/riferimento`)).blob()); let clean = null, use = false, a = null;
+  const hear = () => { a?.pause(); a = new Audio(URL.createObjectURL(pcmWav(use && clean ? clean : x, 48000))); a.play().catch(() => {}) };
+  const w = cleaning(() => x, 48000, got => { clean = got; use = !!got; hear() }, on => { use = on; hear() });
+  dialogo(_(`Ripulisci il campione di ${bello(v.nome)}`, `Clean the sample of ${bello(v.nome)}`), [el('p', {}, _('Il campione è la registrazione da cui nasce la voce: più è pulita, meglio suona tutto quello che dice.', 'The sample is the recording the voice comes from: the cleaner it is, the better everything it says sounds.')), w.node, el('p', { class: 'aiuto' }, _('I toni e le battute già registrati restano come sono: rifalli per sentire la differenza. Nello Studio risulteranno da registrare di nuovo.', 'Tones and lines already recorded stay as they are: redo them to hear the difference. In the Studio they will ask to be recorded again.'))], _('Usa il campione ripulito', 'Use the clean sample'), async () => {
+    if (!clean || !use) throw Error(_('Prima puliscilo, e scegli «Ripulita».', 'Clean it first, and choose “Clean”.')); a?.pause();
+    const r = await fetch('/sample?' + new URLSearchParams({ voce: v.nome }), { method: 'POST', body: pcmWav(clean, 48000) }); if (!r.ok) throw Error((await r.json()).errore); await carica(); disegna() });
+  $('#finestra').addEventListener('close', () => a?.pause(), { once: true });
 }

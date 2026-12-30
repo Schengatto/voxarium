@@ -1,6 +1,6 @@
 [package]
 name = "voxarium"
-version = "1.6.0"
+version = "1.7.0"
 edition = "2024"
 rust-version = "1.92"
 authors = ["Enrico Schintu (https://enricoschintu.com)"]
@@ -41,6 +41,9 @@ flacenc = "0.5"
 unsafe-libopus = "0.2"
 ogg = "0.9"
 vorbis_rs = "0.5"
+deep-filter-rt = "0.2.1"
+tract-onnx = "0.23"
+ndarray = "0.17"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 rfd = { version = "0.18", default-features = false }

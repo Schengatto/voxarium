@@ -47,6 +47,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/script.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/script.js")) }))
         .route("/engine.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/engine.js")) }))
         .route("/voices.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/voices.js")) }))
+        .route("/words.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/words.js")) }))
         .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
@@ -59,6 +60,8 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/esempi.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/esempi.js")) }))
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
+        .route("/clean", post(clean))
+        .route("/sample", post(new_sample))
         .route("/clona", post(clona))
         .route("/set", get(esporta_set))
         .route("/importa", post(importa_set))
@@ -165,7 +168,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 33] = ["guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+const DALLA_RETE: [&str; 35] = ["doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -445,7 +448,7 @@ async fn export(State((app, _, _)): A, P(project): P<String>, Query(q): Query<Ha
             let id = format!("{:03}_{}_{}", i + 1, r.voce.to_lowercase(), words.chars().take(40).collect::<String>());
             z.start_file(format!("{id}.{e}"), opt)?;
             z.write_all(&o.encode(&x)?)?;
-            index.insert(id.clone(), json!({"text": r.testo, "voice": r.voce, "ai_generated": true, "tone": tono_en(&r.tono).unwrap_or(&r.tono), "file": format!("{id}.{e}"),
+            index.insert(id.clone(), json!({"text": crate::phonetics::plain(&r.testo), "voice": r.voce, "ai_generated": true, "tone": tono_en(&r.tono).unwrap_or(&r.tono), "file": format!("{id}.{e}"),
                 "duration": (x.len() as f64 / audio::SR as f64 * 100.0).round() / 100.0}));
         }
         if index.is_empty() {
@@ -495,6 +498,25 @@ async fn export_take(State((_, _, _)): A, P(id): P<String>, Query(q): Query<Hash
     download(r.await)
 }
 
+/// A recording in, the same without its background out. The original stays with whoever sent it.
+async fn clean(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
+    let r = blocca(move || {
+        let (x, sr) = voxcpm_rs::audio::load_audio_bytes(&corpo).map_err(|e| anyhow!(tr!("Non riesco a leggere l'audio: {e}", "Can't read the audio: {e}")))?;
+        let y = crate::clean::clean(&app, &audio::ricampiona(&x, sr, audio::SR)?, q.get("music").is_some_and(|m| m == "1"))?;
+        audio::wav(&y, audio::SR)
+    });
+    match r.await {
+        Ok(b) => ([(header::CONTENT_TYPE, "audio/wav")], b).into_response(),
+        Err(e) => esito(Err(e)),
+    }
+}
+
+async fn new_sample(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
+    esito(blocca(move || {
+        let (x, sr) = voxcpm_rs::audio::load_audio_bytes(&corpo).map_err(|e| anyhow!(tr!("Non riesco a leggere l'audio: {e}", "Can't read the audio: {e}")))?;
+        app.replace_sample(q.get("voce").map_or("", String::as_str), &audio::ricampiona(&x, sr, audio::SR)?).map(|_| json!({}))
+    }).await)
+}
 async fn clona(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
     esito(
         blocca(move || {
@@ -618,6 +640,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             "modello": app.modello().map(|m| json!({"id": m.id, "name": m.name, "can": m.can, "languages": m.languages, "voices": m.voices})),
             "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
             "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j["engine"] = json!(crate::engine::state(&app, &v.nome)); j["bans"] = json!(app.bans(&v.nome)); for b in j["bans"].as_array_mut().into_iter().flatten() { b.as_object_mut().map(|b| b.remove("from")); } j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
+            "cleaner": crate::clean::ready(app),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
             "progetti": app.progetti(), "projects": app.projects(), "impostazioni": &*app.impostazioni.lock().unwrap(),
@@ -846,6 +869,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             tipo::<Profiles>(&c)?.save()?;
             Ok(json!(Profiles::load()))
         }
+        "doubts" => Ok(json!(crate::phonetics::doubts(s(&c, "text"), s(&c, "language")))),
+        "help_words" => Ok(json!({"text": crate::phonetics::correct(s(&c, "text"), s(&c, "heard"), s(&c, "language"))})),
+        "mcp_say" => Ok(json!(c["words"].as_array().into_iter().flatten().take(50).filter_map(Value::as_str).map(|w| crate::phonetics::look_up(w, s(&c, "language"))).collect::<Vec<_>>())),
         "suggerisci" => Ok(json!({"personaggio": app.suggerisci(s(&c, "nome"), s(&c, "descrizione"), None)})),
         "cambia_personaggio" => {
             let n = c["personaggio"].as_u64().filter(|n| crate::personaggi::esiste(*n)).context(tr!("Questo personaggio non esiste.", "This character doesn't exist."))?;
@@ -1229,6 +1255,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let predefinita = app.impostazioni.lock().unwrap().voce.clone();
     let mut cx = app.contesto();
     let mut piano = Vec::new();
+    let mut unclear = Vec::new();
     let battute = c["battute"].as_array().filter(|b| !b.is_empty()).context(tr!("Serve almeno una battuta.", "At least one line is needed."))?;
     if battute.len() > 500 {
         bail!(tr!("Massimo 500 battute per volta.", "500 lines at a time at most."));
@@ -1254,6 +1281,12 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             bail!(tr!("Il tono «{tono}» non esiste. Disponibili: {}. Per altro usa 'indicazione'.", "The tone “{tono}” doesn't exist. Available: {}. For anything else use 'direction'.", cx.toni.keys().cloned().collect::<Vec<_>>().join(", ")));
         }
         let mut x = app.prepara(&voce, &tono, &scelta("indicazione"), s(b, "testo"), &lingua, &o, &mut cx);
+        if c["pronunciation"] != "as_written" {
+            unclear.extend(crate::phonetics::doubts(s(b, "testo"), &x.lingua).into_iter().map(|d| {
+                let two: Vec<String> = d["options"].as_array().into_iter().flatten().map(|o| format!("{} ({})", o["write"].as_str().unwrap_or(""), o["en"].as_str().unwrap_or(""))).collect();
+                format!("line '{id}', \"{}\": {}", d["word"].as_str().unwrap_or(""), two.join(" or "))
+            }));
+        }
         app.follow_tone(&mut x, &tono);
         if x.voce.is_none() {
             if app.voci().is_empty() {
@@ -1277,7 +1310,11 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             parts.as_array_mut().unwrap().push(g);
         }
         let firma = impronta(&parts.to_string());
-        piano.push((id, tono.clone(), x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
+        piano.push((id, tono.clone(), x, f, firma, json!({"text": crate::phonetics::plain(s(b, "testo")), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
+    }
+    if !unclear.is_empty() {
+        bail!("Nothing was generated yet: some words can be said in two ways, and only the context tells which. Read each line, write the word as shown here, and call again. \
+            If a word really has no right answer, pass pronunciation: \"as_written\".\n{}", unclear.into_iter().take(60).collect::<Vec<_>>().join("\n"));
     }
     let indice = cartella.join("voices.json");
     let vecchio = match crate::network::own_index(&indice) {
@@ -1303,7 +1340,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         app.vedi(|v| v.totale = n);
         let mio = app.corrente();
         let mut indice_nuovo = vecchio;
-        for (id, tone, x, f, firma, mut nota) in piano {
+        for (id, tone, mut x, f, firma, mut nota) in piano {
             if app.fermato() {
                 bail!(tr!("Interrotto.", "Stopped."));
             }
@@ -1337,6 +1374,11 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                     }
                     if e < 0.03 {
                         break; // parole giuste: inutile spendere altri tentativi
+                    }
+                    // The next attempt gets a sign on the words that came out wrong.
+                    let heard = &migliore.as_ref().unwrap().1;
+                    if !heard.is_empty() {
+                        x.detto = crate::phonetics::correct(&x.detto, heard, &x.lingua);
                     }
                 }
                 let (e, sentito, grezzo) = migliore.unwrap();

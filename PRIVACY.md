@@ -14,6 +14,7 @@ Everything you create is saved in the data folder on your computer. The program 
 | When you download a model, or add one by its address | [Hugging Face](https://huggingface.co/privacy) | Your IP address and which model files you download | Copy the models by hand |
 | When you download a model that runs with llama.cpp, the first time | GitHub | Your IP address | Use VoxCPM2 full |
 | The first time you make an instant voice | [jsDelivr](https://www.jsdelivr.com/terms/privacy-policy), [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/), [PyTorch](https://pytorch.org), GitHub and Hugging Face | Your IP address and which tools you download. Not your voice: the training happens on your computer | Do not make instant voices |
+| The first time you remove music from a recording | GitHub | Your IP address. Not your recording: it is cleaned on your computer | Remove only the noise, or clean it elsewhere |
 | Once a day, to look for updates and new models | [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | Your IP address and the version you use | **Settings**, turn off the check |
 | When you confirm an update | GitHub | Your IP address and the version you download | Update by hand |
 
