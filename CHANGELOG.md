@@ -5,6 +5,20 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-30
+
+### Added
+
+- **Sounds bad.** A croaky, robotic or unnatural take can be banned, in the Studio and on the page of the voice. The voice remembers its settings and
+  uses others for that tone, a little less theatrical and more polished, and it never makes the same recording again. The page of the voice lists the
+  bans: listen to them, and lift one or all of them.
+- **Takes per line** is next to the button that records. With everything recorded, the same button adds more takes to every line.
+
+### Changed
+
+- Every take of a line is on show, with the one in use marked. Before, they appeared only after pressing Edit.
+- The page of a project names the characters who really speak in the script, under its description, and its buttons are in one row.
+
 ## [1.3.0] - 2026-12-30
 
 ### Added
@@ -119,7 +133,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.3.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.4.0...main
+[1.4.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.2.0
 [1.1.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.1.1

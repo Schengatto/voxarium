@@ -4,6 +4,7 @@ mod access;
 mod api;
 mod app;
 mod audio;
+mod bans;
 mod catalog;
 mod condividi;
 mod demone;

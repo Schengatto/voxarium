@@ -5,7 +5,7 @@ const castOf = p => [...new Set([...(p.cast || []), ...p.righe.map(r => r.voce)]
 const titleOf = () => P.title || bello(nomeP);
 const linesText = n => n === 1 ? _('1 battuta', '1 line') : _(`${n} battute`, `${n} lines`);
 
-const openProject = name => prova(async () => { await invia(); if (name !== nomeP || !P) { P = await api('progetto', { nome: name }); nomeP = name; ricorda.set('progetto', name); draft = null } editing = null; vai('studio', name) })();
+const openProject = name => prova(async () => { await invia(); if (name !== nomeP || !P) { P = await api('progetto', { nome: name }); nomeP = name; ricorda.set('progetto', name); draft = banned = null } editing = null; vai('studio', name) })();
 /* The list is read again every time, because the project just closed has changed. */
 const refreshProjects = async () => { await catena.catch(() => {}); const old = JSON.stringify(T.projects); T = await api('tutto'); if (JSON.stringify(T.projects) !== old && vista === 'studio' && !arg) disegna() };
 
@@ -111,17 +111,24 @@ function riga(r) {
     el('div', { class: 'fila tools' }, open ? el('button', { class: 'tasto', onclick: close }, _('Fatto', 'Done')) : null, rec, open ? null : el('button', { class: 'piano change', onclick: change }, _('Modifica', 'Edit')), el('button', { class: 'piano up', disabled: !i, 'aria-label': _('Sposta su', 'Move up'), title: _('Sposta su', 'Move up'), onclick: move(-1) }, '↑'), el('button', { class: 'piano down', disabled: i === P.righe.length - 1, 'aria-label': _('Sposta giù', 'Move down'), title: _('Sposta giù', 'Move down'), onclick: move(1) }, '↓'), el('button', { class: 'piano', onclick: remove }, _('Togli', 'Remove')))));
   takes(r, c); return c;
 }
-/* A line at rest shows the take in use; while it is open, all of them. */
+/* Every take of a line, with the one in use marked. */
+let banned = null;
 function takes(r, c = $('#r' + r.id)) {
-  if (!c) return; const open = editing === r.id, read = c.querySelector('.letto'); if (read) read.textContent = r.detto ? _('Verrà letto così: ', 'It will be read as: ') + r.detto : '';
-  const usa = (t, elimina) => prova(async () => { await invia(); unisci(await api('take', { nome: nomeP, riga: r.id, file: t.file, elimina })); if ($('#esporta')) metti($('#esporta'), exportRow()) });
+  if (!c) return; const read = c.querySelector('.letto'); if (read) read.textContent = r.detto ? _('Verrà letto così: ', 'It will be read as: ') + r.detto : '';
+  const done = x => { unisci(x); if ($('#esporta')) metti($('#esporta'), exportRow()) };
+  const usa = (t, elimina) => prova(async () => { banned = null; await invia(); done(await api('take', { nome: nomeP, riga: r.id, file: t.file, elimina })) });
+  const ban = t => prova(async () => { zitto(); await invia(); const x = await api('ban', { nome: nomeP, riga: r.id, file: t.file }); banned = { line: r.id, voice: x.voice, id: x.id, tone: r.tono }; T = await api('tutto'); done(x.project) });
+  const undo = prova(async () => { const b = banned; banned = null; done(await api('unban', { voce: b.voice, id: b.id, restore: true, nome: nomeP })); T = await api('tutto') });
   const nasce = S.titolo && S.ora === r.id ? el('div', { class: 'take', id: 'nasce' }, tratto(onda, { fermo: 1, w: 240, h: 60, punto: 0 }), el('small', {}, _('Sta recitando', 'Acting'))) : null, chosen = r.takes.find(t => t.file === r.scelto);
   c.querySelector('.rec')?.paint();
-  const one = (t, i) => { const s = t.file === r.scelto, x = t.errore; return el('div', { class: 'take' + (s && open ? ' scelto' : '') + (t.attuale ? '' : ' vecchio'), title: _('Seme ', 'Seed ') + t.seme },
-    tratto(t.segno, { w: 240, h: 60, etichetta: _('Ascolta la versione ', 'Listen to take ') + (i + 1), suona: () => `/ascolta/${nomeP}/${r.id}/${t.file}?${r.velocita}_${r.altezza}_${r.volume}_${encodeURIComponent(JSON.stringify(voiceOf(r.voce)?.tuning || 0))}` }),
+  const one = (t, i) => { const s = t.file === r.scelto, x = t.errore, n = _('versione ', 'take ') + (i + 1); return el('div', { class: 'take' + (s ? ' scelto' : '') + (t.attuale ? '' : ' vecchio') },
+    tratto(t.segno, { w: 240, h: 60, etichetta: _('Ascolta la ', 'Listen to ') + n, suona: () => `/ascolta/${nomeP}/${r.id}/${t.file}?${r.velocita}_${r.altezza}_${r.volume}_${encodeURIComponent(JSON.stringify(voiceOf(r.voce)?.tuning || 0))}` }),
     el('small', { class: x == null ? null : x > .08 ? 'male' : 'bene', title: t.sentito ? _('Ho sentito: ', 'Heard: ') + t.sentito : null }, x == null ? num(t.durata) + ' s' : x > .08 ? _('Parole diverse', 'Words differ') : _('Parole giuste', 'Words match')),
-    open ? el('button', { disabled: s, onclick: usa(t, false) }, s ? _('Scelto', 'Chosen') : _('Usa', 'Use')) : null, open ? el('button', { 'aria-label': _('Elimina', 'Delete'), title: _('Elimina', 'Delete'), onclick: usa(t, true) }, '×') : null) };
-  c.querySelector('.takes').replaceChildren(...(open ? r.takes : chosen ? [chosen] : []).map(t => one(t, r.takes.indexOf(t))), ...(nasce ? [nasce] : []), ...(!open && chosen && !chosen.attuale ? [el('span', { class: 'aiuto' }, _('È cambiata: registrala di nuovo.', 'It changed: record it again.'))] : []), ...(!open && r.takes.length > 1 ? [el('span', { class: 'aiuto' }, _(`${r.takes.length} versioni`, `${r.takes.length} takes`))] : []));
+    s ? el('b', { class: 'inuse' }, _('In uso', 'In use')) : el('button', { 'aria-label': _('Usa la ', 'Use ') + n, onclick: usa(t, false) }, _('Usa', 'Use')),
+    el('button', { class: 'ban', 'aria-label': _('Suona male, ', 'Sounds bad, ') + n, title: _('Gracchia, è robotica o poco naturale: la scarta, e questa voce non userà più quei parametri per questo tono', 'Croaky, robotic or unnatural: discards it, and this voice stops using those settings for this tone'), onclick: ban(t) }, _('Suona male', 'Sounds bad')),
+    el('button', { 'aria-label': _('Elimina la ', 'Delete ') + n, title: _('Elimina senza bandirla', 'Delete without banning it'), onclick: usa(t, true) }, '×')) };
+  const b = banned?.line === r.id ? el('p', { class: 'aiuto justbanned', role: 'status' }, _(`Scartata. ${bello(banned.voice)} userà altri parametri per il tono ${nomeTono(banned.tone).toLowerCase()}. `, `Discarded. ${bello(banned.voice)} will use other settings for the ${nomeTono(banned.tone).toLowerCase()} tone. `), el('button', { class: 'piano', onclick: undo }, _('Annulla', 'Undo'))) : null;
+  c.querySelector('.takes').replaceChildren(...r.takes.map(one), ...(nasce ? [nasce] : []), ...(chosen && !chosen.attuale ? [el('span', { class: 'aiuto' }, _('È cambiata: registrala di nuovo.', 'It changed: record it again.'))] : []), ...(b ? [b] : []));
 }
 
 function composer() {
@@ -131,16 +138,25 @@ function composer() {
     lineChoices(draft, () => {}, add), el('div', { class: 'fila' }, el('button', { class: 'tasto', onclick: add }, _('Aggiungi al copione', 'Add to the script')), el('span', { class: 'aiuto' }, _('Oppure premi Invio', 'Or press Enter'))));
 }
 
+/* Who really speaks in the script, in order of appearance. */
+const onStage = () => { const n = [...new Set(P.righe.map(r => r.voce))].filter(Boolean); return n.length ? el('p', { class: 'speaking' }, _('In scena: ', 'On stage: '), n.flatMap((x, i) => [i ? ', ' : '', el('b', { style: `--v:${inchiostro(x)}` }, bello(x))])) : null };
+/* How many takes each line gets, chosen before recording. */
+function takesPicker() {
+  const n = scelta(Array.from({ length: 8 }, (x, i) => [i + 1, i + 1]), P.opzioni.take, { class: 'breve', id: 'nTakes', onchange: () => { P.opzioni.take = +n.value; salva(); conta() } });
+  return el('label', { class: 'howmany' }, _('Versioni per battuta', 'Takes per line'), n);
+}
+
 function projectPage() {
-  const cast = castOf(P), edit = () => { form = null; vai('studio', '+edit') };
+  const edit = () => { form = null; vai('studio', '+edit') };
   queueMicrotask(conta);
   return [el('button', { class: 'piano back', onclick: () => vai('studio') }, _('‹ Tutti i progetti', '‹ All projects')),
-    el('div', { class: 'testata' }, el('div', {}, el('h1', {}, titleOf()), P.description ? el('p', { class: 'aiuto about' }, P.description) : null), el('div', { class: 'troupe', 'aria-label': _('Voci del progetto', 'Voices of the project') }, cast.map(n => el('button', { class: 'member', title: _('Modella ', 'Shape ') + bello(n), onclick: () => vai('shape', n) }, figura(voiceOf(n).personaggio), el('small', {}, bello(n))))), el('div', { class: 'projecttools' }, el('button', { class: 'bordo', onclick: edit }, _('Modifica titolo e voci', 'Edit title and voices')), el('div', { class: 'fila' }, el('button', { class: 'piano', onclick: importScript }, _('Importa copione', 'Import script')), el('button', { class: 'piano', onclick: exportScript }, _('Esporta copione', 'Export script'))))),
-    P.righe.length ? el('div', { class: 'foglio bar' }, el('button', { class: 'tasto', id: 'bGenera', onclick: prova(async () => { await invia(); await genera(mancanti().map(r => r.id)) }) }), el('button', { class: 'bordo', id: 'bMonta', onclick: prova(monta) }, _('Ascolta tutto', 'Listen to it all')), el('span', { style: 'flex:1' }), el('span', { id: 'esporta', class: 'fila' }, exportRow())) : null,
+    el('div', { class: 'testata project-head' }, el('div', {}, el('h1', {}, titleOf()), P.description ? el('p', { class: 'aiuto about' }, P.description) : null, onStage()),
+      el('div', { class: 'fila' }, el('button', { class: 'bordo', onclick: edit }, _('Modifica titolo e voci', 'Edit title and voices')), el('button', { class: 'bordo', onclick: importScript }, _('Importa copione', 'Import script')), el('button', { class: 'bordo', onclick: exportScript }, _('Esporta copione', 'Export script')))),
+    P.righe.length ? el('div', { class: 'foglio bar' }, takesPicker(), el('button', { class: 'tasto', id: 'bGenera', onclick: prova(async () => { await invia(); const m = mancanti(); await genera((m.length ? m : P.righe).map(r => r.id)) }) }), el('button', { class: 'bordo', id: 'bMonta', onclick: prova(monta) }, _('Ascolta tutto', 'Listen to it all')), el('span', { style: 'flex:1' }), el('span', { id: 'esporta', class: 'fila' }, exportRow())) : null,
     P.righe.length ? el('ol', { class: 'foglio copione' }, P.righe.map(riga)) : null, editing ? null : composer(),
-    el('details', { class: 'foglio' }, el('summary', {}, _('Come registrare, ed eliminare il progetto', 'How to record, and deleting the project')), el('div', { class: 'cards' }, recordingOptions(), el('div', {}, el('button', { class: 'bordo pericolo', onclick: () => conferma(_(`Eliminare «${titleOf()}»?`, `Delete “${titleOf()}”?`), _('Finisce nel cestino dell’app.', 'It goes to the app’s bin.'), _('Elimina', 'Delete'), async () => { clearTimeout(timer); sporco = false; await api('elimina_progetto', { nome: nomeP }); P = nomeP = draft = null; await carica(); vai('studio') }) }, _('Elimina progetto', 'Delete project')))))];
+    el('details', { class: 'foglio' }, el('summary', {}, S.orecchio ? _('Controllo delle parole, ed eliminare il progetto', 'Word check, and deleting the project') : _('Eliminare il progetto', 'Delete the project')), el('div', { class: 'cards' }, recordingOptions(), el('div', {}, el('button', { class: 'bordo pericolo', onclick: () => conferma(_(`Eliminare «${titleOf()}»?`, `Delete “${titleOf()}”?`), _('Finisce nel cestino dell’app.', 'It goes to the app’s bin.'), _('Elimina', 'Delete'), async () => { clearTimeout(timer); sporco = false; await api('elimina_progetto', { nome: nomeP }); P = nomeP = draft = null; await carica(); vai('studio') }) }, _('Elimina progetto', 'Delete project')))))];
 }
 function recordingOptions() {
   const o = P.opzioni, check = el('input', { type: 'checkbox', checked: o.verifica, onchange: () => { o.verifica = check.checked; salva() } });
-  return el('div', { class: 'griglia' }, cursore({ etichetta: _('Versioni per ogni battuta', 'Takes for each line'), min: 1, max: 8, passo: 1, base: 2 }, o.take, v => { o.take = v; salva() }), S.orecchio ? el('div', {}, el('label', { class: 'spunta' }, check, _('Controlla le parole', 'Check the words')), el('p', { class: 'aiuto' }, _('Riascolta ogni versione e sceglie la più fedele al testo.', 'Listens back to every take and picks the most faithful.'))) : null);
+  return S.orecchio ? el('div', {}, el('label', { class: 'spunta' }, check, _('Controlla le parole', 'Check the words')), el('p', { class: 'aiuto' }, _('Riascolta ogni versione e sceglie la più fedele al testo.', 'Listens back to every take and picks the most faithful.'))) : null;
 }

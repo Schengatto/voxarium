@@ -112,7 +112,8 @@ of **Shape the voice** do.
 2. Inside the project, each line is three choices: **who speaks**, **in what tone**, **what they say**. Listen to the voice in that tone before
    deciding. If that sample does not exist yet, Voxarium records it. Press Enter to add the line and go on with the next one: in a dialogue
    the speakers alternate by themselves.
-3. **Record** makes the lines that need it. **Listen to it all** plays the script on stage: the characters walk in one by one, stay, and move according to the tone of the line. Then choose an output profile and download one track,
+3. Choose how many **Takes per line** you want. **Record** makes the lines that need it, and every take appears under its line: listen, and press
+   **Use** on the best one. **Sounds bad** discards a croaky, robotic or unnatural take and bans its settings. **Listen to it all** plays the script on stage: the characters walk in one by one, stay, and move according to the tone of the line. Then choose an output profile and download one track,
    or one file per line with their `voices.json`.
 
 **Edit** opens a line again, with all its takes to compare, extra directions for the actor, language, speed, pitch, volume and pause. A line that
@@ -120,6 +121,12 @@ changed after its recording says so.
 
 **Extra directions** are labels: open the field and choose from the suggestions, such as tired, smiling or as if telling a secret, or type your own
 and press Enter. The same field is on the page of each voice.
+
+### Ban what sounds bad
+
+**Sounds bad** does more than delete. The voice remembers the settings of that take and stops using them for that tone: the next takes have a little less
+tone adherence and more polish, so they are slightly less theatrical and take slightly longer. The other tones do not change. **Undo** is right there, and
+**Banned takes** on the page of the voice lists them all, to listen again or to lift the ban. Up to 200 bans are kept for each voice.
 
 ### Write the script elsewhere, or let an AI assistant write it
 

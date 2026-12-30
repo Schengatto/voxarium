@@ -150,8 +150,6 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .project{display:grid;gap:.35rem;align-content:start;text-align:left;background:var(--foglio);border-radius:10px;padding:1.1rem 1.2rem}
 .project>b{font:650 1.2rem/1.25 Copione,Georgia,serif}.project:hover{box-shadow:inset 0 0 0 2px var(--oro)}
 .about{white-space:pre-line;overflow-wrap:anywhere}.project .about{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.troupe{display:flex;gap:.4rem;align-items:end;flex-wrap:wrap;min-height:4.4rem}.troupe .figura{width:52px;height:66px}
-.member{display:grid;justify-items:center;gap:.15rem;padding:.2rem;border-radius:8px}.member small{color:var(--tenue);max-width:5.5rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .projectform{display:grid;gap:1.2rem}
 .actors{display:grid;grid-template-columns:repeat(auto-fill,minmax(8.6rem,1fr));gap:.8rem}
 .actorbox{display:grid;gap:.4rem;justify-items:center;align-content:start}
@@ -211,7 +209,14 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 @media(max-width:940px){#recita.gruppo{width:calc(100vw - 1rem);margin-left:calc((100vw - 1rem)/-2);height:330px}#recita.gruppo .attore{transform:translateX(-50%) scale(.68)}#recita.gruppo .attore.speaks{transform:translateX(-50%) scale(.78)}#recita.gruppo .nuvola{width:66%}}
 
 /* The script as a file */
-.projecttools{display:grid;gap:.2rem;justify-items:end}.projecttools .fila{gap:.1rem}
 .scriptfile{max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;margin:0}
 .unknown{display:grid;gap:.4rem}.unknown:empty{display:none}.unknown p{margin:0}
-@media(max-width:700px){.projecttools{justify-items:start}}
+
+/* Project page: who is on stage, how many takes, and the bans */
+.project-head{align-items:start}.project-head>div:first-child{flex:1;min-width:min(100%,18rem)}.project-head .fila{gap:.5rem}
+.speaking{margin:.45rem 0 0;color:var(--tenue)}.speaking b{color:var(--v);font-weight:650}
+.howmany{display:flex;align-items:center;gap:.6rem;font-weight:600}.howmany select.breve{width:4.6rem;min-width:0}
+.battuta .take{width:min(20.5rem,100%);grid-template-columns:1fr auto auto auto;column-gap:.1rem}.take .inuse{font-size:.92rem;padding:.15rem .45rem}.take .ban{color:var(--tenue)}
+.justbanned{flex-basis:100%;margin:0}
+.bans{list-style:none;margin:0;padding:0;display:grid}.ban-row{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr) auto;gap:.4rem 1.4rem;align-items:center;padding:1rem 0;border-top:1.5px solid var(--riga)}.ban-row p{margin:0}.ban-row .tratto{height:46px}
+@media(max-width:700px){.ban-row{grid-template-columns:1fr}.ban-row .bordo{justify-self:start}}

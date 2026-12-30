@@ -48,7 +48,7 @@ pub fn scrivi(p: &Path, b: impl AsRef<[u8]>) -> Result<()> {
 pub fn leggi_json<T: DeserializeOwned>(p: &Path) -> Result<T> {
     Ok(serde_json::from_str(std::fs::read_to_string(p)?.trim_start_matches('\u{feff}'))?)
 }
-fn scrivi_json(p: &Path, v: &impl Serialize) -> Result<()> {
+pub fn scrivi_json(p: &Path, v: &impl Serialize) -> Result<()> {
     scrivi(p, serde_json::to_string_pretty(v)?)
 }
 
@@ -170,6 +170,11 @@ pub struct Take {
     pub file: String,
     pub firma: String,
     pub seme: u64,
+    /// The settings it was made with. Zero in takes from before they were noted down.
+    #[serde(default)]
+    pub cfg: f32,
+    #[serde(default)]
+    pub passi: usize,
     pub durata: f32,
     pub segno: Segno,
     #[serde(default)]
@@ -298,6 +303,7 @@ pub struct App {
     coda: Mutex<VecDeque<Compito>>,
     /// What each waiting or running job still has to make, in order: `line/project/id`, `tone/voice/language/tone`.
     work: Mutex<Vec<(u64, String)>>,
+    pub ban_lock: Mutex<()>,
     sveglia: Condvar,
     ferma: AtomicBool,
     contatore: AtomicU64,
@@ -347,6 +353,7 @@ impl App {
             cambio: Condvar::new(),
             coda: Mutex::default(),
             work: Mutex::default(),
+            ban_lock: Mutex::default(),
             sveglia: Condvar::new(),
             ferma: AtomicBool::new(false),
             contatore: AtomicU64::new(1),
@@ -871,19 +878,20 @@ impl App {
         if x.tuning.seed.is_none() {
             l.seme = seme.unwrap_or(l.seme);
         }
-        let seme = l.seme;
+        self.avoid_bans(voce, tono, false, &mut l);
+        let used = (l.seme, l.cfg, l.passi);
         self.recita(l)?;
-        self.registra_provino(voce, tono, &x.lingua, testo, seme, &x.tuning)
+        self.registra_provino(voce, tono, &x.lingua, testo, used, &x.tuning)
     }
     /// Finishes the raw recording of a tone and writes it in the index of the auditions.
-    fn registra_provino(&self, voce: &str, tono: &str, lingua: &str, testo: &str, seme: u64, t: &Tuning) -> Result<()> {
+    fn registra_provino(&self, voce: &str, tono: &str, lingua: &str, testo: &str, (seme, cfg, passi): (u64, f32, usize), t: &Tuning) -> Result<()> {
         let d = self.cartella_voce(voce)?.join("provini");
         let k = impronta(&format!("{tono}/{lingua}"));
         let y = audio::rifinisci(&d.join(format!("{k}.raw.wav")), finitura(t, tono))?;
         scrivi(&d.join(format!("{k}.wav")), audio::wav(&y, audio::SR)?)?;
         let mut i = self.provini(voce);
         i[&k] = json!({"tono": tono, "lingua": lingua, "testo": testo, "durata": y.len() as f32 / audio::SR as f32,
-            "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme});
+            "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme, "adherence": cfg, "steps": passi});
         scrivi_json(&d.join("indice.json"), &i)
     }
     /// A quick take becomes the audition of a tone, and its settings become those of the tone.
@@ -897,7 +905,7 @@ impl App {
         std::fs::create_dir_all(&d)?;
         std::fs::copy(f.with_extension("raw.wav"), d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))
             .context(tr!("Questa prova non c'è più: registrane un'altra.", "This take is no longer there: record another one."))?;
-        self.registra_provino(voce, tono, &lingua, testo, seme, &t)?;
+        self.registra_provino(voce, tono, &lingua, testo, (seme, t.adherence, t.steps), &t)?;
         self.cambiato();
         Ok(())
     }
@@ -1088,11 +1096,11 @@ impl App {
             if x.voce.is_none() {
                 bail!(tr!("Scegli una voce per la battuta «{}».", "Choose a voice for the line “{}”.", r.testo.chars().take(40).collect::<String>()));
             }
-            piano.push((r.id.clone(), x));
+            piano.push((r.id.clone(), r.tono.clone(), x));
         }
         self.vedi(|v| v.totale = piano.len() * o.take);
         let mut nuovi = Vec::new();
-        for (id, x) in &piano {
+        for (id, tone, x) in &piano {
             for k in 0..o.take {
                 if self.fermato() {
                     return Ok(());
@@ -1100,14 +1108,19 @@ impl App {
                 self.vedi(|v| v.ora = id.clone());
                 let file = format!("{id}_{:06x}.wav", fastrand::u32(..1 << 24));
                 let f = self.cartella_progetto(p)?.join("take").join(&file);
-                let l = x.lavoro(&f, k as u64);
-                let seme = l.seme;
+                let mut l = x.lavoro(&f, k as u64);
+                if let Some(v) = &x.voce {
+                    self.avoid_bans(&v.nome, tone, false, &mut l);
+                }
+                let (seme, cfg, passi) = (l.seme, l.cfg, l.passi);
                 self.recita(l)?;
                 let a = audio::rifila(&audio::leggi(&f)?);
                 let t = Take {
                     file: file.clone(),
                     firma: x.firma.clone(),
                     seme,
+                    cfg,
+                    passi,
                     durata: a.len() as f32 / audio::SR as f32,
                     segno: audio::segno(&a, 64),
                     errore: None,
@@ -1250,7 +1263,7 @@ impl Pronta {
 }
 
 /// Il suono della voce, a cui la singola battuta aggiunge il suo.
-fn finitura(t: &Tuning, tono: &str) -> Finitura {
+pub fn finitura(t: &Tuning, tono: &str) -> Finitura {
     Finitura { volume: t.volume + if tono == "sussurrato" { -5.0 } else { 0.0 }, suono: t.sound, ..Default::default() }
 }
 

@@ -45,6 +45,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/models.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/models.js")) }))
         .route("/directions.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/directions.js")) }))
         .route("/script.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/script.js")) }))
+        .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
         .route("/sample.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/sample.js")) }))
@@ -60,6 +61,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/ascolta/{p}/{riga}/{file}", get(ascolta))
         .route("/voce/{v}/{f}", get(voce))
         .route("/prova/{f}", get(prova))
+        .route("/ban/{v}/{id}", get(hear_ban))
         .route("/montaggio/{p}/{f}", get(montaggio))
         .route("/preview/{voice}", get(preview))
         .route("/export/{project}", get(export))
@@ -139,7 +141,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 30] = ["stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+const DALLA_RETE: [&str; 32] = ["ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -296,6 +298,9 @@ async fn voce(State((app, _, _)): A, P((v, f)): P<(String, String)>, h: HeaderMa
         Ok((audio::wav(&x, audio::SR)?, WAV))
     });
     suona(r.await, &h)
+}
+async fn hear_ban(State((app, _, _)): A, P((v, id)): P<(String, String)>, h: HeaderMap) -> Response {
+    suona(blocca(move || Ok((app.hear_ban(&v, &id)?, WAV))).await, &h)
 }
 async fn prova(P(f): P<String>, h: HeaderMap) -> Response {
     let r = blocca(move || Ok((std::fs::read(dati().join("prove").join(format!("{}.wav", nome_valido(&f)?)))?, WAV)));
@@ -561,7 +566,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             "outputs": Profiles::load(),
             "modello": app.modello().map(|m| json!({"id": m.id, "name": m.name, "can": m.can, "languages": m.languages, "voices": m.voices})),
             "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
-            "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
+            "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j["bans"] = json!(app.bans(&v.nome)); for b in j["bans"].as_array_mut().into_iter().flatten() { b.as_object_mut().map(|b| b.remove("from")); } j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
             "progetti": app.progetti(), "projects": app.projects(), "impostazioni": &*app.impostazioni.lock().unwrap(),
@@ -840,13 +845,17 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             if x.detto.is_empty() {
                 bail!(tr!("Scrivi che cosa deve dire.", "Type what it should say."));
             }
+            let exact = !c["tuning"].is_null();
             let id = format!("p{:08x}", fastrand::u32(..));
             let i2 = id.clone();
             app.accoda(tr!("Prova al volo", "Quick take"), move |app| {
                 app.vedi(|v| (v.totale, v.ora) = (1, i2.clone()));
                 let f = dati().join("prove").join(format!("{i2}.wav"));
                 let grezzo = f.with_extension("raw.wav");
-                let l = x.lavoro(&grezzo, 0);
+                let mut l = x.lavoro(&grezzo, 0);
+                if let Some(v) = &x.voce {
+                    app.avoid_bans(&v.nome, &tono, exact, &mut l);
+                }
                 let seme = l.seme;
                 app.recita(l)?;
                 let y = audio::rifinisci(&grezzo, x.finitura(&tono))?;
@@ -999,6 +1008,18 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             })?;
             Ok(serde_json::to_value(app.vista_progetto(p)?)?)
         }
+        "ban" => {
+            if !s(&c, "key").is_empty() {
+                return app.ban_sample(s(&c, "voce"), s(&c, "key"));
+            }
+            let mut r = app.ban_take(s(&c, "nome"), s(&c, "riga"), s(&c, "file"))?;
+            r["project"] = serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)?;
+            Ok(r)
+        }
+        "unban" => {
+            app.unban(s(&c, "voce"), s(&c, "id"), c["restore"] == true)?;
+            Ok(if s(&c, "nome").is_empty() { json!({}) } else { serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)? })
+        }
         "monta" => app.monta(s(&c, "nome")),
 
         // ---------------------------------------------------- usate dal server MCP
@@ -1114,7 +1135,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             bail!(tr!("Massimo 5000 caratteri per battuta.", "5000 characters per line at most."));
         }
         let id = nome_valido(s(b, "id")).with_context(|| format!("id «{}»", s(b, "id")))?;
-        if piano.iter().any(|(i, ..): &(String, _, _, _, _)| i.eq_ignore_ascii_case(&id)) {
+        if piano.iter().any(|(i, ..): &(String, _, _, _, _, _)| i.eq_ignore_ascii_case(&id)) {
             bail!(tr!("L'id «{id}» è ripetuto.", "The id “{id}” is repeated."));
         }
         let scelta = |k: &str| [s(b, k), s(&c, k)].into_iter().find(|v| !v.is_empty()).unwrap_or("").to_string();
@@ -1146,7 +1167,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             lufs: out.voice_loudness(), picco: out.peak, ..x.finitura(&tono)
         };
         let firma = impronta(&json!([x.firma, f, Output { name: String::new(), ..out.clone() }, "marked"]).to_string());
-        piano.push((id, x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
+        piano.push((id, tono.clone(), x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
     }
     let indice = cartella.join("voices.json");
     let vecchio = match crate::network::own_index(&indice) {
@@ -1167,11 +1188,12 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let titolo = if n == 1 { "Claude: una battuta".to_string() } else { tr!("Claude: {n} battute", "Claude: {n} lines") };
     // L'esito va registrato prima che il lavoro possa partire.
     let mut esiti = app.esiti.lock().unwrap();
+    let exact = o.adherence.is_some() || o.steps.is_some();
     let id = app.accoda(titolo, move |app| {
         app.vedi(|v| v.totale = n);
         let mio = app.corrente();
         let mut indice_nuovo = vecchio;
-        for (id, x, f, firma, mut nota) in piano {
+        for (id, tone, x, f, firma, mut nota) in piano {
             if app.fermato() {
                 bail!(tr!("Interrotto.", "Stopped."));
             }
@@ -1190,6 +1212,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                     if x.tuning.seed.is_none() {
                         l.seme = base + k;
                     }
+                    app.avoid_bans(&x.voce.as_ref().unwrap().nome, &tone, exact, &mut l);
                     app.recita(l)?;
                     let grezzo = audio::leggi(&tmp)?;
                     let _ = std::fs::remove_file(&tmp);
