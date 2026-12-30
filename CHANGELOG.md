@@ -14,10 +14,15 @@ uses [Semantic Versioning](https://semver.org/).
 - **Pronunciation.** Under a line, Voxarium asks about words that are written alike and said in two ways, such as *principi* or *read*, and one tap writes the right one. It holds a
   dictionary of 126,000 English words and one of Italian stress: when the word check hears a wrong word, **Help the pronunciation** writes how it is said, and agents get that on
   their second attempt. In English you can write the sounds after a word, as in `read{R EH1 D}`; VoxCPM2 follows them.
+- **Dictionaries you can change.** **Settings**, **Tones and pronunciations** now has the words and sounds of Italian, English, French, Spanish and German, 474,000 in all. You search a word,
+  correct its sounds or say how to read it, or download the whole dictionary as a text file, edit it and load it back. The other 25 languages start empty, ready for your words.
+- **Credits.** **Settings**, **Terms and privacy** names who had the idea of Voxarium and who contributes to it, from GitHub.
 - Agents must say which reading they mean before those words are recorded, and look up the others with the new tool `check_pronunciation`.
 
 ### Changed
 
+- **Output weighs the real file.** The size is that of a test file made again after every change, compared with the one before, instead of an estimate that ignored most settings. **Listen with
+  these settings** plays that very file, and starts again by itself when you change something. Each card says whether it changes the size or only the sound.
 - **You direct the tones.** The page that remakes a tone is new. You say what should change with six controls in plain words, energy, pace, acting, warmth, strength and
   intonation, with quick notes that move them, or in your own words. You choose how many takes to record, compare them with the one in use, keep one or start again from
   it, staying close to it or not. Touches to the sound are apart, and are heard at once on every take. Before, three automatic variants were always the same, and the buttons at the top only changed the sound.

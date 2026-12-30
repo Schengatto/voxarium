@@ -243,7 +243,7 @@ fn lettere(t: &str) -> Vec<char> {
 /// Tasso di errore sulle lettere: 0 = identico. Tollera parole unite o spezzate.
 pub fn errore(atteso: &str, sentito: &str, lingua: &str) -> f32 {
     // Pronunciations written after a word are not part of it. One alone stands for a word nobody can compare.
-    static NOTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[A-Z0-9 ]+\}").unwrap());
+    static NOTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[^{}]+\}").unwrap());
     let atteso = &*NOTES.replace_all(atteso, "");
     let altre = |t: &str| t.to_lowercase().chars().filter(|c| c.is_alphanumeric()).collect::<Vec<_>>();
     let (a, b) = if lingua == "it" { (lettere(atteso), lettere(sentito)) } else { (altre(atteso), altre(sentito)) };

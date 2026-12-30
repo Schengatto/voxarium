@@ -1081,7 +1081,9 @@ impl App {
         // Una parentesi chiuderebbe in anticipo l'indicazione.
         let guida = guida.replace(['(', ')'], " ");
         let lingua = if lingua.is_empty() { v.as_ref().map_or("it", |v| &v.lingua) } else { lingua }.to_string();
-        let detto = testo::prepara(testo, &lingua, cx.pronunce.get(&lingua).map_or(&[], Vec::as_slice));
+        // The words of the user first: numbers and acronyms are written out afterwards, and would hide them.
+        let own = cx.own.entry(lingua.clone()).or_insert_with(|| crate::dictionary::own(&lingua));
+        let detto = testo::prepara(&crate::dictionary::apply(testo, &lingua, own), &lingua, cx.pronunce.get(&lingua).map_or(&[], Vec::as_slice));
         let rif = self.cartella_voce(voce).map(|d| d.join("riferimento.wav")).unwrap_or_default();
         let id_voce = v.as_ref().map(|v| impronta(&format!("{:?}{}", rif.metadata().map(|m| m.len()).ok(), v.testo) as &str) + &impronta(&format!("{:?}", v.segno.y)));
         let (cfg, passi) = (o.adherence.unwrap_or(t.adherence), o.steps.unwrap_or(t.steps));
@@ -1094,7 +1096,7 @@ impl App {
     }
     pub fn contesto(&self) -> Contesto {
         let model = Some(self.impostazioni.lock().unwrap().model.clone()).filter(|m| !m.is_empty() && m != FULL);
-        Contesto { voci: HashMap::new(), toni: self.toni(), pronunce: self.pronunce(), model }
+        Contesto { voci: HashMap::new(), toni: self.toni(), pronunce: self.pronunce(), own: HashMap::new(), model }
     }
 
     // -------------------------------------------------------- progetti
@@ -1323,6 +1325,8 @@ pub struct Contesto {
     pub voci: HashMap<String, Option<Voce>>,
     pub toni: Map<String, Value>,
     pub pronunce: HashMap<String, Vec<(String, String)>>,
+    /// The words of the user in the dictionaries, by language.
+    pub own: HashMap<String, crate::dictionary::Own>,
     pub model: Option<String>,
 }
 fn slot_key(m: &Model, language: &str) -> String {

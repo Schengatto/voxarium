@@ -188,23 +188,49 @@ const lossy = o => ['mp3', 'opus', 'ogg'].includes(o.format);
 const perMinute = o => lossy(o) ? o.bitrate * 7500 * (o.format === 'ogg' ? .92 : 1.02) : (o.format === 'opus' ? 48000 : o.sample_rate) * o.channels * o.bits / 8 * 60 * (o.format === 'flac' ? .5 : 1);
 const weight = b => b >= 1e6 ? num(b / 1e6, 1) + ' MB' : num(b / 1e3, b < 1e4 ? 1 : 0) + ' KB';
 const summary = o => FORMATS()[o.format][0] + (lossy(o) ? `, ${o.bitrate} kb/s` : `, ${o.bits} bit`) + (o.format === 'opus' ? '' : `, ${num(o.sample_rate / 1000, o.sample_rate % 1000 ? 1 : 0)} kHz`) + (o.channels === 2 ? ', stereo' : '');
-let outDraft = null, outIndex = 0;
+let outDraft = null, outIndex = 0, outVoice = null;
+/* The sample as a file, made again after every change: what is weighed is what is heard. `was` is the file before the change. */
+const outFile = { key: '', made: null, was: null, turn: 0, wait: 0 };
+const outKey = (o, voice) => voice + JSON.stringify({ ...o, name: '' });
+const kilobytes = b => b < 1e6 ? num(b / 1e3, 1) + ' KB' : num(b / 1e6, 2) + ' MB';
 
 function viewOutput() {
   outDraft ??= structuredClone(T.outputs); outIndex = Math.min(outIndex, outDraft.outputs.length - 1);
   const d = outDraft, o = d.outputs[outIndex], F = FORMATS(), redraw = () => { const y = $('#palco').scrollTop; disegna(); $('#palco').scrollTop = y };
   const list = el('div', { class: 'profiles' }), size = el('div', { class: 'size' }), bar = el('div', { class: 'savebar' });
-  const heaviest = 48000 * 2 * 60;
+  const heaviest = 48000 * 2 * 60, room = b => _(`In 10 MB stanno circa ${num(1e7 / b, b < heaviest * .9 ? 0 : 1)} minuti.`, `10 MB hold about ${num(1e7 / b, b < heaviest * .9 ? 0 : 1)} minutes.`);
+  const meter = b => el('div', { class: 'meter' }, el('i', { style: `width:${Math.max(1, Math.min(100, b / heaviest * 100))}%` }));
+  const guess = () => { const b = perMinute(o); metti(size, el('b', {}, weight(b)), el('span', {}, _('stimati per un minuto di voce', 'estimated for one minute of speech')), meter(b), el('p', { class: 'aiuto' }, room(b))) };
+  const show = () => {
+    const m = outFile.made, w = outFile.was, b = m.bytes / m.seconds * 60, diff = w && w.voice === m.voice ? m.bytes - w.bytes : null; size.classList.remove('busy');
+    metti(size, el('b', {}, kilobytes(m.bytes)), el('span', {}, _(`il file di prova, ${num(m.seconds, 1)} secondi`, `the test file, ${num(m.seconds, 1)} seconds`)),
+      diff === null ? null : el('span', { class: 'change' }, Math.abs(diff) < Math.max(60, m.bytes * .002) ? _('Stesso peso di prima: è cambiato solo il suono.', 'Same size as before: only the sound changed.') : diff > 0 ? _(`${kilobytes(diff)} più di prima (${kilobytes(w.bytes)}).`, `${kilobytes(diff)} more than before (${kilobytes(w.bytes)}).`) : _(`${kilobytes(-diff)} meno di prima (${kilobytes(w.bytes)}).`, `${kilobytes(-diff)} less than before (${kilobytes(w.bytes)}).`)),
+      meter(b), el('p', { class: 'aiuto' }, _(`Circa ${weight(b)} al minuto. `, `About ${weight(b)} a minute. `) + room(b)));
+  };
+  /* Changes in a row make one file; if the sample was playing, it starts again with the new settings. */
+  const measure = () => {
+    const voice = who.value, key = outKey(o, voice); if (outFile.key === key) { if (outFile.made?.key === key) show(); return }
+    outFile.key = key; const turn = ++outFile.turn, again = quale === listen; if (again) zitto(); if (outFile.made) show(); else guess(); size.classList.add('busy'); listen.disabled = true; clearTimeout(outFile.wait);
+    outFile.replay ||= again; outFile.wait = setTimeout(async () => {
+      try {
+        const r = await fetch(`/preview/${encodeURIComponent(voice)}?output=${encodeURIComponent(JSON.stringify(o))}`); if (!r.ok) throw Error(await r.text());
+        const f = await r.blob(); if (turn !== outFile.turn) return;
+        if (outFile.was) URL.revokeObjectURL(outFile.was.url); outFile.was = outFile.made; outFile.made = { key, voice, bytes: f.size, seconds: +r.headers.get('x-seconds'), url: URL.createObjectURL(f) };
+        if (!size.isConnected) { outFile.replay = false; return }
+        show(); listen.disabled = false; if (outFile.replay) { outFile.replay = false; suona(listen, outFile.made.url) }
+      } catch (e) { if (turn !== outFile.turn) return; outFile.key = ''; outFile.replay = false; if (size.isConnected) { guess(); listen.disabled = false; avvisa(e.message) } }
+    }, 300);
+  };
   const refresh = () => {
-    metti(list, d.outputs.map((p, i) => el('button', { type: 'button', 'aria-pressed': String(i === outIndex), onclick: () => { outIndex = i; zitto(); redraw() } }, el('b', {}, p.name || _('Senza nome', 'No name')), el('span', {}, summary(p)), el('small', {}, weight(perMinute(p)) + _(' al minuto', ' a minute') + (p.name === d.default ? _(', predefinito', ', default') : '')))),
+    metti(list, d.outputs.map((p, i) => el('button', { type: 'button', 'aria-pressed': String(i === outIndex), onclick: () => { outIndex = i; zitto(); redraw() } }, el('b', {}, p.name || _('Senza nome', 'No name')), el('span', {}, summary(p)), el('small', {}, _('circa ', 'about ') + weight(perMinute(p)) + _(' al minuto', ' a minute') + (p.name === d.default ? _(', predefinito', ', default') : '')))),
       el('button', { type: 'button', class: 'new', onclick: () => { d.outputs.push({ ...structuredClone(o), name: unique(o.name) }); outIndex = d.outputs.length - 1; redraw() } }, _('+ Copia questo profilo', '+ Copy this profile')));
-    const b = perMinute(o); metti(size, el('b', {}, weight(b)), el('span', {}, _('per un minuto di voce', 'for one minute of speech')), el('div', { class: 'meter' }, el('i', { style: `width:${Math.max(1, Math.min(100, b / heaviest * 100))}%` })), el('p', { class: 'aiuto' }, b < heaviest * .9 ? _(`${num(heaviest / b, 0)} volte più leggero di un WAV. In 10 MB stanno circa ${num(1e7 / b, 0)} minuti.`, `${num(heaviest / b, 0)} times smaller than a WAV. 10 MB hold about ${num(1e7 / b, 0)} minutes.`) : _(`In 10 MB stanno circa ${num(1e7 / b, 1)} minuti.`, `10 MB hold about ${num(1e7 / b, 1)} minutes.`)));
+    if (T.voci.length) measure(); else guess();
     const dirty = JSON.stringify(d) !== JSON.stringify(T.outputs);
     metti(bar, el('span', { class: dirty ? null : 'aiuto' }, dirty ? _('Modifiche non salvate', 'Unsaved changes') : _('Profili salvati', 'Profiles saved')), dirty ? el('button', { class: 'bordo', onclick: () => { outDraft = null; redraw() } }, _('Annulla', 'Discard')) : null,
       el('button', { class: 'tasto', disabled: !dirty, onclick: prova(async () => { await api('save_outputs', d); outDraft = null; await carica(); redraw() }) }, _('Salva i profili', 'Save profiles')));
   };
   const unique = n => { let i = 2; while (d.outputs.some(p => p.name === `${n} ${i}`)) i++; return `${n} ${i}` };
-  const set = (key, v) => { o[key] = v; weighed.replaceChildren(); refresh() };
+  const set = (key, v) => { o[key] = v; refresh() };
   const seconds = v => num(v, 2) + ' s', k = {
     bitrate: { label: _('Bitrate', 'Bitrate'), min: o.format === 'opus' ? 8 : 32, max: o.format === 'opus' ? 128 : 192, step: o.format === 'opus' ? 2 : 8, base: { opus: 32, ogg: 72, mp3: 96 }[o.format], origin: 0, format: v => v + ' kb/s', ends: [_('File piccolo', 'Small file'), _('Suono migliore', 'Better sound')], words: o.format === 'opus' ? [[14, 'Si capisce tutto, suono da telefono.', 'Fully understandable, telephone sound.'], [22, 'Buono per app con molte frasi.', 'Good for apps with many lines.'], [40, 'Voce naturale: il miglior compromesso.', 'Natural voice: the best compromise.'], [128, 'Indistinguibile dall’originale.', 'Indistinguishable from the original.']] : [[48, 'Difetti udibili: meglio Opus, se puoi.', 'Audible artefacts: prefer Opus if you can.'], [72, 'Buono per la voce.', 'Good for speech.'], [112, 'Voce pulita: il miglior compromesso.', 'Clean voice: the best compromise.'], [192, 'Più di quanto serva alla sola voce.', 'More than speech alone needs.']] },
     loudness: { label: _('Volume percepito', 'Loudness'), min: -30, max: -9, step: 1, base: -16, origin: -30, format: v => v + ' LUFS', ends: [_('Piano', 'Quiet'), _('Forte', 'Loud')], words: [[-21, 'Televisione e radio (-23).', 'Television and radio (-23).'], [-18, 'Lascia spazio a musica ed effetti.', 'Leaves room for music and effects.'], [-15, 'Podcast, siti e app (-16).', 'Podcasts, sites and apps (-16).'], [-12, 'Video per i social (-14).', 'Social media videos (-14).'], [-9, 'Molto forte: perde dinamica.', 'Very loud: loses dynamics.']] },
@@ -215,25 +241,23 @@ function viewOutput() {
     fade_out: { label: _('Uscita graduale', 'Fade out'), min: 0, max: 2, step: .05, base: 0, format: seconds, ends: [_('Netta', 'Sharp'), _('Lenta', 'Slow')], words: [[0, 'Nessuna.', 'None.'], [2, 'La voce sfuma alla fine.', 'The voice fades at the end.']] },
   }, put = key => knob(k[key], o[key], x => set(key, x));
   const name = el('input', { value: o.name, maxLength: 40, 'aria-label': _('Nome del profilo', 'Profile name'), oninput: () => { if (d.default === o.name) d.default = name.value; set('name', name.value) } });
-  const weighed = el('p', { class: 'aiuto' }), who = scelta(T.voci.map(v => [v.nome, bello(v.nome)]), T.impostazioni.voce || T.voci[0]?.nome, { 'aria-label': _('Voce', 'Voice') });
-  const listen = el('button', { class: 'bordo', onclick: prova(async () => {
-    const r = await fetch(`/preview/${encodeURIComponent(who.value)}?output=${encodeURIComponent(JSON.stringify(o))}`); if (!r.ok) throw Error(await r.text());
-    const b = await r.blob(), u = URL.createObjectURL(b), a = new Audio(u); await new Promise(f => { a.onloadedmetadata = a.onerror = f }); const s = isFinite(a.duration) ? a.duration : 0;
-    weighed.textContent = _(`Peso reale: ${weight(b.size)}`, `Real size: ${weight(b.size)}`) + (s ? _(` per ${num(s, 1)} secondi (in WAV ${weight(s * 96000)}).`, ` for ${num(s, 1)} seconds (${weight(s * 96000)} as WAV).`) : '.'); suona(listen, u) }) }, _('Ascolta e pesa', 'Listen and weigh'));
+  const who = scelta(T.voci.map(v => [v.nome, bello(v.nome)]), T.voci.some(v => v.nome === outVoice) ? outVoice : T.impostazioni.voce || T.voci[0]?.nome, { 'aria-label': _('Voce', 'Voice'), onchange: () => { outVoice = who.value; measure() } });
+  const listen = el('button', { class: 'bordo hear', onclick: prova(async () => { if (outFile.made?.key === outKey(o, who.value)) suona(listen, outFile.made.url); else { outFile.replay = true; measure() } }) }, _('Ascolta con queste impostazioni', 'Listen with these settings'));
   listen.punto = () => {};
   refresh();
+  const affects = size => el('p', { class: 'aiuto' }, size ? _('Cambia il suono e il peso del file.', 'Changes the sound and the size of the file.') : _('Cambia come suona la voce, quasi mai il peso del file.', 'Changes how the voice sounds, hardly ever the size of the file.'));
   const box = (title, ...body) => el('section', { class: 'foglio shape' }, el('header', {}, el('h2', {}, title)), ...body);
   return [
     testata(_('Tracce di uscita', 'Output tracks'), _('Un profilo dice come diventano file le tue voci. Lo scegli nello Studio e gli agenti lo usano per nome.', 'A profile says how your voices become files. You choose it in the Studio, and agents use it by name.')), list,
     el('div', { class: 'shaping' }, el('div', { class: 'cards' },
-      box(_('Formato', 'Format'), el('div', { class: 'formats' }, Object.entries(F).map(([id, [n, tag, help]]) => el('button', { type: 'button', 'aria-pressed': String(o.format === id), onclick: () => { if (o.format === id) return; o.format = id; o.bitrate = { opus: 32, ogg: 72, mp3: 96 }[id] ?? o.bitrate; redraw() } }, el('b', {}, n), el('em', {}, tag), el('span', {}, help))))),
-      box(_('Qualità', 'Quality'), el('div', { class: 'knobs' }, lossy(o) ? put('bitrate') : field(_('Profondità', 'Bit depth'), segments([[16, '16 bit'], [24, '24 bit']], o.bits, x => set('bits', x), _('Profondità', 'Bit depth')), _('24 bit se poi lavorerai ancora l’audio, 16 bit se è finito.', '24 bit if you will edit the audio again, 16 bit if it is final.')),
+      box(_('Formato', 'Format'), affects(true), el('div', { class: 'formats' }, Object.entries(F).map(([id, [n, tag, help]]) => el('button', { type: 'button', 'aria-pressed': String(o.format === id), onclick: () => { if (o.format === id) return; o.format = id; o.bitrate = { opus: 32, ogg: 72, mp3: 96 }[id] ?? o.bitrate; outFile.replay = quale?.isConnected && quale.classList.contains('hear'); zitto(); redraw() } }, el('b', {}, n), el('em', {}, tag), el('span', {}, help))))),
+      box(_('Qualità', 'Quality'), affects(true), el('div', { class: 'knobs' }, lossy(o) ? put('bitrate') : field(_('Profondità', 'Bit depth'), segments([[16, '16 bit'], [24, '24 bit']], o.bits, x => set('bits', x), _('Profondità', 'Bit depth')), _('24 bit se poi lavorerai ancora l’audio, 16 bit se è finito.', '24 bit if you will edit the audio again, 16 bit if it is final.')),
         o.format === 'opus' ? check(_('Bitrate variabile', 'Variable bitrate'), _('Spende di più dove serve: meglio lasciarlo acceso. Spento, il peso è prevedibile.', 'Spends more where needed: best left on. Off, the size is predictable.'), o.variable, x => set('variable', x))
           : field(_('Frequenza di campionamento', 'Sample rate'), scelta([[8000, '8 kHz'], [16000, '16 kHz'], [22050, '22.05 kHz'], [24000, '24 kHz'], [32000, '32 kHz'], [44100, '44.1 kHz'], [48000, '48 kHz']], o.sample_rate, { onchange: e => set('sample_rate', +e.target.value) }), _('44.1 o 48 kHz per tutto. 24 kHz basta alla voce, 8 kHz per i centralini.', '44.1 or 48 kHz for everything. 24 kHz is enough for speech, 8 kHz for phone systems.')),
         field(_('Canali', 'Channels'), segments([[1, 'Mono'], [2, 'Stereo']], o.channels, x => set('channels', x), _('Canali', 'Channels')), _('Una voce è mono. Lo stereo ripete lo stesso suono e serve solo a chi lo richiede.', 'A voice is mono. Stereo repeats the same sound: use it only where it is required.')))),
-      box(_('Livello', 'Level'), el('div', { class: 'knobs' }, put('loudness'), put('peak'))),
-      box(_('Inizio e fine', 'Start and end'), el('div', { class: 'knobs' }, put('silence_before'), put('silence_after'), put('fade_in'), put('fade_out')))),
-      el('aside', { class: 'foglio listen' }, field(_('Nome del profilo', 'Profile name'), name), size, T.voci.length ? el('div', { class: 'test' }, who, listen, weighed) : null,
+      box(_('Livello', 'Level'), affects(false), el('div', { class: 'knobs' }, put('loudness'), put('peak'))),
+      box(_('Inizio e fine', 'Start and end'), el('p', { class: 'aiuto' }, _('I silenzi allungano il file e lo rendono un po’ più pesante. Entrata e uscita graduali cambiano solo il suono.', 'Silences make the file longer and a little heavier. Fades only change the sound.')), el('div', { class: 'knobs' }, put('silence_before'), put('silence_after'), put('fade_in'), put('fade_out')))),
+      el('aside', { class: 'foglio listen' }, field(_('Nome del profilo', 'Profile name'), name), size, T.voci.length ? el('div', { class: 'test' }, el('label', { class: 'campo' }, el('b', {}, _('Voce di prova', 'Test voice')), who), listen) : null,
         el('div', { class: 'fila' }, o.name === d.default ? el('p', { class: 'aiuto' }, _('Questo è il profilo predefinito.', 'This is the default profile.')) : el('button', { class: 'bordo', onclick: () => { d.default = o.name; redraw() } }, _('Usa come predefinito', 'Make default')),
           d.outputs.length > 1 ? el('button', { class: 'piano', onclick: () => { d.outputs.splice(outIndex, 1); if (!d.outputs.some(p => p.name === d.default)) d.default = d.outputs[0].name; outIndex = 0; redraw() } }, _('Elimina', 'Delete')) : null), bar))];
 }

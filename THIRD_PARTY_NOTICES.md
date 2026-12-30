@@ -37,6 +37,7 @@ The files in GGUF format are conversions published by [ggml-org](https://hugging
 |---|---|---|---|
 | [DeepFilterNet3](https://github.com/Rikorose/DeepFilterNet), through [deep-filter-rt](https://crates.io/crates/deep-filter-rt) | Hendrik Schröter and contributors | MIT or Apache-2.0 | Inside the program |
 | Kim Vocal 2, distributed with [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) | Kimberley Jensen | [MIT](https://github.com/KimberleyJensen/Mel-Band-Roformer-Vocal-Model/issues/18) | Downloaded when music is removed for the first time |
+| Italian, French, Spanish and German dictionaries, from Wiktionary through [WikiPron](https://github.com/CUNY-CL/wikipron) | Contributors to Wiktionary | [CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/) | `risorse/ipa.zip`, one pronunciation for each word and fewer symbols; built by `voice-text/ipa.py` |
 | [CMU Pronouncing Dictionary](https://github.com/cmusphinx/cmudict) | Carnegie Mellon University | BSD, with its text in the archive | `risorse/cmudict.zip`, without the alternative readings |
 
 ## Modified libraries, in `vendor/`

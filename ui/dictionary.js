@@ -1,0 +1,38 @@
+/* The dictionaries of the sounds of words: look one up, change it, or take the whole file away, edit it and bring it back. */
+let dictLanguage = null, dictQuery = '';
+function dictionaryPanel() {
+  dictLanguage ??= linguaPron; const box = el('div', { class: 'foglio dictionary' }), rows = el('div', { class: 'dictrows' }), state = el('p', { class: 'aiuto', role: 'status' }), can = gestisce(); let all = [], wait;
+  const now = () => all.find(x => x.language === dictLanguage) || { words: 0, own: 0 }, many = n => n.toLocaleString(EN ? 'en' : 'it');
+  const tell = () => { const x = now(); state.textContent = (x.words ? _(`${many(x.words)} parole con i loro suoni`, `${many(x.words)} words with their sounds`) : _('Ancora vuoto: aggiungi tu le parole', 'Still empty: add your own words')) + (x.own ? _(`. Cambiate o aggiunte da te: ${many(x.own)}.`, `. Changed or added by you: ${many(x.own)}.`) : '.') };
+  const refresh = async () => { all = await api('dictionaries'); tell(); buttons() };
+  const search = async () => {
+    const q = dictQuery, l = dictLanguage, found = await api('dictionary_find', { language: l, word: q }); if (q !== dictQuery || l !== dictLanguage) return;
+    metti(rows, !q.trim() ? (found.length ? el('b', {}, _('Le tue parole', 'Your words')) : null) : null, ...found.map(row), !q.trim() && !found.length ? el('p', { class: 'aiuto' }, _('Cerca una parola per vedere come suona, correggerla o aggiungerla.', 'Search for a word to see how it sounds, correct it or add it.')) : null);
+  };
+  const row = w => {
+    const s = el('input', { value: w.sounds, spellcheck: false, disabled: !can, placeholder: dictLanguage === 'en' ? 'HH AH0 L OW1' : 'IPA', 'aria-label': _('Suoni di ', 'Sounds of ') + w.word }), r = el('input', { value: w.read, spellcheck: false, disabled: !can, placeholder: _('facoltativo', 'optional'), 'aria-label': _('Come leggere ', 'How to read ') + w.word });
+    const save = el('button', { class: 'bordo', disabled: true, onclick: prova(async () => { await api('dictionary_keep', { language: dictLanguage, word: w.word, sounds: s.value, read: r.value }); await refresh(); await search() }) }, _('Salva', 'Save'));
+    s.oninput = r.oninput = () => save.disabled = s.value === w.sounds && r.value === w.read;
+    return el('div', { class: 'dictrow' + (w.own ? ' own' : '') }, el('div', { class: 'dictword' }, el('b', {}, w.word), el('small', {}, w.own ? _('cambiata da te', 'changed by you') : w.known ? '' : _('nuova', 'new'))), el('label', {}, el('small', {}, _('Suoni', 'Sounds')), s), el('label', {}, el('small', {}, _('Leggi come', 'Read as')), r),
+      can ? el('div', { class: 'fila' }, save, w.own ? el('button', { class: 'piano', onclick: prova(async () => { await api('dictionary_keep', { language: dictLanguage, word: w.word, sounds: '', read: '' }); await refresh(); await search() }) }, w.known ? _('Com’era', 'As it was') : _('Togli', 'Remove')) : null) : null);
+  };
+  const input = el('input', { type: 'search', value: dictQuery, placeholder: _('Cerca o aggiungi una parola', 'Search or add a word'), 'aria-label': _('Cerca o aggiungi una parola', 'Search or add a word'), oninput: () => { dictQuery = input.value; clearTimeout(wait); wait = setTimeout(prova(search), 250) } });
+  const language = scelta(lingue(), dictLanguage, { class: 'breve', 'aria-label': _('Lingua del vocabolario', 'Dictionary language'), onchange: prova(async () => { dictLanguage = language.value; hint(); tell(); buttons(); await search() }) });
+  const file = el('input', { type: 'file', accept: '.tsv,.txt,.csv', hidden: true, onchange: prova(async () => {
+    const f = file.files[0]; file.value = ''; if (!f) return; const r = await fetch('/dictionary/' + dictLanguage, { method: 'POST', body: f }), x = await r.json(); if (!r.ok) throw Error(x.errore); await refresh(); await search();
+    dialogo(_('Vocabolario caricato', 'Dictionary loaded'), [el('p', {}, x.changed || x.restored ? _(`Parole cambiate: ${many(x.changed)}. Tornate com’erano: ${many(x.restored)}.`, `Words changed: ${many(x.changed)}. Back as they were: ${many(x.restored)}.`) : _('Il file è uguale al vocabolario che hai già.', 'The file is the same as the dictionary you already have.'))], _('Va bene', 'OK')) }) });
+  const tools = el('div', { class: 'fila' }), buttons = () => metti(tools, el('button', { class: 'bordo', onclick: prova(() => saveFile('/dictionary/' + dictLanguage)) }, _('Scarica il file', 'Download the file')), can ? el('button', { class: 'bordo', onclick: () => file.click() }, _('Carica il file modificato', 'Load the edited file')) : null,
+    can && now().own ? el('button', { class: 'piano', onclick: () => conferma(_('Tornare al vocabolario di partenza?', 'Go back to the original dictionary?'), _('Si perdono tutte le parole cambiate o aggiunte da te in questa lingua. Se vuoi conservarle, prima scarica il file.', 'All the words you changed or added in this language are lost. To keep them, download the file first.'), _('Ripristina', 'Restore'), async () => { await api('dictionary_reset', { language: dictLanguage }); await refresh(); await search() }) }, _('Ripristina', 'Restore')) : null);
+  const help = el('p', { class: 'aiuto' }), hint = () => help.textContent = (dictLanguage === 'en' ? _('I suoni sono in simboli CMU, e VoxCPM2 li legge così come sono. ', 'Sounds are CMU symbols, and VoxCPM2 reads them as they are. ') : dictLanguage === 'it' ? _('Dei suoni conta l’accento ˈ, che viene scritto sulla parola. ', 'What counts in the sounds is the stress ˈ, which is written on the word. ') : ['fr', 'es', 'de'].includes(dictLanguage) ? _('I modelli non leggono i simboli fonetici in questa lingua: Voxarium li trasforma in lettere. ', 'The models do not read phonetic symbols in this language: Voxarium turns them into letters. ') : _('In questa lingua conta solo «Leggi come». ', 'In this language only “Read as” counts. ')) + _('«Leggi come» sono lettere normali, da leggere al posto della parola. Quello che cambi tu vale sempre; le altre parole servono quando una esce male.', '“Read as” is ordinary letters, read in place of the word. What you change is always used; the other words help when one comes out wrong.');
+  hint(); refresh().catch(() => {}); search().catch(() => {});
+  box.append(el('div', { class: 'fila' }, el('div', { style: 'flex:1;min-width:15rem' }, el('h2', {}, _('Vocabolari', 'Dictionaries')), state), language), help, input, rows, tools, file); return box;
+}
+
+/* Who made Voxarium: the author, then whoever contributes on GitHub. */
+function credits() {
+  const link = (href, ...t) => el('a', { href, target: '_blank', rel: 'noopener noreferrer' }, ...t), list = el('ol', { class: 'people' });
+  const show = l => list.replaceChildren(...l.map((n, i) => el('li', {}, el('span', { class: 'initial', 'aria-hidden': 'true' }, (i ? n : 'E')[0].toUpperCase()), el('span', {}, link('https://github.com/' + n, i ? n : 'Enrico Schintu'), el('small', {}, i ? _('Ha contribuito', 'Contributor') : _('Ideatore e autore', 'Creator and author'))))));
+  show(['Schengatto']); api('credits').then(show).catch(() => {});
+  return el('div', { class: 'foglio creditsbox' }, el('p', {}, _('Creato da un’idea di ', 'Created from an idea by '), link('https://enricoschintu.com/', 'Enrico Schintu')), el('h2', {}, 'Credits'), list,
+    el('p', { class: 'aiuto' }, _('L’elenco viene da ', 'The list comes from '), link('https://github.com/Schengatto/voxarium/graphs/contributors', 'GitHub'), _(' e si aggiorna con il controllo degli aggiornamenti. I modelli e le librerie usati sono in «Componenti di terzi».', ' and is refreshed with the check for updates. The models and libraries used are in “Third-party components”.')));
+}

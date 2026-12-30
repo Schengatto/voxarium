@@ -63,7 +63,10 @@ pub fn avvia(after_update: bool) -> Result<()> {
         riposa(&stato, RIPOSO);
         if Instant::now() > next_check && update::reachable() && stato.impostazioni.lock().unwrap().check_updates {
             next_check = Instant::now() + Duration::from_secs(24 * 3600);
-            std::thread::spawn(update::check);
+            std::thread::spawn(|| {
+                update::check();
+                let _ = update::contributors();
+            });
             let a = stato.clone();
             std::thread::spawn(move || match crate::catalog::refresh() {
                 Ok(v) if !v.is_empty() => {

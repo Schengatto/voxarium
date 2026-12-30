@@ -9,6 +9,7 @@ mod catalog;
 mod clean;
 mod condividi;
 mod demone;
+mod dictionary;
 mod engine;
 mod firewall;
 mod hardware;

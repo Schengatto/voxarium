@@ -1,5 +1,5 @@
 /* Words that are written alike and said in two ways: under the text being written, one tap says which one is meant. */
-const plainWords = t => (t || '').replace(/\{[A-Z0-9 ]+\}/g, '');
+const plainWords = t => (t || '').replace(/([\p{L}\p{M}\d])\{[^{}]+\}/gu, '$1').replace(/\{[A-Z0-9 ]*[012][A-Z0-9 ]*\}/g, '');
 const wordHints = (area, language) => {
   const box = el('div', { class: 'doubts', role: 'status', hidden: true }); let wait, last = '';
   const look = async () => {

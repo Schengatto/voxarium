@@ -117,6 +117,27 @@ Studio you can add an extra direction to a single line, such as "tired but amuse
 - When the word check finds a wrong word, **Help the pronunciation** next to the take writes how it is said and records again.
 - Names and acronyms that come back often go in **Settings**, **Tones and pronunciations**.
 
+### Dictionaries
+
+**Settings**, **Tones and pronunciations**, **Dictionaries** holds the sounds of 77,900 Italian words, 125,900 English, 85,500 French, 132,200 Spanish and 52,600 German. The other
+languages Voxarium speaks start empty, and take your words in the same way.
+
+- **One word**: search for it, correct **Sounds** or write **Read as** in ordinary letters, and save. **As it was** brings back the original.
+- **Many words**: **Download the file**, change it in a text editor or a spreadsheet, and **Load the edited file**. It has three columns separated by tabs: word, sounds, read as. A file with only
+  your lines works too, and if a line is wrong nothing changes and Voxarium says which one.
+- What you change is always used, in the Studio and by agents. The other words help only when one comes out wrong.
+
+What the models do with the sounds depends on the language:
+
+| Language | Sounds | What reaches the model |
+|---|---|---|
+| English | CMU symbols | The sounds themselves, which VoxCPM2 reads |
+| Italian | IPA | The stress, as a written accent |
+| French, Spanish, German | IPA | Letters that sound like it: no model here reads phonetic symbols in these languages |
+| The others | A note for you | Only **Read as** |
+
+Lines spoken with an instant voice do not use your changes.
+
 ## Trace and spectrum
 
 A switch at the top of the pages changes how recordings are drawn. The **trace** follows the performance: the line rises with the pitch of the
@@ -198,6 +219,9 @@ This feature is experimental: its sound is still being judged, and the training 
 An instant voice speaks one language, Italian for now, and has one tone, the neutral one of the voice it learned from.
 
 ## Output tracks
+
+The size on the page is that of a real file: Voxarium makes the sample of the voice you choose again after every change, weighs it and compares it with the one before. **Listen with these
+settings** plays that same file. Format, bitrate, bit depth, sample rate and channels change the size; silences change it a little; loudness, peak and fades change only the sound.
 
 An output profile says how files are written. **Output** has eight to start from, and you can change them or add your own. The Studio and the
 agents use the default one unless you choose another.
@@ -383,7 +407,7 @@ Voxarium follows [Semantic Versioning](https://semver.org/). The version is alwa
 **Check for updates** under it. **Settings**, **General** and `voxarium --version` also show the commit it was built from, and the
 [changelog](../CHANGELOG.md) lists what changed.
 
-Once a day the service asks GitHub whether there is a newer version. GitHub sees your address, as with any site you visit, and nothing about your
+Once a day the service asks GitHub whether there is a newer version, and who contributes to the project, for the credits. GitHub sees your address, as with any site you visit, and nothing about your
 voices is sent. Turn the check off in **Settings** if you prefer.
 
 A new version is never installed on its own. When one is available a button appears under the menu: it shows what changed, then downloads the

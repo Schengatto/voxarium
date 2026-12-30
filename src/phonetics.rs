@@ -3,19 +3,10 @@
 //! understand: `prìncipi`.
 use regex::Regex;
 use serde_json::{Value, json};
-use std::collections::HashMap;
-use std::io::Read;
 use std::sync::LazyLock;
 use voice_text::accents;
 
-static NOTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([\p{L}'’-]*)\{([A-Z0-9 ]+)\}").unwrap());
-/// 126,000 words, from cmudict (BSD license, inside the archive).
-static ENGLISH: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
-    let mut t = String::new();
-    zip::ZipArchive::new(std::io::Cursor::new(include_bytes!("../risorse/cmudict.zip").as_slice())).unwrap().by_name("en.txt").unwrap().read_to_string(&mut t).unwrap();
-    // Corrections come last, and win.
-    t.lines().chain(["siobhan SH AH0 V AO1 N"]).filter_map(|l| l.split_once(' ')).map(|(w, p)| (w.into(), p.into())).collect()
-});
+static NOTES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([\p{L}\p{M}\d]+(?:['’\-.&][\p{L}\p{M}\d]+)*|)\{([^{}]+)\}").unwrap());
 /// Written alike, said in two ways.
 const TWO: &str = "read|R IY1 D|present: I read every day|R EH1 D|past: I read it yesterday
 lead|L IY1 D|to guide|L EH1 D|the metal
@@ -40,15 +31,24 @@ polish|P AA1 L IH0 SH|to shine|P OW1 L IH0 SH|from Poland";
 
 /// The text for whoever reads it.
 pub fn plain(text: &str) -> String {
-    NOTES.replace_all(text, "$1").into_owned()
+    NOTES.replace_all(text, |c: &regex::Captures| if c[1].is_empty() && !symbols(&c[2]) { c[0].to_string() } else { c[1].to_string() }).into_owned()
 }
 /// What the model receives.
 pub fn spoken(text: &str, follows: bool) -> String {
-    NOTES.replace_all(text, |c: &regex::Captures| if follows || c[1].is_empty() { if follows { format!("{{{}}}", c[2].trim()) } else { String::new() } } else { c[1].to_string() }).into_owned()
+    NOTES.replace_all(text, |c: &regex::Captures| match (symbols(&c[2]), c[1].is_empty()) {
+        (true, _) if follows => format!("{{{}}}", c[2].trim()),
+        (true, _) => c[1].to_string(),
+        // "oignon{ognon}": read it with these letters. Braces with no word before are part of the text.
+        (false, false) => c[2].to_string(),
+        (false, true) => c[0].to_string(),
+    }).into_owned()
 }
-fn known(word: &str) -> Option<&'static String> {
-    let w = word.to_lowercase().replace('’', "'");
-    ENGLISH.get(&w)
+/// "R EH1 D": sounds of the CMU dictionary, and not letters to read. At least one vowel with its stress number.
+fn symbols(t: &str) -> bool {
+    t.split_whitespace().all(|x| x.len() <= 3 && x.starts_with(|c: char| c.is_ascii_uppercase()) && x.chars().all(|c| c.is_ascii_uppercase() || "012".contains(c))) && t.contains(['0', '1', '2'])
+}
+fn known(word: &str) -> Option<String> {
+    crate::dictionary::own("en").get(&word.to_lowercase()).map(|e| e.sounds.clone()).filter(|s| !s.is_empty()).or_else(|| crate::dictionary::sounds("en", word).cloned())
 }
 
 /// Words that can be said in two ways and carry no sign of which one is meant.
@@ -72,7 +72,7 @@ pub fn doubts(text: &str, language: &str) -> Vec<Value> {
 pub fn correct(text: &str, heard: &str, language: &str) -> String {
     let flat = |t: &str| t.to_lowercase().chars().map(|c| match c { 'à' | 'á' => 'a', 'è' | 'é' => 'e', 'ì' | 'í' => 'i', 'ò' | 'ó' => 'o', 'ù' | 'ú' => 'u', '’' => '\'', c => c }).collect::<String>();
     let ears: std::collections::HashSet<String> = flat(heard).split(|c: char| !c.is_alphanumeric() && c != '\'').map(str::to_string).collect();
-    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}'’]+(\{[A-Z0-9 ]+\})?").unwrap());
+    static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{M}'’]+(\{[^{}]+\})?").unwrap());
     WORD.replace_all(text, |c: &regex::Captures| {
         let w = &c[0];
         if c.get(1).is_some() || w.chars().count() < 3 || ears.contains(&flat(w)) {
@@ -85,7 +85,7 @@ pub fn correct(text: &str, heard: &str, language: &str) -> String {
                 let cut = w.rfind(['\'', '’']).map_or(0, |i| i + w[i..].chars().next().unwrap().len_utf8());
                 accents::accented(&w[cut..]).map_or_else(|| w.to_string(), |a| format!("{}{a}", &w[..cut]))
             }
-            _ => w.to_string(),
+            l => crate::dictionary::sounds(l, w).and_then(|s| crate::dictionary::hint(l, w, &crate::dictionary::Entry { sounds: s.clone(), read: String::new() })).unwrap_or_else(|| w.to_string()),
         }
     }).into_owned()
 }
@@ -96,11 +96,13 @@ pub fn look_up(word: &str, language: &str) -> Value {
     if let Some(d) = d.first() {
         return json!({"word": word, "readings": d["options"]});
     }
-    let write = match language { "en" => known(word).map(|p| format!("{word}{{{p}}}")), "it" => accents::accented(word), _ => None };
+    let mine = crate::dictionary::own(language).get(&word.to_lowercase()).and_then(|e| crate::dictionary::hint(language, word, e));
+    let sounds = crate::dictionary::sounds(language, word).cloned();
+    let write = mine.or_else(|| match language { "en" => known(word).map(|p| format!("{word}{{{p}}}")), "it" => accents::accented(word), _ => None });
     match write {
-        Some(w) => json!({"word": word, "readings": [{"write": w}]}),
+        Some(w) => json!({"word": word, "sounds": sounds, "readings": [{"write": w}]}),
         None if language == "en" => json!({"word": word, "readings": [], "note": "Not in the dictionary. Write the sounds yourself after the word, in CMU symbols with stress numbers: Siobhan{SH AH0 V AO1 N}"}),
-        None => json!({"word": word, "readings": [], "note": "Nothing to add: the usual spelling is enough, or this language has no dictionary here."}),
+        None => json!({"word": word, "sounds": sounds, "readings": [], "note": "Write it as usual first. If it comes out wrong, put after it, in braces, letters that are read the right way in this language: oignon{ognon}"}),
     }
 }
 
@@ -112,7 +114,9 @@ mod tests {
         let t = "I read{R EH1 D} it to {SH AH0 V AO1 N}.";
         assert_eq!(spoken(t, true), "I {R EH1 D} it to {SH AH0 V AO1 N}.");
         assert_eq!(spoken(t, false), "I read it to .");
-        assert_eq!(spoken("Set {x} = {1}?", true), "Set {x} = {1}?".replace("{1}", "{1}"));
+        assert_eq!(spoken("Set {x} = {1}?", true), "Set {x} = {1}?");
+        assert_eq!(spoken("Un oignon{ognon}.", true), "Un ognon.");
+        assert_eq!((plain("Un oignon{ognon}, read{R EH1 D} {x}").as_str(), correct("Un oignon cru.", "un onion cru", "fr").as_str()), ("Un oignon, read {x}", "Un oignon{ognon} cru."));
     }
     #[test]
     fn a_wrong_word_gets_a_sign() {

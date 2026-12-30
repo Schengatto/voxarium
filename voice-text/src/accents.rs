@@ -94,6 +94,19 @@ pub fn accented(word: &str) -> Option<String> {
     Some(w.into_iter().collect())
 }
 
+/// The accent where a phonetic spelling says: "ˈ" stands before the stressed vowel.
+pub fn from_sounds(word: &str, sounds: &str) -> Option<String> {
+    let before = sounds.split_once('ˈ')?;
+    let n = before.0.chars().filter(|c| "aeiouɛɔ".contains(*c)).count();
+    let vowel = before.1.chars().find(|c| "aeiouɛɔ".contains(*c))?;
+    let low: Vec<char> = word.to_lowercase().chars().collect();
+    let at = italian::letters(&low, None).iter().filter(|x| "aeiouEO".contains(x.0)).map(|x| x.1).nth(n)?;
+    let mark = match vowel { 'a' => 'à', 'e' => 'é', 'ɛ' => 'è', 'i' => 'ì', 'o' => 'ó', 'ɔ' => 'ò', _ => 'ù' };
+    let mut w: Vec<char> = word.chars().collect();
+    w[at] = if w[at].is_uppercase() { mark.to_uppercase().next()? } else { mark };
+    Some(w.into_iter().collect())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -115,5 +128,8 @@ mod tests {
         }
         assert_eq!(accented("città"), None);
         assert_eq!(accented("casa"), None);
+        assert_eq!(from_sounds("Principi", "prˈintʃipi").as_deref(), Some("Prìncipi"));
+        assert_eq!(from_sounds("principi", "printʃˈipi").as_deref(), Some("princìpi"));
+        assert_eq!(from_sounds("pesca", "pˈɛska").as_deref(), Some("pèsca"));
     }
 }

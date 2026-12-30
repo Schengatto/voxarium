@@ -127,6 +127,22 @@ fn latest() -> Result<Option<(String, String)>> {
     Ok(Some((version.to_string(), v["body"].as_str().unwrap_or("").chars().take(8000).collect())))
 }
 
+/// Who wrote Voxarium, as GitHub counts it, with the daily check: programs that open requests by themselves are left out.
+pub fn contributors() -> Result<()> {
+    let base = test_server().unwrap_or_else(|| "https://api.github.com".into());
+    let v: Vec<serde_json::Value> = client().get(format!("{base}/repos/{REPOSITORY}/contributors?per_page=100")).header("Accept", "application/vnd.github+json").call()?
+        .body_mut().with_config().limit(1 << 20).read_json()?;
+    let good = |l: &str| !l.is_empty() && l.len() < 40 && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let people: Vec<&str> = v.iter().filter(|x| x["type"] == "User").filter_map(|x| x["login"].as_str()).filter(|l| good(l)).collect();
+    crate::app::scrivi_json(&crate::app::dati().join("contributors.json"), &people)
+}
+/// The author first, then the others from who did the most.
+pub fn credits() -> Vec<String> {
+    let author = REPOSITORY.split('/').next().unwrap().to_string();
+    let others: Vec<String> = crate::app::leggi_json(&crate::app::dati().join("contributors.json")).unwrap_or_default();
+    std::iter::once(author.clone()).chain(others.into_iter().filter(|l| *l != author)).collect()
+}
+
 /// Downloads, verifies and replaces the program, then hands over to the new version.
 pub fn install(app: &Arc<App>) -> Result<()> {
     let s = state();

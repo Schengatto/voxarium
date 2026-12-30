@@ -48,6 +48,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/engine.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/engine.js")) }))
         .route("/voices.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/voices.js")) }))
         .route("/words.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/words.js")) }))
+        .route("/dictionary.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/dictionary.js")) }))
         .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
@@ -65,6 +66,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/clona", post(clona))
         .route("/set", get(esporta_set))
         .route("/importa", post(importa_set))
+        .route("/dictionary/{l}", get(dictionary_file).post(dictionary_load))
         .route("/ascolta/{p}/{riga}/{file}", get(ascolta))
         .route("/voce/{v}/{f}", get(voce))
         .route("/prova/{f}", get(prova))
@@ -168,7 +170,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 35] = ["doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+const DALLA_RETE: [&str; 38] = ["credits", "dictionaries", "dictionary_find", "doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -388,11 +390,13 @@ async fn preview(State((app, _, _)): A, P(voice): P<String>, Query(q): Query<Has
         let (lufs, picco) = o.as_ref().map_or((-16.0, -1.0), |o| (o.voice_loudness(), o.peak));
         let x = audio::rifinisci(&source, audio::Finitura { volume: t.volume, suono: t.sound, lufs, picco, ..Default::default() })?;
         match o {
-            Some(o) => Ok((o.encode(&x)?, o.format.mime())),
-            None => Ok((audio::wav(&x, audio::SR)?, WAV)),
+            Some(o) => Ok(((o.encode(&x)?, o.format.mime()), o.frame(&x).len())),
+            None => Ok(((audio::wav(&x, audio::SR)?, WAV), x.len())),
         }
     });
-    suona(r.await, &h)
+    let r = r.await;
+    let seconds = r.as_ref().map_or(0.0, |(_, n)| *n as f64 / audio::SR as f64);
+    ([("x-seconds", format!("{seconds:.3}"))], suona(r.map(|(b, _)| b), &h)).into_response()
 }
 
 fn attachment(name: &str, mime: &'static str, b: Vec<u8>) -> Response {
@@ -564,6 +568,22 @@ async fn esporta_set(State((app, _, _)): A, Query(q): Query<HashMap<String, Stri
         }
         Err(e) => (StatusCode::BAD_REQUEST, format!("{e:#}")).into_response(),
     }
+}
+async fn dictionary_file(P(l): P<String>) -> Response {
+    match blocca(move || Ok((crate::dictionary::export(&l)?, l))).await {
+        Ok((t, l)) => ([(header::CONTENT_TYPE, "text/tab-separated-values; charset=utf-8".to_string()), (header::CONTENT_DISPOSITION, format!("attachment; filename*=UTF-8''voxarium-{l}.tsv"))], t).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, format!("{e:#}")).into_response(),
+    }
+}
+/// The words of the voices of everyone who uses this computer: changed from here only.
+async fn dictionary_load(State((app, _, remota)): A, P(l): P<String>, corpo: Bytes) -> Response {
+    if remota && !crate::is_server() {
+        return esito(Err(anyhow!(tr!("Questo si può fare solo dal computer.", "This can only be done on the computer."))));
+    }
+    esito(blocca(move || {
+        let t = std::str::from_utf8(&corpo).ok().context(tr!("Il file non è un testo UTF-8: salvalo di nuovo scegliendo UTF-8.", "The file isn't UTF-8 text: save it again choosing UTF-8."))?;
+        crate::dictionary::import(&app, &l, t)
+    }).await)
 }
 async fn importa_set(State((app, _, _)): A, corpo: Bytes) -> Response {
     esito(blocca(move || crate::condividi::importa(&app, &corpo)).await)
@@ -869,6 +889,11 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             tipo::<Profiles>(&c)?.save()?;
             Ok(json!(Profiles::load()))
         }
+        "credits" => Ok(json!(crate::update::credits())),
+        "dictionaries" => Ok(crate::dictionary::list()),
+        "dictionary_find" => crate::dictionary::find(s(&c, "language"), s(&c, "word")),
+        "dictionary_keep" => crate::dictionary::keep(app, s(&c, "language"), vec![(s(&c, "word").to_string(), crate::dictionary::Entry { sounds: s(&c, "sounds").into(), read: s(&c, "read").into() })]),
+        "dictionary_reset" => crate::dictionary::reset(app, s(&c, "language")).map(|_| json!({})),
         "doubts" => Ok(json!(crate::phonetics::doubts(s(&c, "text"), s(&c, "language")))),
         "help_words" => Ok(json!({"text": crate::phonetics::correct(s(&c, "text"), s(&c, "heard"), s(&c, "language"))})),
         "mcp_say" => Ok(json!(c["words"].as_array().into_iter().flatten().take(50).filter_map(Value::as_str).map(|w| crate::phonetics::look_up(w, s(&c, "language"))).collect::<Vec<_>>())),
