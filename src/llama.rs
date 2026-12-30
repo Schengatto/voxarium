@@ -159,7 +159,7 @@ fn notable(l: &str) -> bool {
 
 /// Windows closes this process and the server together, however this one ends.
 #[cfg(windows)]
-fn tie(child: &Child) {
+pub fn tie(child: &Child) {
     use std::ffi::c_void;
     use std::os::windows::io::AsRawHandle;
     #[link(name = "kernel32")]

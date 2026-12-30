@@ -1,0 +1,30 @@
+name: Instant voice
+# Makes a tiny instant voice on Windows and Linux with the real tools, then reads with it in a browser. It proves that every step works, not how it sounds.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, voice-engine]
+    paths: [engine/**, voice-text/**, src/engine.rs, .github/workflows/instant.yml, .github/scripts/instant.*]
+permissions: { contents: read }
+jobs:
+  make:
+    name: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix: { include: [{ runner: ubuntu-22.04, exe: voxarium }, { runner: windows-2022, exe: voxarium.exe }] }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ matrix.runner }}-${{ hashFiles('Cargo.lock', 'vendor/**') }}
+      - run: cargo build --release --locked
+      - run: python .github/scripts/instant.py "./target/release/${{ matrix.exe }}" package
+      - run: cp .github/scripts/instant.mjs . && npm i --no-save --silent playwright && npx playwright install chromium > /dev/null && node instant.mjs package

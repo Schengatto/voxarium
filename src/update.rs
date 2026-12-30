@@ -133,7 +133,7 @@ pub fn install(app: &Arc<App>) -> Result<()> {
     if !matches!(s.phase, "available" | "error") || s.latest.is_empty() || !s.can_install || crate::is_server() {
         bail!(tr!("Non c'è nessun aggiornamento da installare.", "There is no update to install."));
     }
-    if app.occupata() || app.scaricatore.in_corso() {
+    if app.occupata() || app.scaricatore.in_corso() || app.workshop.busy() {
         bail!(tr!("C'è un lavoro in corso: aspetta che finisca o fermalo.", "Something is still running: wait for it to finish or stop it."));
     }
     change(|s| (s.phase, s.done, s.total, s.error) = ("downloading", 0, 0, String::new()));
@@ -160,7 +160,7 @@ fn replace(app: &Arc<App>, version: &str) -> Result<()> {
         #[cfg(unix)]
         std::fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
         starts(&new, version)?;
-        if app.occupata() {
+        if app.occupata() || app.workshop.busy() {
             bail!(tr!("Nel frattempo è partito un lavoro: riprova quando è finito.", "Something started in the meantime: try again when it is finished."));
         }
         // A running program can be renamed but not overwritten on Windows.

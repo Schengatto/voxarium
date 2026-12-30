@@ -220,3 +220,8 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .justbanned{flex-basis:100%;margin:0}
 .bans{list-style:none;margin:0;padding:0;display:grid}.ban-row{display:grid;grid-template-columns:minmax(0,15rem) minmax(0,1fr) auto;gap:.4rem 1.4rem;align-items:center;padding:1rem 0;border-top:1.5px solid var(--riga)}.ban-row p{margin:0}.ban-row .tratto{height:46px}
 @media(max-width:700px){.ban-row{grid-template-columns:1fr}.ban-row .bordo{justify-self:start}}
+
+/* Instant voice */
+.engine{display:grid;gap:.9rem}.engine p{margin:0;max-width:62ch}.engine h2,.engine h3{margin:0}.engine h3{margin-top:.6rem}.engine .now{display:grid;gap:.6rem}.engine progress{width:100%;height:.7rem;accent-color:var(--tasto)}.engine .codice{margin:0}.engine .male{color:var(--male);font-weight:600}
+.engine .toni small{opacity:.75}.instant{display:grid;gap:.6rem}
+.stages{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;margin:0;padding:0;color:var(--tenue)}.stages [aria-current]{color:var(--ink);font-weight:700}.stages .done::before{content:"✓ ";color:var(--bene);font-weight:700}

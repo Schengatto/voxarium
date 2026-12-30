@@ -45,6 +45,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/models.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/models.js")) }))
         .route("/directions.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/directions.js")) }))
         .route("/script.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/script.js")) }))
+        .route("/engine.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/engine.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
@@ -62,6 +63,8 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/voce/{v}/{f}", get(voce))
         .route("/prova/{f}", get(prova))
         .route("/ban/{v}/{id}", get(hear_ban))
+        .route("/engine/{v}/{f}", get(engine_file))
+        .route("/engine-zip/{v}", get(engine_zip))
         .route("/montaggio/{p}/{f}", get(montaggio))
         .route("/preview/{voice}", get(preview))
         .route("/export/{project}", get(export))
@@ -93,7 +96,7 @@ static CSP: LazyLock<String> = LazyLock::new(|| {
     let page = include_str!("../ui/index.html").replace("\r\n", "\n");
     let inline = page.rsplit_once("<script>").and_then(|x| x.1.split_once("</script>")).map_or("", |x| x.0);
     let h = |t: &str| base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(t));
-    format!("default-src 'none'; script-src 'self' 'sha256-{}' 'sha256-{}'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
+    format!("default-src 'none'; script-src 'self' 'wasm-unsafe-eval' 'sha256-{}' 'sha256-{}'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; \
         media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; manifest-src 'self'; form-action 'self'; base-uri 'none'; \
         frame-ancestors 'none'", h(inline), h(ENTRA))
 });
@@ -298,6 +301,31 @@ async fn voce(State((app, _, _)): A, P((v, f)): P<(String, String)>, h: HeaderMa
         Ok((audio::wav(&x, audio::SR)?, WAV))
     });
     suona(r.await, &h)
+}
+/// The package of an instant voice, one file at a time: the page tries it as an app would.
+async fn engine_file(State((app, _, _)): A, P((v, f)): P<(String, String)>) -> Response {
+    let r = blocca(move || {
+        let p = crate::engine::package(&app, &v)?.into_iter().find(|x| x.0 == f).context("404")?.1;
+        let mime = match f.rsplit('.').next().unwrap_or("") { "js" | "mjs" => "text/javascript; charset=utf-8", "wasm" => "application/wasm", "json" => "application/json", "html" => "text/html; charset=utf-8", _ => "application/octet-stream" };
+        Ok((std::fs::read(p)?, mime))
+    });
+    match r.await {
+        Ok((b, m)) => ([(header::CONTENT_TYPE, m), (header::CACHE_CONTROL, "no-cache")], b).into_response(),
+        Err(e) => (StatusCode::NOT_FOUND, format!("{e:#}")).into_response(),
+    }
+}
+async fn engine_zip(State((app, _, _)): A, P(v): P<String>) -> Response {
+    let r = blocca(move || {
+        use std::io::Write;
+        let files = crate::engine::package(&app, &v)?;
+        let mut z = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for (n, p) in files {
+            z.start_file(format!("voice/{n}"), zip::write::SimpleFileOptions::default())?;
+            z.write_all(&std::fs::read(p)?)?;
+        }
+        Ok((format!("{}.zip", file_title(&v.replace('_', " "))), "application/zip", z.finish()?.into_inner()))
+    });
+    download(r.await)
 }
 async fn hear_ban(State((app, _, _)): A, P((v, id)): P<(String, String)>, h: HeaderMap) -> Response {
     suona(blocca(move || Ok((app.hear_ban(&v, &id)?, WAV))).await, &h)
@@ -548,6 +576,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             v["versione"] = json!(versione);
             v["coda"] = json!(app.in_coda());
             v["work"] = json!(app.working());
+            v["workshop"] = if app.workshop.busy() || !app.workshop.now.lock().unwrap().error.is_empty() { json!({"now": &*app.workshop.now.lock().unwrap(), "busy": app.workshop.busy(), "download": &*app.workshop.loader.stato.lock().unwrap()}) } else { Value::Null };
             v["fermo"] = json!(app.fermato());
             v["carico_ms"] = json!(carico);
             v["app"] = json!(update::VERSION);
@@ -566,7 +595,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             "outputs": Profiles::load(),
             "modello": app.modello().map(|m| json!({"id": m.id, "name": m.name, "can": m.can, "languages": m.languages, "voices": m.voices})),
             "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
-            "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j["bans"] = json!(app.bans(&v.nome)); for b in j["bans"].as_array_mut().into_iter().flatten() { b.as_object_mut().map(|b| b.remove("from")); } j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
+            "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j["engine"] = json!(crate::engine::state(&app, &v.nome)); j["bans"] = json!(app.bans(&v.nome)); for b in j["bans"].as_array_mut().into_iter().flatten() { b.as_object_mut().map(|b| b.remove("from")); } j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
             "progetti": app.progetti(), "projects": app.projects(), "impostazioni": &*app.impostazioni.lock().unwrap(),
@@ -810,7 +839,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         }
         "rename_voice" => Ok(json!({"name": app.rename(s(&c, "nome"), s(&c, "name"))?})),
         "elimina_voce" => {
-            if app.occupata() {
+            if app.occupata() || app.workshop.busy() {
                 bail!(tr!("C'è un lavoro in corso: aspetta che finisca o fermalo.", "Something is still running: wait for it to finish or stop it."));
             }
             let d = app.cartella_voce(s(&c, "nome"))?;
@@ -1016,6 +1045,19 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             r["project"] = serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)?;
             Ok(r)
         }
+        "engine_card" => Ok(json!({"card": crate::engine::card().map(|(name, memory)| json!({"name": name, "memory": memory}))})),
+        "engine_start" => crate::engine::start(app, s(&c, "voce"), c["lines"].as_u64().unwrap_or(0) as usize).map(|_| json!({})),
+        "engine_stop" => {
+            crate::engine::stop(app);
+            ok
+        }
+        "engine_remove" => crate::engine::remove(app, s(&c, "voce")).map(|_| json!({})),
+        "mcp_engine" => {
+            let voice = app.current_name(&s(&c, "voce").replace(' ', "_"));
+            let to = folder(s(&c, "cartella"))?;
+            let files = crate::engine::export_to(app, &voice, &to)?;
+            Ok(json!({"folder": to, "files": files, "readme": to.join("README.md")}))
+        }
         "unban" => {
             app.unban(s(&c, "voce"), s(&c, "id"), c["restore"] == true)?;
             Ok(if s(&c, "nome").is_empty() { json!({}) } else { serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)? })
@@ -1031,7 +1073,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                     "sample_rate": o.sample_rate, "channels": o.channels, "loudness": o.loudness, "default": o.name == p.default})).collect::<Vec<_>>(),
                 "voci": app.voci().iter().map(|v| json!({"nome": v.nome, "predefinita": v.nome == i,
                     "lingua": v.lingua, "personaggio": crate::personaggi::di(v.personaggio).map(|p| &p.en),
-                    "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
+                    "instant": crate::engine::package(app, &v.nome).is_ok(), "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
                 "toni": app.toni().iter().map(|(k, v)| json!({"nome": tono_en(k).unwrap_or(k), "indicazione": plain(v.as_str().unwrap_or(""), 300)})).collect::<Vec<_>>(),
                 "lingue": LINGUE.iter().map(|(c, n)| (c.to_string(), json!(n))).collect::<Map<_, _>>(), "modello_installato": app.modello().is_some(), "modello": app.modello().map(|m| json!({"name": m.name, "follows_tones": m.can.direction, "languages": m.languages})), "controllo_parole": app.modello_orecchio().is_some(),
                 "interfaccia": format!("http://127.0.0.1:{porta}")}))

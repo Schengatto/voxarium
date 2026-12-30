@@ -94,7 +94,7 @@ fn share(app: &Arc<app::App>) -> Result<()> {
 }
 
 fn riposa(stato: &Arc<app::App>, dopo: Duration) {
-    if stato.vista.lock().unwrap().pronto && !stato.occupata() && stato.ultimo_uso.lock().unwrap().elapsed() > dopo {
+    if stato.vista.lock().unwrap().pronto && !stato.occupata() && !stato.workshop.busy() && stato.ultimo_uso.lock().unwrap().elapsed() > dopo {
         let _ = stato.libera();
         stato.log("GPU liberata per inattività");
     }
@@ -147,7 +147,7 @@ pub fn ferma(porta: u16, forza: bool) -> Result<()> {
 
 /// Dal lato del demone: risponde, poi esce.
 pub fn spegni(stato: &Arc<app::App>, forza: bool) -> Result<()> {
-    if !forza && (stato.occupata() || stato.scaricatore.in_corso()) {
+    if !forza && (stato.occupata() || stato.scaricatore.in_corso() || stato.workshop.busy()) {
         bail!(tr!("C'è un lavoro in corso.", "Something is still running."));
     }
     let stato = stato.clone();

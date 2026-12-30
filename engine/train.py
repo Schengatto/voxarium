@@ -111,7 +111,28 @@ def export(g, path):
     torch.onnx.export(Speak(), (ids, torch.LongTensor([50]), torch.FloatTensor([0.667, 1.0, 0.8])), path + ".part", opset_version=17, dynamo=False,
                       input_names=["ids", "lengths", "scales"], output_names=["sound"],
                       dynamic_axes={"ids": {0: "batch", 1: "symbols"}, "lengths": {0: "batch"}, "sound": {0: "batch", 1: "samples"}})
+    halve(path + ".part")
     os.replace(path + ".part", path)
+
+
+def halve(path):
+    """Weights stored in 16 bits: half the size, the same sound. They go back to 32 bits when the engine is loaded."""
+    import onnx
+    from onnx import TensorProto, helper, numpy_helper
+
+    m = onnx.load(path)
+    casts = []
+    for w in m.graph.initializer:
+        if w.data_type == TensorProto.FLOAT and np.prod(w.dims) > 1000:
+            name = w.name
+            half = numpy_helper.from_array(numpy_helper.to_array(w).astype(np.float16), name + "_16")
+            w.CopyFrom(half)
+            casts.append(helper.make_node("Cast", [name + "_16"], [name], to=TensorProto.FLOAT))
+    nodes = casts + list(m.graph.node)
+    del m.graph.node[:]
+    m.graph.node.extend(nodes)
+    onnx.checker.check_model(m)
+    onnx.save(m, path)
 
 
 class Trainer:

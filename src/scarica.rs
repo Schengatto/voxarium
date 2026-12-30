@@ -80,6 +80,12 @@ pub struct Voce {
     sha: Option<String>,
     nome: String,
 }
+impl Voce {
+    /// A file whose size and sum are known in advance.
+    pub fn pinned(url: String, dest: PathBuf, byte: u64, sha: String, nome: String) -> Self {
+        Self { url, dest, byte, sha: Some(sha), nome }
+    }
+}
 
 pub fn agente() -> ureq::Agent {
     ureq::Agent::config_builder()

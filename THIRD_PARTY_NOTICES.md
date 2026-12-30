@@ -20,6 +20,17 @@ The files in GGUF format are conversions published by [ggml-org](https://hugging
 
 [llama.cpp](https://github.com/ggml-org/llama.cpp), under the MIT license, as published by its authors and without changes. Its license is in the package.
 
+## Instant voices
+
+| Component | Author | License | Where |
+|---|---|---|---|
+| [Piper](https://github.com/rhasspy/piper), network and losses | Michael Hansen | [MIT](engine/vits/LICENSE) | `engine/vits/`, changed so that nothing has to be compiled |
+| [it_IT-serena](https://huggingface.co/committa/it_IT-serena-checkpoint), the voice training starts from | committa | [CC-BY-4.0](https://creativecommons.org/licenses/by/4.0/) | Downloaded. Every instant voice derives from it |
+| Italian pronunciations, from Wiktionary through [WikiPron](https://github.com/CUNY-CL/wikipron) | Contributors to Wiktionary | [CC-BY-SA-4.0](https://creativecommons.org/licenses/by-sa/4.0/) | `voice-text/data/it.txt` and `it-verbs.txt`, changed in form |
+| Sentences of [Common Voice](https://github.com/common-voice/common-voice) | Contributors to Common Voice | CC0 | `voice-text/data/it-lines.txt` |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) | Microsoft | MIT | Downloaded, and copied into the package of each voice |
+| [uv](https://github.com/astral-sh/uv), [Python](https://www.python.org), [PyTorch](https://pytorch.org), [NumPy](https://numpy.org), [ONNX](https://onnx.ai) | Their authors | MIT or Apache-2.0, PSF, BSD-3-Clause, BSD-3-Clause, Apache-2.0 | Downloaded, for training only |
+
 ## Modified libraries, in `vendor/`
 
 | Library | License | What was changed |

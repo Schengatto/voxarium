@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Instant voices.** From the page of an Italian voice, Voxarium can make a light version that reads any text at once, without a graphics card. The
+  big model reads up to 1,500 sentences with that voice, and a small network learns from them. It is made once, on a computer with an NVIDIA card, it
+  can be paused, and it takes some hours. The result is a folder for any web app, with a script of two lines and no server. Agents copy it into a
+  project with the new tool `export_instant_voice`.
+
 ## [1.4.0] - 2026-12-30
 
 ### Added

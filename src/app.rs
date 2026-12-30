@@ -238,7 +238,7 @@ impl Progetto {
 
 // ------------------------------------------------------------ motore
 
-struct Acceso {
+pub struct Acceso {
     /// Which model, and which language when each one has its own files.
     chi: String,
     child: Child,
@@ -289,6 +289,7 @@ type Compito = (u64, String, Box<dyn FnOnce(&App) -> Result<()> + Send>);
 
 pub struct App {
     pub scaricatore: Scaricatore,
+    pub workshop: crate::engine::Workshop,
     pub impostazioni: Mutex<Impostazioni>,
     pub vista: Mutex<Vista>,
     pub registro: Mutex<VecDeque<String>>,
@@ -308,9 +309,9 @@ pub struct App {
     ferma: AtomicBool,
     contatore: AtomicU64,
     corrente: AtomicU64,
-    motore: Mutex<Option<Acceso>>,
+    pub motore: Mutex<Option<Acceso>>,
     pid: AtomicU64,
-    orecchio: Mutex<Option<Orecchio>>,
+    pub orecchio: Mutex<Option<Orecchio>>,
     disco: Mutex<()>,
 }
 
@@ -342,6 +343,7 @@ impl App {
         let app = Arc::new(Self {
             token,
             scaricatore: Scaricatore::new(),
+            workshop: crate::engine::Workshop::new(),
             impostazioni: Mutex::new(imp),
             vista: Mutex::default(),
             registro: Mutex::default(),
@@ -434,7 +436,7 @@ impl App {
         Ok(())
     }
     pub fn remove(&self, m: &Model) -> Result<()> {
-        if self.occupata() || self.scaricatore.running() {
+        if self.occupata() || self.scaricatore.running() || self.workshop.busy() {
             bail!(tr!("Aspetta che finisca il lavoro in corso.", "Wait for the current job to finish."));
         }
         let base = self.impostazioni.lock().unwrap().modelli.clone();
@@ -822,7 +824,7 @@ impl App {
         if new == old {
             return Ok(new);
         }
-        if self.occupata() {
+        if self.occupata() || self.workshop.busy() {
             bail!(tr!("C'è un lavoro in corso: aspetta che finisca o fermalo.", "Something is still running: wait for it to finish or stop it."));
         }
         let (from, to) = (self.cartella_voce(&old)?, self.cartella_voce(&new)?);

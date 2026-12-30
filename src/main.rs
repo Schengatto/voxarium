@@ -8,6 +8,7 @@ mod bans;
 mod catalog;
 mod condividi;
 mod demone;
+mod engine;
 mod hardware;
 mod llama;
 mod mcp;

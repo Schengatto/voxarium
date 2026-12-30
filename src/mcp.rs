@@ -62,6 +62,10 @@ longer jobs return a job id for job_status.",
         {"name": "job_status", "title": "Job status",
          "description": "Progress of generate_voices and the files ready so far. Waits up to 45 seconds for it to finish.",
          "inputSchema": {"type": "object", "properties": {"job": {"type": "string"}}, "required": ["job"]}, "annotations": {"readOnlyHint": true}},
+        {"name": "export_instant_voice", "title": "Export an instant voice",
+         "description": "Copies into a folder of an app a voice that reads any text at once in the browser: no recordings, no server, no graphics card. Use it when the texts change while the app runs; for fixed lines generate_voices sounds better and acts. The voice needs `instant: true` in list_voices. Afterwards read the README.md in the folder: it shows the two lines of code to write.",
+         "inputSchema": {"type": "object", "properties": {"voice": {"type": "string"}, "folder": {"type": "string", "description": "Absolute path of a new or empty folder among the public files of the app, for example /project/public/voice"}}, "required": ["voice", "folder"]},
+         "annotations": {"readOnlyHint": false, "destructiveHint": false}},
         {"name": "get_audio", "title": "Get audio",
          "description": "Returns the content of a file generated in this session (up to 700 KB). Only needed if you can't reach the user's disk.",
          "inputSchema": {"type": "object", "properties": {"file": {"type": "string", "description": "Path returned by generate_voices"}}, "required": ["file"]},
@@ -134,7 +138,7 @@ fn usa(via: &Via, nome: &str, a: &Value) -> Result<Value> {
         "list_voices" => {
             let v = chiama(porta, "mcp_voci", &json!({}))?;
             let voci: Vec<Value> = v["voci"].as_array().into_iter().flatten()
-                .map(|x| json!({"name": x["nome"], "description": x["descrizione"], "language": x["lingua"], "character": x["personaggio"], "default": x["predefinita"]})).collect();
+                .map(|x| json!({"name": x["nome"], "description": x["descrizione"], "language": x["lingua"], "character": x["personaggio"], "default": x["predefinita"], "instant": x["instant"]})).collect();
             let toni: Vec<Value> = v["toni"].as_array().into_iter().flatten()
                 .map(|x| json!({"name": x["nome"], "direction": x["indicazione"]})).collect();
             let mut r = json!({"voices": voci, "tones": toni, "output_profiles": v["outputs"], "languages": v["lingue"], "model_installed": v["modello_installato"], "model": v["modello"],
@@ -161,6 +165,12 @@ fn usa(via: &Via, nome: &str, a: &Value) -> Result<Value> {
                 crate::network::publish(&mut v, b)?;
             }
             testo(&v)
+        }
+        "export_instant_voice" => {
+            if rete.is_some() {
+                bail!("An instant voice can only be exported on the computer where Voxarium runs: download it from the page of the voice.");
+            }
+            testo(&chiama(porta, "mcp_engine", &json!({"voce": a["voice"], "cartella": a["folder"]}))?)
         }
         "job_status" => {
             let mut v = esito(chiama(porta, "mcp_esito", &json!({"lavoro": a["job"], "attendi": 45}))?);

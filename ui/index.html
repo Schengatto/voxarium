@@ -166,7 +166,7 @@ dialog.larga{width:min(58rem,94vw)}
 <div id="installa" hidden></div>
 <div id="avviso" role="alert" hidden></div>
 <dialog id="finestra"><form method="dialog"></form></dialog><dialog id="lettura" class="larga"><div></div><form method="dialog"><button class="tasto">OK</button></form></dialog>
-<script src="/esempi.js"></script><script src="/maschere.js"></script><script src="/sample.js"></script><script src="/spectrum.js"></script><script src="/shaping.js"></script><script src="/models.js"></script><script src="/directions.js"></script><script src="/script.js"></script><script src="/studio.js"></script><script src="/bans.js"></script>
+<script src="/esempi.js"></script><script src="/maschere.js"></script><script src="/sample.js"></script><script src="/spectrum.js"></script><script src="/shaping.js"></script><script src="/models.js"></script><script src="/directions.js"></script><script src="/script.js"></script><script src="/studio.js"></script><script src="/bans.js"></script><script src="/engine.js"></script>
 <script>
 'use strict';
 let EN=/^en/i.test(navigator.language)||!/^it/i.test(navigator.language);
@@ -403,7 +403,7 @@ function vVoce(){const v=T.voci.find(x=>x.nome===arg);if(!v){vista='voci';return
  el('div',{class:'foglio',style:`display:grid;gap:1rem;--v:${inchiostro(v.nome)}`},el('h2',{},_('Falle dire quello che vuoi','Make it say anything')),el('label',{class:'campo'},el('b',{},_('Che cosa deve dire','What it should say')),di),el('div',{class:'comelodice'},el('label',{class:'campo'},el('b',{},_('Tono','Tone')),to),el('div',{class:'campo'},el('b',{},_('Come deve dirlo (facoltativo)','How it should say it (optional)')),ind)),el('div',{},p.fatte.some(f=>!f.segno)?el('button',{class:'tasto',disabled:true,'aria-busy':'true'},_('Sta recitando…','Acting…')):el('button',{class:'tasto',onclick:vaiP},_('Falla recitare','Make it act'))),
   p.fatte.length?el('div',{},p.fatte.map(f=>el('div',{class:'risultato',id:f.segno?null:f.id},f.segno?tratto(f.segno,{h:80,suona:`/prova/${f.id}`,scena:{...inScena(v,f.testo,l),tono:f.tono}}):tratto(onda,{fermo:1,h:80,punto:0}),el('div',{class:'capo'},maschera(f.tono),el('div',{},el('b',{},nomeTono(f.tono)),el('p',{class:'aiuto'},f.testo)),f.segno?el('button',{class:'piano',style:'margin-left:auto',onclick:prova(()=>saveFile(`/export-take/${f.id}?name=${encodeURIComponent(bello(v.nome)+' '+f.testo.replace(/[^\p{L}\p{N} ]/gu,'').split(' ').slice(0,4).join(' '))}`))},_('Scarica','Download')):null)))):null,
   ),
- bansPanel(v),
+ enginePanel(v),bansPanel(v),
  el('details',{class:'foglio'},el('summary',{},_('Dettagli della voce','Voice details')),el('div',{style:'display:grid;gap:1rem'},el('label',{class:'campo'},el('b',{},_('Le parole esatte del campione','The exact words of the sample')),tra,el('p',{class:'aiuto'},_('Correggila se non corrisponde: serve alla massima somiglianza.','Fix it if it doesn’t match: it’s used for maximum likeness.'))),el('label',{class:'campo'},el('b',{},_('Lingua di partenza','Native language')),lv,el('p',{class:'aiuto'},_('Può parlare anche tutte le altre: la scegli a ogni frase.','It can speak all the others too: you choose per line.')))))]}
 
 /* ---------- parametri ---------- */
@@ -524,7 +524,7 @@ async function carica(){const primo=!T;T=await api('tutto');if(primo){const u=T.
 async function ricarica(){await invia();P=null;await carica();disegna()}
 let giro=null,dentro=null,silenzio=null;
 const firmaT=()=>JSON.stringify([T.voci,T.bozze,T.toni,T.impostazioni,T.progetti]);
-const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{const prima=S;S=await api('stato');silenzio=null;if(!T)await carica();paintWork();disegnaInstalla();disegnaCabina();disegnaVersione();mostraTermini();await leggiReg();
+const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{const prima=S;S=await api('stato');silenzio=null;if(!T)await carica();paintWork();paintEngine(prima);disegnaInstalla();disegnaCabina();disegnaVersione();mostraTermini();await leggiReg();
  /* A model has just arrived, or another one is in use: the page of the models shows it. */
  if(prima&&vista==='impostazioni'&&(prima.model!==S.model||prima.scarico.fase!=='fatto'&&S.scarico.fase==='fatto')){await carica();disegna()}
  if(nErr!==null&&S.n_errore!==nErr)avvisa(S.errore,S.details);nErr=S.n_errore;let rifai=false;

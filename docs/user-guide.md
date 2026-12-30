@@ -153,6 +153,28 @@ Only the name and the text are required. In square brackets go the directions, i
 
 ![The characters of a script on stage together](images/company.webp)
 
+## Instant voices
+
+A recording made by the big model acts, but it needs a good computer and some seconds. An **instant voice** is a light copy of one voice that reads any text as
+soon as it gets it, on any computer and inside web apps. Use it when the texts change while the app runs, and the Studio for lines that must be acted.
+
+1. Open the page of an Italian voice and find **Instant voice**. Choose how many sentences it learns from and press **Make the instant voice**.
+2. Voxarium downloads the tools the first time (about 4 GB), reads the sentences with the voice, then trains. You need an NVIDIA card with 8 GB, some hours and
+   about 12 GB of free space. **Pause** whenever you want: it goes on from where it was, also after a restart.
+3. The first version can be tried after 1,000 steps, while the training goes on. Write something and press **Read now**.
+4. **Download for your app** gives a folder of about 50 MB. Put it among the public files of a web app:
+
+```js
+import { loadVoice } from './voice/voxarium-voice.js';
+
+const voice = await loadVoice();
+button.onclick = () => voice.speak('Ciao!');
+```
+
+The README in the folder lists every option. An agent connected to Voxarium does all of this if you ask it to put the instant voice in your app.
+
+An instant voice speaks one language, Italian for now, and has one tone, the neutral one of the voice it learned from.
+
 ## Output tracks
 
 An output profile says how files are written. **Output** has eight to start from, and you can change them or add your own. The Studio and the
