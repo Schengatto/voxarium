@@ -83,9 +83,12 @@ fn share(app: &Arc<app::App>) -> Result<()> {
         if k.len() < 20 || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
             bail!("VOXARIUM_KEY must have at least 20 characters, only letters, digits, - and _");
         }
-        app.impostazioni.lock().unwrap().chiave = k;
+        app.salva_impostazioni(|i| i.chiave = k)?;
     }
-    crate::telefono(app, true)?;
+    // From the second start on it is already open: opening it again would find its own port taken.
+    if app.rete.lock().unwrap().is_none() {
+        crate::telefono(app, true)?;
+    }
     println!("Ready on port 8766. To get the link with the key, run: voxarium network");
     Ok(())
 }

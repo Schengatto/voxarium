@@ -6,7 +6,7 @@ image, name, url = sys.argv[1], "voxarium-test", "http://localhost:8766"
 
 
 def docker(*a, check=True):
-    r = subprocess.run(["docker", *a], capture_output=True, text=True)
+    r = subprocess.run(["docker", *a], stdout=subprocess.PIPE, stderr=subprocess.STDOUT if a[0] == "logs" else subprocess.PIPE, text=True)
     if check and r.returncode:
         sys.exit(f"::error::docker {' '.join(a)}: {r.stderr}")
     return r.stdout.strip()
