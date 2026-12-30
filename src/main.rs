@@ -9,6 +9,7 @@ mod catalog;
 mod condividi;
 mod demone;
 mod engine;
+mod firewall;
 mod hardware;
 mod llama;
 mod mcp;
@@ -130,6 +131,7 @@ pub fn telefono(app: &std::sync::Arc<app::App>, si: bool) -> Result<()> {
     if let Some(v) = app.rete.lock().unwrap().take() {
         v.abort();
     }
+    app.guests.lock().unwrap().clear();
     if si {
         let presa = std::net::TcpListener::bind(("0.0.0.0", PORTA_RETE))
             .with_context(|| tr!("La porta {PORTA_RETE} è già occupata da un altro programma", "Port {PORTA_RETE} is used by another program"))?;
@@ -147,21 +149,25 @@ pub fn telefono(app: &std::sync::Arc<app::App>, si: bool) -> Result<()> {
         i.chiave = if !si { String::new() } else if i.chiave.is_empty() { access::random() } else { i.chiave.clone() };
     })
 }
+/// The address of this computer on its network. No packet leaves: it only tells which address would be used.
+pub fn local_ip() -> Option<std::net::IpAddr> {
+    std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr())).ok().map(|a| a.ip())
+}
 /// Indirizzo e codice QR da inquadrare col telefono.
 pub fn invito(app: &app::App) -> serde_json::Value {
     let i = app.impostazioni.lock().unwrap();
     if !i.telefono {
         return serde_json::json!({"attivo": false});
     }
-    // Nessun pacchetto parte: serve solo a sapere con quale indirizzo si esce in rete.
-    let ip = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr()));
-    let Ok(ip) = ip else { return serde_json::json!({"attivo": true, "url": null}) };
+    let Some(ip) = local_ip() else { return serde_json::json!({"attivo": true, "url": null}) };
+    // Devices that got here, even without the right key: if there is one, the road is open.
+    let guests: Vec<_> = app.guests.lock().unwrap().iter().filter(|g| *g.0 != ip && !g.0.is_loopback()).map(|(a, (t, ok))| serde_json::json!({"address": a, "seconds": t.elapsed().as_secs(), "inside": ok})).collect();
     // Inside a container this address means nothing outside: whoever starts it says how it is reached.
     let host = std::env::var("VOXARIUM_ADDRESS").ok().filter(|a| is_server() && !a.is_empty())
-        .unwrap_or_else(|| if is_server() { format!("localhost:{PORTA_RETE}") } else { format!("{}:{PORTA_RETE}", ip.ip()) });
+        .unwrap_or_else(|| if is_server() { format!("localhost:{PORTA_RETE}") } else { format!("{ip}:{PORTA_RETE}") });
     let url = format!("http://{host}/?k={}", i.chiave);
     let qr = qrcode::QrCode::new(&url).map(|q| q.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build()).unwrap_or_default();
-    serde_json::json!({"attivo": true, "url": url, "qr": qr, "mcp": network::connection(&host, &i.chiave)})
+    serde_json::json!({"attivo": true, "url": url, "qr": qr, "guests": guests, "mcp": network::connection(&host, &i.chiave)})
 }
 
 /// Linux: finestra senza barre se c'e' un browser della famiglia Chrome, altrimenti una scheda normale.

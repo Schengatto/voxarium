@@ -28,3 +28,17 @@ pub extern "C" fn sounds(size: usize) -> usize {
 pub extern "C" fn sentences(size: usize) -> usize {
     run(size, |t| crate::sentences(t).join("\n"))
 }
+/// Marks as synthetic the sound in the buffer, 32 bits a sample. `from`: seconds since the start of what is being said.
+#[unsafe(no_mangle)]
+pub extern "C" fn mark(size: usize, rate: u32, from: f32) -> usize {
+    BUFFER.with_borrow_mut(|b| {
+        let x: Vec<f32> = b[..size.min(b.len())].chunks_exact(4).map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+        *b = crate::mark::mark(&x, rate, from).into_iter().flat_map(f32::to_le_bytes).collect();
+        b.len()
+    })
+}
+/// Not zero if the text in the buffer must not be read by this voice. See guard.rs.
+#[unsafe(no_mangle)]
+pub extern "C" fn refuse(size: usize, person: u32) -> u32 {
+    BUFFER.with_borrow(|b| u32::from(crate::guard::refuse(&String::from_utf8_lossy(&b[..size.min(b.len())]), person != 0).is_some()))
+}

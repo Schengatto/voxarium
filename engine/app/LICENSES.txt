@@ -2,7 +2,8 @@ What is in this folder, and who made it.
 
 voxarium-voice.js, voxarium-worker.js, index.html, voice-text.wasm
   Copyright Enrico Schintu. You may use them, also in commercial products, as part of an app that speaks with this voice.
-  You may not sell them on their own or offer them as a tool to make voices.
+  You may not sell them on their own, offer them as a tool to make voices, or take away the inaudible mark that says the sound
+  is synthetic or the check that refuses sexually explicit text.
   voice-text.wasm holds pronunciations derived from Wiktionary through WikiPron (https://github.com/CUNY-CL/wikipron): that list keeps
   its license, CC BY-SA 4.0, https://creativecommons.org/licenses/by-sa/4.0/
 

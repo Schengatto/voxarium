@@ -62,6 +62,8 @@ pub struct State {
     /// Steps of the engine that can be used now. Zero: there is none yet.
     pub ready: usize,
     pub language: String,
+    /// The person whose voice this is agreed to an instant version of it.
+    pub permission: bool,
 }
 
 /// What is happening now, for the interface.
@@ -145,7 +147,9 @@ pub fn card() -> Option<(String, f32)> {
 }
 
 /// Starts making the engine of a voice, or goes on from where it stopped. `lines` changes how many sentences to learn from.
-pub fn start(app: &Arc<App>, voice: &str, lines: usize) -> Result<()> {
+/// `permission`: for the voice of a real person, that they agreed to this too. A voice that reads anything, in the hands of whoever gets the
+/// app, is more than the recordings a person may have had in mind.
+pub fn start(app: &Arc<App>, voice: &str, lines: usize, permission: bool) -> Result<()> {
     let v = app.voce(voice)?;
     if v.lingua != "it" {
         bail!(tr!("Per ora le voci istantanee parlano solo italiano: la lingua di partenza di «{}» è un'altra.", "For now instant voices speak only Italian: the native language of “{}” is another.", v.nome));
@@ -160,6 +164,11 @@ pub fn start(app: &Arc<App>, voice: &str, lines: usize) -> Result<()> {
     w.stop.store(false, Relaxed);
     let dir = folder(app, &v.nome)?;
     let mut s = state(app, &v.nome).unwrap_or_default();
+    if v.is_person() && !permission && !s.permission {
+        w.busy.store(false, Relaxed);
+        bail!(tr!("«{}» è la voce di una persona: conferma che è d'accordo.", "“{}” is the voice of a person: confirm that they agree.", v.nome.replace('_', " ")));
+    }
+    s.permission |= permission;
     s.language = "it".into();
     if lines > 0 {
         s.lines = lines.clamp(20, LINES.lines().count());
@@ -409,7 +418,7 @@ fn pack(app: &App, voice: &str, dir: &Path, engine: &Path) -> Result<()> {
     if engine.exists() { std::fs::copy(engine, to.join("voice.onnx"))?; }
     let name = voice.replace('_', " ");
     let symbols: serde_json::Map<String, Value> = SYMBOLS.iter().map(|(c, n)| (c.to_string(), json!([n]))).collect();
-    scrivi(&to.join("voice.json"), json!({"name": name, "language": "it", "rate": RATE, "variety": 0.5, "rhythm": 0.6, "ai_generated": true, "symbols": symbols}).to_string())?;
+    scrivi(&to.join("voice.json"), json!({"name": name, "language": "it", "rate": RATE, "variety": 0.5, "rhythm": 0.6, "ai_generated": true, "person": app.voce(voice)?.is_person(), "note": format!("{}. {}", crate::output::NOTE, crate::output::SOURCE), "symbols": symbols}).to_string())?;
     scrivi(&to.join("README.md"), include_str!("../engine/app/README.md").replace("{name}", &name))?;
     scrivi(&to.join("LICENSES.txt"), include_str!("../engine/app/LICENSES.txt"))
 }
@@ -465,5 +474,7 @@ mod tests {
         for data in [include_str!("../voice-text/data/it.txt"), include_str!("../voice-text/data/it-stress.txt"), include_str!("../voice-text/data/it-own.txt")] {
             assert!(wasm.windows(data.len()).any(|w| w == data.as_bytes()), "run voice-text/build-wasm.sh");
         }
+        let mark: Vec<u8> = voice_text::mark::PATTERN.iter().flat_map(|l| l.to_le_bytes()).collect();
+        assert!(wasm.windows(mark.len()).any(|w| w == mark), "run voice-text/build-wasm.sh");
     }
 }

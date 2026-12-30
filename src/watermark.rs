@@ -143,6 +143,26 @@ pub mod tests {
         }
     }
     #[test]
+    fn instant_voices_carry_the_same_mark() {
+        for (line, bits) in PATTERN.iter().zip(voice_text::mark::PATTERN) {
+            assert_eq!(line.iter().enumerate().fold(0, |n, (b, v)| n | u32::from(*v > 0.0) << b), bits);
+        }
+        for s in 0..12 {
+            let x = ricampiona(&murmur(s, 6.0), SR, 22_050).unwrap();
+            // Three sentences made one after the other, with a pause between them.
+            let (mut y, mut from) = (Vec::new(), 0.0);
+            for part in x.chunks(x.len().div_ceil(3)) {
+                y.extend(voice_text::mark::mark(part, 22_050, from));
+                y.extend(vec![0f32; 3969]);
+                from = y.len() as f32 / 22_050.0;
+            }
+            assert!(detect(&y, 22_050).unwrap().found, "{s}: {:?}", detect(&y, 22_050));
+            let one = voice_text::mark::mark(&x, 22_050, 0.0);
+            let (e, d) = one.iter().zip(&x).fold((0f32, 0f32), |(e, d), (y, x)| (e + x * x, d + (y - x).powi(2)));
+            assert!(d / e < 0.05 && d / e > 0.001, "{}", d / e);
+        }
+    }
+    #[test]
     fn chance_stays_far_from_certainty() {
         let top = (100..260).map(|s| detect(&murmur(s, 2.0 + (s % 9) as f32), SR).unwrap().score).fold(0f32, f32::max);
         println!("highest score without a mark: {top:.2}");

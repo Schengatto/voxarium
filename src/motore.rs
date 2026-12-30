@@ -28,6 +28,9 @@ pub struct Lavoro {
     pub lingua: String,
     /// One of the ready-made voices of the model, instead of a sample.
     pub pronta: String,
+    /// The voice of a real person, cloned from a recording.
+    #[serde(skip)]
+    pub person: bool,
 }
 
 pub const SECONDI_A_PASSO: f32 = 0.16;

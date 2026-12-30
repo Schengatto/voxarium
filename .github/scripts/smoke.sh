@@ -63,6 +63,18 @@ expect 403 "The network without a key" http://127.0.0.1:8766/
 expect 403 "The network with the local key" http://127.0.0.1:8766/api/tutto -H "$json" -H "$key" -d '{}'
 expect 200 "The network with its key" http://127.0.0.1:8766/api/tutto -H "$json" -H "$network" -d '{}'
 expect 400 "Stopping the service from the network" http://127.0.0.1:8766/api/spegni -H "$json" -H "$network" -d '{}'
+expect 400 "Opening the firewall from the network" http://127.0.0.1:8766/api/firewall_open -H "$json" -H "$network" -d '{}'
+api firewall '{}' | grep -q '"state"' || fail "The state of the firewall can't be read"
+if command -v cygpath > /dev/null; then
+  # Windows adds a rule like this one when its question is dismissed: it must go away. Here the confirmation of Windows is off.
+  path=$(cygpath -aw "$exe") netsh=/c/Windows/System32/netsh.exe
+  MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall firewall add rule name=voxarium.exe dir=in action=block protocol=TCP "program=$path" > /dev/null
+  MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall set allprofiles state on > /dev/null
+  api firewall '{}' | tee /dev/stderr | grep -q '"state":"blocked"' || fail "A rule that blocks is not seen"
+  api firewall_open '{}' | tee /dev/stderr | grep -q '"state":"open"' || fail "The firewall does not open"
+  MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall firewall show rule name=voxarium.exe > /dev/null && fail "The old rule is still there"
+  MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall firewall show rule name=Voxarium verbose || fail "There is no rule"
+fi
 VOXARIUM_KEY=${network##* }
 export VOXARIUM_KEY
 printf '%s\n' "$list" | timeout 60 "$exe" mcp --server http://127.0.0.1:8766 | grep -q storyteller || fail "An agent on another computer gets no voices"

@@ -46,6 +46,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/directions.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/directions.js")) }))
         .route("/script.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/script.js")) }))
         .route("/engine.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/engine.js")) }))
+        .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
@@ -78,7 +79,19 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
 /// Decide chi puo' entrare. Dal computer: solo la nostra pagina, mai altri siti aperti nel browser.
 /// Dal telefono: solo chi ha aperto il collegamento con la chiave.
 async fn guardia(State((app, porta, remota)): A, r: Request, n: Next) -> Response {
-    let mut x = match ammetti(&app, porta, remota, &r) {
+    let from = r.extensions().get::<axum::extract::ConnectInfo<std::net::SocketAddr>>().filter(|_| remota).map(|c| c.0.ip().to_canonical());
+    let mut link = false;
+    let admitted = ammetti(&app, porta, remota, &r);
+    if let Err(x) = &admitted {
+        link = x.headers().contains_key(header::SET_COOKIE);
+    }
+    if let Some(ip) = from.filter(|i| crate::network::private(*i)) {
+        let mut g = app.guests.lock().unwrap();
+        if g.len() < 64 || g.contains_key(&ip) {
+            g.insert(ip, (Instant::now(), link || admitted.is_ok()));
+        }
+    }
+    let mut x = match admitted {
         Ok(()) => n.run(r).await,
         Err(x) => x,
     };
@@ -137,6 +150,12 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
     }
     if r.uri().path() == "/mcp" {
         return Err((StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, "Bearer")], "The key is in Voxarium, in Agents and in Network.").into_response());
+    }
+    if remota && r.method() == Method::GET && r.uri().path() == "/" {
+        // Seen by a person, on the screen of a phone.
+        let t = tr!("Questo dispositivo ha raggiunto Voxarium, ma gli manca la chiave. Sul computer apri Rete, e da qui inquadra di nuovo il codice o copia tutto l’indirizzo, compresa la parte dopo il punto di domanda.",
+            "This device reached Voxarium, but it has no key. On the computer open Network, then scan the code again from here or copy the whole address, including the part after the question mark.");
+        return Err((StatusCode::FORBIDDEN, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], format!("<!doctype html><meta name=viewport content='width=device-width'><title>Voxarium</title><p style='font:1.1rem/1.5 sans-serif;margin:2rem auto;max-width:32rem;padding:0 1.2rem'>{t}</p>")).into_response());
     }
     no(if remota { tr!("Apri il collegamento mostrato da Voxarium sul computer.", "Open the link shown by Voxarium on the computer.") }
         else { tr!("Apri Voxarium dalla sua icona, oppure usa il collegamento stampato da: voxarium link", "Open Voxarium from its icon, or use the link printed by: voxarium link") })
@@ -718,6 +737,8 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             Ok(crate::invito(app))
         }
         "invito" => Ok(crate::invito(app)),
+        "firewall" => crate::firewall::state(),
+        "firewall_open" => crate::firewall::open(),
         "collega" => crate::mcp::collega(porta),
         "avvio" => {
             crate::demone::imposta_avvio(c["attivo"] == true)?;
@@ -874,6 +895,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             if x.detto.is_empty() {
                 bail!(tr!("Scrivi che cosa deve dire.", "Type what it should say."));
             }
+            x.allowed()?;
             let exact = !c["tuning"].is_null();
             let id = format!("p{:08x}", fastrand::u32(..));
             let i2 = id.clone();
@@ -911,6 +933,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             for r in c["righe"].as_array().context(tr!("Dati non validi", "Invalid data"))? {
                 let x = app.prepara(&voce, s(r, "tono"), "", s(r, "testo"), s(&c, "lingua"), &o, &mut cx);
                 if !x.detto.is_empty() {
+                    x.allowed()?;
                     piano.push((s(r, "tono").to_string(), s(r, "testo").to_string(), x, r["seed"].as_u64()));
                 }
             }
@@ -1046,7 +1069,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             Ok(r)
         }
         "engine_card" => Ok(json!({"card": crate::engine::card().map(|(name, memory)| json!({"name": name, "memory": memory}))})),
-        "engine_start" => crate::engine::start(app, s(&c, "voce"), c["lines"].as_u64().unwrap_or(0) as usize).map(|_| json!({})),
+        "engine_start" => crate::engine::start(app, s(&c, "voce"), c["lines"].as_u64().unwrap_or(0) as usize, c["permission"] == true).map(|_| json!({})),
         "engine_stop" => {
             crate::engine::stop(app);
             ok
@@ -1202,6 +1225,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         if x.detto.is_empty() {
             bail!(tr!("La battuta «{id}» non ha testo.", "The line “{id}” has no text."));
         }
+        x.allowed().map_err(|e| anyhow!("id «{id}»: {e}"))?;
         let lingua_x = x.lingua.clone();
         let n = |k: &str, d: f64| b[k].as_f64().or(c[k].as_f64()).unwrap_or(d);
         let f = audio::Finitura {

@@ -5,12 +5,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-30
+
 ### Added
 
 - **Instant voices.** From the page of an Italian voice, Voxarium can make a light version that reads any text at once, without a graphics card. The
   big model reads up to 1,500 sentences with that voice, and a small network learns from them. It is made once, on a computer with an NVIDIA card, it
   can be paused, and it takes some hours. The result is a folder for any web app, with a script of two lines and no server. Agents copy it into a
-  project with the new tool `export_instant_voice`.
+  project with the new tool `export_instant_voice`. Every sentence carries the inaudible mark of synthetic audio, and `voice.file(text)` gives a WAV file
+  with the note too.
+- **Who is connected.** The **Network** page shows the devices that got through, and what to check when one does not.
+- **A check on sexually explicit text.** The voice of a real person does not read it, and no voice reads it when it is about children, in the program and
+  in instant voices. The AI Act asks for a technical measure against it since 2 December 2026. It works on words, so it can be wrong: see
+  [the page on the rules](docs/compliance.md).
+
+### Changed
+
+- New [terms of use](TERMS.md) and [privacy note](PRIVACY.md), with instant voices, the check above and where to report a misuse. The program shows them again.
+
+### Fixed
+
+- **Phones and other computers saw nothing** when the Windows firewall kept the port of Voxarium closed, and nothing said so. The **Network** page now
+  notices it, and **Allow access** opens that port, only for Voxarium and for private networks, after the confirmation of Windows.
+- A device without the key sees what to do, instead of a bare refusal.
 
 ## [1.4.0] - 2026-12-30
 
@@ -140,7 +157,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.4.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.5.0...main
+[1.5.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.5.0
 [1.4.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.3.0
 [1.2.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.2.0

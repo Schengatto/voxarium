@@ -117,6 +117,10 @@ pub struct Voce {
     pub former: Vec<String>,
 }
 impl Voce {
+    /// Cloned from a recording: invented voices always have a description.
+    pub fn is_person(&self) -> bool {
+        self.descrizione.trim().is_empty()
+    }
     pub fn per_tono(&self, tono: &str) -> &Tuning {
         self.tones.get(&tono.to_lowercase()).unwrap_or(&self.tuning)
     }
@@ -296,6 +300,8 @@ pub struct App {
     pub versione: AtomicU64,
     pub ultimo_uso: Mutex<Instant>,
     pub rete: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    /// Devices of the network seen since access was turned on: when, and whether they had the key.
+    pub guests: Mutex<HashMap<std::net::IpAddr, (Instant, bool)>>,
     pub giro: tokio::runtime::Handle,
     /// What local programs must show to use the service.
     pub token: String,
@@ -350,6 +356,7 @@ impl App {
             versione: AtomicU64::new(1),
             ultimo_uso: Mutex::new(Instant::now()),
             rete: Mutex::new(None),
+            guests: Mutex::default(),
             giro,
             esiti: Mutex::default(),
             cambio: Condvar::new(),
@@ -712,6 +719,8 @@ impl App {
         Ok(())
     }
     pub fn recita(&self, mut l: Lavoro) -> Result<()> {
+        // Every sound made by a model goes through here.
+        allowed(&format!("{}\n{}", l.testo, l.guida), l.person)?;
         if self.fermato() {
             bail!(tr!("Interrotto.", "Stopped."));
         }
@@ -1098,6 +1107,7 @@ impl App {
             if x.voce.is_none() {
                 bail!(tr!("Scegli una voce per la battuta «{}».", "Choose a voice for the line “{}”.", r.testo.chars().take(40).collect::<String>()));
             }
+            x.allowed()?;
             piano.push((r.id.clone(), r.tono.clone(), x));
         }
         self.vedi(|v| v.totale = piano.len() * o.take);
@@ -1246,6 +1256,9 @@ impl Pronta {
     pub fn finitura(&self, tono: &str) -> Finitura {
         finitura(&self.tuning, tono)
     }
+    pub fn allowed(&self) -> Result<()> {
+        allowed(&format!("{}\n{}", self.detto, self.guida), self.voce.as_ref().is_some_and(Voce::is_person))
+    }
     /// `k`: quale tentativo. Con un seme fisso anche i tentativi successivi sono ripetibili.
     pub fn lavoro(&self, uscita: &Path, k: u64) -> Lavoro {
         Lavoro {
@@ -1258,9 +1271,21 @@ impl Pronta {
             passi: self.passi,
             lingua: self.lingua.clone(),
             pronta: String::new(),
+            person: self.voce.as_ref().is_some_and(Voce::is_person),
             seme: self.tuning.seed.map_or_else(|| fastrand::u64(1..1 << 31), |s| s.wrapping_add(k)),
             uscita: uscita.into(),
         }
+    }
+}
+
+/// The technical measure that Article 5 of the AI Act asks for: see voice-text/src/guard.rs.
+pub fn allowed(text: &str, person: bool) -> Result<()> {
+    use voice_text::guard::{Refusal, refuse};
+    match refuse(text, person) {
+        None => Ok(()),
+        Some(Refusal::Child) => bail!(tr!("Voxarium non legge testi sessuali che riguardano minori, con nessuna voce.", "Voxarium does not read sexual text about children, with any voice.")),
+        Some(Refusal::Person) => bail!(tr!("Voxarium non legge testi sessualmente espliciti con la voce di una persona reale: lo vieta il regolamento europeo sull'IA. Se il testo non lo è, cambia le parole che lo sembrano, oppure usa una voce inventata.",
+            "Voxarium does not read sexually explicit text with the voice of a real person: the European AI Act forbids it. If the text is not explicit, change the words that look so, or use an invented voice.")),
     }
 }
 

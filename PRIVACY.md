@@ -1,6 +1,6 @@
 # Privacy
 
-Last updated: 29 December 2026
+Last updated: 30 December 2026
 
 **In short:** Voxarium has no accounts, no advertising and no telemetry. Your text, recordings and voices stay on your computers. The author never
 receives them.
@@ -13,6 +13,7 @@ Everything you create is saved in the data folder on your computer. The program 
 |---|---|---|---|
 | When you download a model, or add one by its address | [Hugging Face](https://huggingface.co/privacy) | Your IP address and which model files you download | Copy the models by hand |
 | When you download a model that runs with llama.cpp, the first time | GitHub | Your IP address | Use VoxCPM2 full |
+| The first time you make an instant voice | [jsDelivr](https://www.jsdelivr.com/terms/privacy-policy), [PyPI](https://policies.python.org/pypi.org/Privacy-Notice/), [PyTorch](https://pytorch.org), GitHub and Hugging Face | Your IP address and which tools you download. Not your voice: the training happens on your computer | Do not make instant voices |
 | Once a day, to look for updates and new models | [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | Your IP address and the version you use | **Settings**, turn off the check |
 | When you confirm an update | GitHub | Your IP address and the version you download | Update by hand |
 
@@ -25,11 +26,18 @@ networks, and the connection is not encrypted.
 
 An AI agent that you connect receives the names and descriptions of your voices, and handles them under the policy of its provider.
 
+The Network page shows the addresses of the devices that connected since access was turned on. They are kept in memory only, and forgotten when Voxarium closes.
+
+An instant voice works inside the app that contains it, without sending text or sound anywhere. The apps are made by others and have their own rules.
+
 ## Voices of other people
 
 The recording of a voice is personal data. If you clone the voice of someone else you decide how it is used, so it is up to you to have their
 permission, tell them what you will do with it, and delete it when they ask. Purely personal or household use is outside the scope of the GDPR,
 but publishing the audio usually is not.
+
+Making an instant voice also saves the sentences it learned from, in the folder of the voice. **Delete** under the instant voice removes them, and so does deleting
+the voice. Packages already copied into an app stay there.
 
 To delete a voice, open **Voices** and press **Delete**. It moves to the `cestino` folder in the data folder, unless you choose to delete it for
 good, which also removes its earlier copies from there. Audio already exported, voice sets already shared and backups are not touched.

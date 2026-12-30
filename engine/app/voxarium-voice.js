@@ -25,12 +25,12 @@ export async function loadVoice(folder = new URL('./', import.meta.url)) {
     if (context.state !== 'running') await Promise.race([context.resume(), new Promise(f => setTimeout(f, 800))]);
     if (context.state !== 'running') throw Error('The browser lets a page speak only after the user clicks or presses a key.');
     const gain = new GainNode(context, { gain: volume }); gain.connect(context.destination);
-    let at = 0, ends = Promise.resolve();
+    let at = 0, began, ends = Promise.resolve();
     for (const s of await ask('sentences', String(text))) {
-      const sound = await ask('make', s, how); if (mine !== speaking) return false;
+      const sound = await ask('make', s, how, began === undefined ? 0 : Math.max(0, at - began)); if (mine !== speaking) return false;
       const buffer = context.createBuffer(1, sound.length, about.rate); buffer.copyToChannel(sound, 0);
       const node = new AudioBufferSourceNode(context, { buffer }); node.connect(gain);
-      at = Math.max(at, context.currentTime + .02); node.start(at); playing.push(node);
+      at = Math.max(at, context.currentTime + .02); began ??= at; node.start(at); playing.push(node);
       if (onSentence) setTimeout(() => mine === speaking && onSentence(s), (at - context.currentTime) * 1000);
       ends = new Promise(f => node.onended = () => { playing = playing.filter(p => p !== node); f() });
       at += buffer.duration + .18;
@@ -39,11 +39,22 @@ export async function loadVoice(folder = new URL('./', import.meta.url)) {
     }
     await ends; return mine === speaking;
   }
-  /* The sound of a text without playing it: { samples: Float32Array, rate }. */
+  /* The sound of a text without playing it: { samples: Float32Array, rate, synthetic: true }. */
   async function make(text, how = {}) {
-    const parts = []; for (const s of await ask('sentences', String(text))) parts.push(await ask('make', s, how), new Float32Array(about.rate * .18));
-    parts.pop(); const samples = new Float32Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of parts) { samples.set(p, at); at += p.length }
-    return { samples, rate: about.rate };
+    const parts = []; let size = 0;
+    for (const s of await ask('sentences', String(text))) for (const p of [await ask('make', s, how, size / about.rate), new Float32Array(about.rate * .18)]) { parts.push(p); size += p.length }
+    size -= parts.pop()?.length || 0; const samples = new Float32Array(size); let at = 0; for (const p of parts) { samples.set(p, at); at += p.length }
+    return { samples, rate: about.rate, synthetic: true };
   }
-  return { ...about, speak, stop, make, close() { stop(); worker.terminate(); context?.close() } };
+  /* The sound of a text as a WAV file, a Blob, with the note that says it was made with AI. */
+  async function file(text, how) {
+    const { samples, rate } = await make(text, how), note = new TextEncoder().encode(about.note), long = note.length + 1 + (note.length + 1) % 2, sound = samples.length * 2;
+    const d = new DataView(new ArrayBuffer(44 + sound + 20 + long)); let at = 0;
+    const word = t => { for (const c of t) d.setUint8(at++, c.charCodeAt(0)) }, n4 = n => { d.setUint32(at, n, true); at += 4 }, n2 = n => { d.setUint16(at, n, true); at += 2 };
+    word('RIFF'); n4(d.byteLength - 8); word('WAVEfmt '); n4(16); n2(1); n2(1); n4(rate); n4(rate * 2); n2(2); n2(16); word('data'); n4(sound);
+    for (const x of samples) { d.setInt16(at, Math.max(-1, Math.min(1, x)) * 32767, true); at += 2 }
+    word('LIST'); n4(12 + long); word('INFOICMT'); n4(note.length + 1); new Uint8Array(d.buffer).set(note, at);
+    return new Blob([d], { type: 'audio/wav' });
+  }
+  return { ...about, speak, stop, make, file, close() { stop(); worker.terminate(); context?.close() } };
 }

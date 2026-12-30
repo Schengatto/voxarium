@@ -232,6 +232,7 @@ page and `voxarium status` show the right address.
 | `list_voices` | Lists saved voices, tones, output profiles and languages, and says which model is in use and whether it follows tones |
 | `generate_voices` | Creates one file per line in a folder, plus a `voices.json` index |
 | `job_status` | Follows a long job |
+| `export_instant_voice` | Copies an instant voice into a folder of an app, with the instructions to use it |
 | `get_audio` | Returns the content of a file, for agents that cannot read the disk |
 
 `generate_voices` accepts these options:
@@ -291,8 +292,8 @@ systemctl --user enable --now voxarium
 loginctl enable-linger
 ```
 
-On Windows use **Start it with the computer** in **Agents**, and allow Voxarium on private networks if Windows asks. The firewall must let the
-other devices reach port 8766. Give the server a fixed address in your router, or the links will change.
+On Windows use **Start it with the computer** in **Agents**, and press **Allow access** in **Network** if Voxarium says that the
+Windows firewall is closed. On other systems the firewall must let the other devices reach port 8766. Give the server a fixed address in your router, or the links will change.
 
 For a server without a screen there is a [Docker image](docker.md), or the command `voxarium server`.
 
@@ -377,7 +378,7 @@ fails, the version you have stays in place. `voxarium update` does the same from
 | A tone sounds forced | Lower **Tone adherence**, or record more takes |
 | An agent does not see Voxarium | Restart the agent. If you moved the program, connect it again |
 | The page says 403 | Open Voxarium from its icon, or use the link printed by `voxarium link` |
-| Another device cannot connect | Check that it is on the same network, and that the firewall of the server allows port 8766 |
+| Another device cannot connect | Open **Network** on the server. On Windows press **Allow access** if it appears. Check that both are on the same network, not on a guest one, with mobile data and VPN off |
 | "The server refused the key" | Network access was turned off and on: copy the new command from **Network** |
 
 For anything else, press **Details** in the bar at the bottom while a job runs, and

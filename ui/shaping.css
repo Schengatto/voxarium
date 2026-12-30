@@ -225,3 +225,11 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .engine{display:grid;gap:.9rem}.engine p{margin:0;max-width:62ch}.engine h2,.engine h3{margin:0}.engine h3{margin-top:.6rem}.engine .now{display:grid;gap:.6rem}.engine progress{width:100%;height:.7rem;accent-color:var(--tasto)}.engine .codice{margin:0}.engine .male{color:var(--male);font-weight:600}
 .engine .toni small{opacity:.75}.instant{display:grid;gap:.6rem}
 .stages{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;margin:0;padding:0;color:var(--tenue)}.stages [aria-current]{color:var(--ink);font-weight:700}.stages .done::before{content:"✓ ";color:var(--bene);font-weight:700}
+.wallbox{width:100%}.wallbox:empty{display:none}
+.reachable{display:grid;gap:.9rem;width:100%}
+.reach.ok{font-weight:700;color:var(--bene)}
+.wall{display:grid;gap:.7rem;justify-items:start;padding:1rem 1.1rem;border-left:5px solid var(--male);background:color-mix(in srgb,currentColor 6%,transparent)}
+.wall h3{margin:0}
+.reachhelp summary{cursor:pointer;font-weight:700}
+.reachhelp ul{margin:.6rem 0 0;padding-left:1.2rem;display:grid;gap:.45rem}
+.reachhelp code{user-select:all;overflow-wrap:anywhere}
