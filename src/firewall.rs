@@ -3,6 +3,8 @@
 //! button, asks Windows to open it: the confirmation is the one of Windows, given to its own program.
 use anyhow::Result;
 #[cfg(windows)]
+use crate::tr;
+#[cfg(windows)]
 use anyhow::{Context, bail};
 use serde_json::{Value, json};
 
