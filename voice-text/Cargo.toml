@@ -1,0 +1,13 @@
+[package]
+name = "voice-text"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "Text as an instant voice reads it: numbers in words, then sounds"
+publish = false
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-gencat", "unicode-case"] }

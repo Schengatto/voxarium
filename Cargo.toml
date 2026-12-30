@@ -24,6 +24,7 @@ ebur128 = "0.1"
 regex = "1"
 sha2 = "0.10"
 log = "0.4"
+voice-text = { path = "voice-text" }
 voxcpm-rs = { path = "vendor/voxcpm-rs", default-features = false, features = ["wgpu"] }
 burn = { version = "0.20.1", default-features = false, features = ["wgpu", "std"] }
 candle-core = "0.11"

@@ -1,0 +1,56 @@
+name: Voice engine trial
+# Teaches a real instant voice on free machines without a graphics card. It takes hours: run it by hand after changing engine/ or voice-text/.
+on:
+  workflow_dispatch:
+    inputs:
+      recordings: { description: "Sentences to learn from", default: "1000" }
+      steps: { description: "Training steps in all", default: "12000" }
+  push:
+    branches: [voice-engine]
+    paths: [.github/workflows/voice-engine.yml]
+permissions: { contents: read }
+env:
+  BASE: https://huggingface.co/datasets/rhasspy/piper-checkpoints/resolve/main/it/it_IT/serena/medium
+jobs:
+  teach:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq ffmpeg libwebkit2gtk-4.1-0 > /dev/null
+          cargo build --release --example say --manifest-path voice-text/Cargo.toml --target-dir target-text
+          gh release download -p voxarium-linux.tar.gz && mkdir app && tar xzf voxarium-linux.tar.gz -C app
+          curl -sfL "$BASE/config.json" -o base.json
+          python3 -c "import json;c=json.load(open('base.json'));print({k:v for k,v in c.items() if k!='phoneme_id_map'})"
+          pip install -q --break-system-packages numpy
+          python3 .github/scripts/voice_engine.py teach "$(find app -type f -name voxarium | head -1)" target-text/release/examples/say data "$RECORDINGS"
+        env: { GH_TOKEN: "${{ github.token }}", RECORDINGS: "${{ inputs.recordings || '1000' }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: data, path: data, retention-days: 7 }
+  learn:
+    needs: teach
+    runs-on: ubuntu-24.04
+    timeout-minutes: 358
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: data, path: data }
+      - run: |
+          pip install -q --break-system-packages torch==2.9.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install -q --break-system-packages numpy onnx onnxruntime faster-whisper resemblyzer setuptools
+          cargo build --release --example say --manifest-path voice-text/Cargo.toml --target-dir target-text
+          curl -sfL "$BASE/config.json" -o base.json
+          curl -sfL "$BASE/epoch%3D14-step%3D83250.ckpt" -o base.ckpt
+          python3 engine/train.py --data data --base base.ckpt --out start --steps 0 && ls -la start
+          (sleep 18000; mkdir -p engine-out; touch engine-out/stop) &
+          python3 engine/train.py --data data --base base.ckpt --out engine-out --steps "$STEPS" --every 500 --batch 6 | awk 'NR < 30 || NR % 40 == 0 || /ready|phase/'
+          python3 .github/scripts/voice_engine.py judge target-text/release/examples/say data start/engine.onnx engine-out/engine.onnx samples | tee -a "$GITHUB_STEP_SUMMARY"
+          cp data/000[0-9].wav samples/; rm -rf engine-out/stop
+        env: { STEPS: "${{ inputs.steps || '12000' }}" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: samples, path: "samples", retention-days: 14 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: engine, path: "engine-out/engine.onnx", retention-days: 14 }

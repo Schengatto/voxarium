@@ -17,7 +17,7 @@ mod orecchio;
 mod output;
 mod personaggi;
 mod scarica;
-mod testo;
+use voice_text::words as testo;
 mod tuning;
 mod update;
 mod watermark;
