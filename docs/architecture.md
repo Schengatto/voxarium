@@ -49,7 +49,7 @@ The code still uses Italian names. Its translation to English is in progress.
 | `ui/toni/` | The masks of the tones and the logo. The website has its own copy in `site/toni/` |
 | `installer/` | Windows installer, for Inno Setup |
 | `site/` | Download page |
-| `vendor/` | Two patched libraries, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
+| `vendor/` | Two patched libraries and an empty stand-in for one that is never compiled, see [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md) |
 
 ## Models
 
