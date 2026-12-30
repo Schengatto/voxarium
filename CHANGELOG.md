@@ -5,7 +5,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-## [1.7.0] - 2026-12-30
+## [1.7.0] - 2026-12-31
 
 ### Added
 
