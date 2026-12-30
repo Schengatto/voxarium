@@ -160,7 +160,7 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .actor[aria-pressed=true]{background:var(--velo);box-shadow:inset 0 0 0 3px var(--oro)}
 .actor[aria-pressed=true]::after{content:"✓";position:absolute;top:.5rem;right:.5rem;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--oro);color:#2b1613;font-weight:700;line-height:1.5rem}
 .listento{display:inline-flex;gap:.5rem;align-items:center}.actorbox .listento{padding:.25rem .8rem;font-size:.92rem}
-.bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.9rem 1.2rem;position:sticky;top:0;z-index:2;box-shadow:0 -3rem 0 var(--nebbia),0 6px 14px -8px #0005}
+.bar{display:flex;flex-wrap:wrap;gap:.6rem;align-items:center;padding:.9rem 1.2rem;position:sticky;top:-1.9rem;z-index:2;box-shadow:0 6px 14px -8px #0005}
 .copione{list-style:none;margin:0;padding:.3rem 1.6rem}
 .battuta{display:grid;grid-template-columns:64px minmax(0,1fr);gap:1.1rem;padding:1.1rem 0;border-top:1.5px solid var(--riga)}.battuta:first-child{border:0}.battuta.open{grid-template-columns:minmax(0,1fr)}.battuta.open>.figura{display:none}
 .battuta>.figura{width:64px;height:80px}.battuta .body{display:grid;gap:.45rem;min-width:0}
@@ -179,3 +179,39 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 #composer{display:grid;gap:1.1rem}
 @media(prefers-color-scheme:dark){.battuta .speaker>b{filter:brightness(1.7) saturate(.85)}}
 @media(max-width:620px){.battuta{grid-template-columns:minmax(0,1fr)}.battuta>.figura{display:none}.copione{padding:.3rem 1rem}}
+
+/* Directions as labels */
+.directions{position:relative;width:100%}
+.dirlabels{display:flex;flex-wrap:wrap;gap:.35rem;align-items:center;padding:.35rem .5rem;border-radius:7px;background:var(--foglio);box-shadow:inset 0 0 0 1.5px var(--riga);cursor:text}
+.dirlabels:focus-within{box-shadow:inset 0 0 0 2.5px var(--tasto)}
+.dirlabels input{flex:1;min-width:11rem;width:auto;border:0;background:none;padding:.3rem .2rem;box-shadow:none}.dirlabels input:focus-visible{outline:none}
+.dir{display:inline-flex;align-items:center;gap:.15rem;background:var(--velo);border-radius:99px;padding:.2rem .3rem .2rem .8rem;font-weight:600;box-shadow:inset 0 0 0 1.5px var(--oro)}
+.dir button{width:1.5rem;height:1.5rem;padding:0;border-radius:50%;line-height:1}
+.dirlist{position:absolute;z-index:4;left:0;right:0;top:calc(100% + .3rem);max-height:19rem;overflow:auto;background:var(--foglio);border-radius:9px;padding:.8rem 1rem;box-shadow:0 0 0 1.5px var(--riga),0 14px 34px #0005;display:grid;gap:.7rem}.dirlist[hidden]{display:none}
+.dirlist b{display:block;font-size:.9rem;color:var(--tenue);margin-bottom:.3rem}.dirlist div>div{display:flex;flex-wrap:wrap;gap:.35rem}
+.dirlist [role=option]{padding:.3rem .75rem;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--riga)}
+.dirlist [role=option]:hover,.dirlist .at{box-shadow:inset 0 0 0 2px var(--ink)}.dirlist [aria-selected=true]{background:var(--tasto);color:var(--tasto-t);font-weight:600}
+
+/* On its own property, so it adds to the gestures instead of replacing them. */
+#recita .attore.mirror img{scale:-1 1}#recita .attore img{transition:scale .25s}
+/* The whole company on stage */
+#recita.gruppo{width:min(960px,100vw - 218px - 2rem);margin-left:calc(min(960px,100vw - 218px - 2rem)/-2);height:min(430px,58vh)}
+#recita.gruppo .attore{height:calc(238px*var(--crowd,1));transition:left .8s cubic-bezier(.3,0,.4,1),filter .35s,transform .3s;filter:brightness(.68) saturate(.85)}
+#recita.gruppo .attore img{height:calc(238px*var(--crowd,1)*var(--alt,1)*.92)}
+#recita.gruppo .attore.speaks,#recita.gruppo.bow .attore{filter:none}#recita.gruppo .attore.speaks{z-index:3;transform:translateX(-50%) scale(1.1);transform-origin:50% 100%}
+#recita.gruppo .attore:not(.cammina):not(.speaks) img{animation:breathe 3.4s ease-in-out infinite}
+#recita.gruppo.bow .attore img{animation:bow 1.5s ease-in-out .1s!important}
+#recita.gruppo .targa{white-space:nowrap;max-width:none;right:auto;bottom:auto;top:46px;z-index:6;padding:.2rem .7rem;opacity:0;transition:opacity .2s,left .3s}#recita.gruppo .nuvola.si+.targa{opacity:1}#recita.gruppo .targa small{display:inline;margin-left:.5rem}
+@media(prefers-reduced-motion:reduce){#recita.gruppo.bow .attore img{animation:none!important}}
+@keyframes bow{35%,60%{transform:rotate(9deg) scale(1.02,.86)}}
+#recita.gruppo .faro,#recita.gruppo .pozza{transition:opacity .5s,left .45s}#recita.gruppo.bow .faro,#recita.gruppo.bow .pozza{opacity:0}
+#recita.gruppo .nuvola{right:auto;width:46%;top:66px;padding-top:1.1rem;transform-origin:var(--tail,50%) 100%;transition:opacity .2s,transform .25s cubic-bezier(.3,1.5,.5,1),left .3s}
+#recita.gruppo .nuvola p{max-height:4.4em}
+#recita.gruppo .nuvola::before{left:clamp(14px,calc(var(--tail,50%) - 11px),calc(100% - 36px));top:auto;bottom:-19px;border:11px solid transparent;border-top:20px solid #fffcf4;border-bottom:0;transform:none}
+@media(max-width:940px){#recita.gruppo{width:calc(100vw - 1rem);margin-left:calc((100vw - 1rem)/-2);height:330px}#recita.gruppo .attore{transform:translateX(-50%) scale(.68)}#recita.gruppo .attore.speaks{transform:translateX(-50%) scale(.78)}#recita.gruppo .nuvola{width:66%}}
+
+/* The script as a file */
+.projecttools{display:grid;gap:.2rem;justify-items:end}.projecttools .fila{gap:.1rem}
+.scriptfile{max-height:38vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.85rem;margin:0}
+.unknown{display:grid;gap:.4rem}.unknown:empty{display:none}.unknown p{margin:0}
+@media(max-width:700px){.projecttools{justify-items:start}}

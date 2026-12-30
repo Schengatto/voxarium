@@ -203,7 +203,7 @@ Everything below is in the app, and it is saved as soon as you confirm it.
 | **Network access** | Network | Lets the other devices of your network use Voxarium. Off by default |
 | **Updates** | Settings | Looks for a new version once a day. It is installed only when you say so |
 
-![Settings: pronunciations, tones and graphics card](docs/images/settings.webp)
+![Settings: tones and pronunciations](docs/images/settings.webp)
 
 From a terminal, `voxarium --help` lists the commands. Data folders and environment variables are in the
 [user guide](docs/user-guide.md#files-and-environment-variables).

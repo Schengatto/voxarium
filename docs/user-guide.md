@@ -112,22 +112,39 @@ of **Shape the voice** do.
 2. Inside the project, each line is three choices: **who speaks**, **in what tone**, **what they say**. Listen to the voice in that tone before
    deciding. If that sample does not exist yet, Voxarium records it. Press Enter to add the line and go on with the next one: in a dialogue
    the speakers alternate by themselves.
-3. **Record** makes the lines that need it. **Listen to it all** plays the script on stage. Then choose an output profile and download one track,
+3. **Record** makes the lines that need it. **Listen to it all** plays the script on stage: the characters walk in one by one, stay, and move according to the tone of the line. Then choose an output profile and download one track,
    or one file per line with their `voices.json`.
 
-**Edit** opens a line again, with all its takes to compare, an extra direction for the actor, language, speed, pitch, volume and pause. A line that
+**Edit** opens a line again, with all its takes to compare, extra directions for the actor, language, speed, pitch, volume and pause. A line that
 changed after its recording says so.
 
-If the text is already written, **Paste a text you already have**. One line per row, with the name before a colon and the tone in brackets:
+**Extra directions** are labels: open the field and choose from the suggestions, such as tired, smiling or as if telling a secret, or type your own
+and press Enter. The same field is on the page of each voice.
+
+### Write the script elsewhere, or let an AI assistant write it
+
+**Export script** gives a text file. The lines at the top that start with `#` explain the format and list your voices and tones, so:
+
+1. Export the script, even an empty one, and give it to an AI assistant with your idea: *“Write a two-minute dialogue about a haunted inn”*.
+2. In the project, **Import script** and paste the answer, or choose the file.
+3. Voxarium shows how many lines each voice has. For a name that is not one of your voices, choose who acts it.
+4. Replace the script or add the lines at the end. Lines that did not change keep their recordings.
 
 ```text
+# Lines that start with # are instructions.
+Title: The Old Inn
+
 Grandma Rose: Good morning everyone.
 Captain Barnaby (angry): Who knocked at the door?
+Lily (whispered) [scared, slow] {pause 1.5}: Don't open it.
 ```
 
-Voxarium shows what it understood before adding the lines.
+Only the name and the text are required. In square brackets go the directions, in curly brackets `pause`, `speed`, `pitch`, `volume` and `language`.
+
 
 ![The Studio with a three-voice script](images/studio.webp)
+
+![The characters of a script on stage together](images/company.webp)
 
 ## Output tracks
 

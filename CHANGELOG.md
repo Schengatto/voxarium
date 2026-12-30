@@ -11,16 +11,29 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **A new Studio.** A project has a title that you can change, an optional description, and the voices you choose. Each line is built with three
   choices: who speaks, in what tone, and what they say, with a preview of that voice in that tone. Projects are listed with their cast.
-- A text that is already written can be pasted in a plain form, such as `Anna (angry): Who is it?`, and Voxarium shows what it understood.
+- **The whole company on stage.** When you listen to a script, each character walks in for the first line and stays. Whoever speaks has the light
+  and moves according to the tone, and at the end everyone bows. The characters
+  on the left look to the right, and those on the right look to the left.
+- **Directions as labels**, with 42 suggestions in groups (pace, strength, mood, manner, “as if…”) and room for your own words.
+- **Import and export the script** as a text file. At the top it carries the rules of the format, your voices and the tones, so an AI assistant can write
+  a script that Voxarium imports as it is. Any text such as `Anna (angry): Who is it?` works too, lines that did not change keep their recordings, and
+  for a name without a voice you choose who acts it.
 - **Rename a voice.** Projects follow, recordings stay valid, and agents that use the old name still find it.
 
 ### Changed
 
+- In the Studio, **Download script** is now **Download audio**.
+- **Clearer messages**: what happened in plain words, a button to close them, and the technical details on request, ready to copy.
+- **Buttons show the work in progress**: a spinner, what is being recorded and how much is left. They stay right after changing page or reloading,
+  and also when an agent asked for the work.
 - **Settings are in tabs**: general, models, tones and pronunciations, terms and privacy.
 - The models are in three groups: the one in use, those already downloaded, and those to download, with what each one can do.
 
 ### Fixed
 
+- Deleting a take while the others were being recorded stopped the word check with an error about a missing file. A project whose audio file is gone now
+  asks to record that line again.
+- The stage could stay open over the page if you changed page while the curtain was closing.
 - A button to add languages appeared under models that do not need it, and did nothing.
 
 ## [1.2.0] - 2026-12-30

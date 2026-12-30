@@ -7,7 +7,10 @@ use std::path::Path;
 pub const SR: u32 = 48_000;
 
 pub fn leggi(p: &Path) -> Result<Vec<f32>> {
-    let (x, sr) = voxcpm_rs::audio::load_audio(p).with_context(|| tr!("non riesco a leggere {}", "can't read {}", p.display()))?;
+    if !p.exists() {
+        bail!(tr!("Questa registrazione non c'è più: registrala di nuovo.", "This recording is gone: record it again."));
+    }
+    let (x, sr) = voxcpm_rs::audio::load_audio(p).with_context(|| tr!("Non riesco a leggere questa registrazione: {}", "Can't read this recording: {}", p.file_name().unwrap_or_default().to_string_lossy()))?;
     ricampiona(&x, sr, SR)
 }
 

@@ -104,7 +104,8 @@ pub fn post(porta: u16, nome: &str, c: &Value, token: Option<String>) -> Result<
     let ok = r.status().is_success();
     let v: Value = r.body_mut().with_config().limit(32 << 20).read_json()?;
     if !ok {
-        bail!("{}", v["errore"].as_str().unwrap_or("Request refused."));
+        let (e, d) = (v["errore"].as_str().unwrap_or("Request refused."), v["details"].as_str().unwrap_or("").replace('\n', ": "));
+        bail!("{e}{}{d}", if d.is_empty() { "" } else { ": " });
     }
     Ok(v)
 }

@@ -43,6 +43,8 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/personaggio/{n}", get(personaggio))
         .route("/shaping.css", get(|| async { ([(header::CONTENT_TYPE, "text/css; charset=utf-8")], include_str!("../ui/shaping.css")) }))
         .route("/models.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/models.js")) }))
+        .route("/directions.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/directions.js")) }))
+        .route("/script.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/script.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
         .route("/sample.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/sample.js")) }))
@@ -182,7 +184,7 @@ async fn blocca<T: Send + 'static>(f: impl FnOnce() -> Result<T> + Send + 'stati
 fn esito(r: Result<Value>) -> Response {
     match r {
         Ok(v) => axum::Json(v).into_response(),
-        Err(e) => (StatusCode::BAD_REQUEST, axum::Json(json!({"errore": format!("{e:#}")}))).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, axum::Json(json!({"errore": e.to_string(), "details": crate::app::details(&e)}))).into_response(),
     }
 }
 
@@ -540,6 +542,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let (versione, carico) = (app.versione.load(std::sync::atomic::Ordering::Relaxed), app.impostazioni.lock().unwrap().carico_ms);
             v["versione"] = json!(versione);
             v["coda"] = json!(app.in_coda());
+            v["work"] = json!(app.working());
             v["fermo"] = json!(app.fermato());
             v["carico_ms"] = json!(carico);
             v["app"] = json!(update::VERSION);
@@ -876,11 +879,15 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             if piano.is_empty() {
                 bail!(tr!("Scrivi che cosa deve dire.", "Type what it should say."));
             }
-            app.accoda(tr!("Registro i provini", "Recording auditions"), move |app| {
+            let lang = lingua_valida(s(&c, "lingua"));
+            let key = move |v: &str, t: &str| format!("tone/{v}/{lang}/{t}");
+            let keys = piano.iter().map(|p| key(&voce, &p.0)).collect();
+            app.accoda_per(tr!("Registro i provini", "Recording auditions"), keys, move |app| {
                 app.vedi(|v| (v.totale, v.soggetto) = (piano.len(), voce.clone()));
                 for (tono, testo, x, seme) in piano {
                     app.vedi(|v| v.ora = format!("tono-{tono}"));
                     app.salva_provino(&voce, &tono, &testo, x, seme)?;
+                    app.made(&key(&voce, &tono));
                     app.vedi(|v| v.fatto += 1);
                     app.cambiato();
                 }
@@ -969,7 +976,8 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let (p, ids): (String, Vec<String>) = (s(&c, "nome").into(), tipo(&c["righe"])?);
             app.progetto(&p)?;
             let t = if ids.len() == 1 { "Genero la battuta".to_string() } else { tr!("Genero {} battute", "Generating {} lines", ids.len()) };
-            app.accoda(t, move |app| app.genera_righe(&p, &ids))?;
+            let keys = ids.iter().map(|i| format!("line/{p}/{i}")).collect();
+            app.accoda_per(t, keys, move |app| app.genera_righe(&p, &ids))?;
             ok
         }
         "take" => {

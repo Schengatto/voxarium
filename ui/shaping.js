@@ -105,7 +105,7 @@ function viewShape() {
   const wave = el('div'), play = () => { const b = wave.firstElementChild; if (quale === b) zitto(); suona(b, url) };
   const drawWave = () => wave.replaceChildren(tratto(stroke(), { w: 400, h: 84, suona: url, etichetta: _('Ascolta la voce modellata', 'Listen to the shaped voice') }));
   drawWave();
-  const bar = el('div', { class: 'savebar' }), note = el('p', { class: 'needs' }), curve = el('div'), rec = el('button', { class: 'tasto', disabled: !!st.waiting.length, onclick: prova(() => record([['', { ...t }]])) }, st.waiting.length ? _('Registro…', 'Recording…') : only ? _('Registra con questi parametri', 'Record with these settings') : _('Registra una prova', 'Record a test'));
+  const bar = el('div', { class: 'savebar' }), note = el('p', { class: 'needs' }), curve = el('div'), rec = el('button', { class: 'tasto', disabled: !!st.waiting.length, 'aria-busy': st.waiting.length ? 'true' : null, onclick: prova(() => record([['', { ...t }]])) }, st.waiting.length ? _('Registro…', 'Recording…') : only ? _('Registra con questi parametri', 'Record with these settings') : _('Registra una prova', 'Record a test'));
   const refresh = () => {
     const dirty = !same(t, saved, keys), base = take()?.tuning || saved;
     metti(bar, dirty ? el('span', {}, _('Modifiche non salvate', 'Unsaved changes')) : el('span', { class: 'aiuto' }, !only ? _('Salvata: vale per provini, Studio e agenti', 'Saved: used by auditions, Studio and agents') : own ? _('Questo tono ha parametri suoi, anche in Studio e per gli agenti', 'This tone has its own settings, in Studio and for agents too') : _('Questo tono segue i parametri della voce', 'This tone follows the settings of the voice')),
@@ -149,11 +149,11 @@ function viewShape() {
     ...st.takes.map(x => el('div', { class: 'variant' }, tratto(x.segno, { w: 400, h: 60, suona: `/prova/${x.id}`, scena: { ...inScena(v, x.text, language), tono: st.tone }, etichetta: _('Ascolta la variante', 'Listen to the variant') }),
       el('div', {}, el('b', {}, x.label || _('Con i tuoi parametri', 'With your settings')), el('p', { class: 'aiuto' }, differs(x))),
       el('div', { class: 'fila' }, el('button', { class: 'tasto', onclick: () => keep(x) }, _('Tieni questa', 'Keep this one')), el('button', { class: 'piano', onclick: () => { Object.assign(t, x.tuning); st.source = x.id; disegna() } }, _('Parti da qui', 'Start from here'))))),
-    el('div', {}, el('button', { class: st.takes.length ? 'bordo' : 'tasto', disabled: !!st.waiting.length, onclick: prova(() => record(VARIANTS(t))) }, _('Crea 3 varianti automatiche', 'Create 3 automatic variants'))));
+    el('div', {}, el('button', { class: st.takes.length ? 'bordo' : 'tasto', disabled: !!st.waiting.length, 'aria-busy': st.waiting.length ? 'true' : null, onclick: prova(() => record(VARIANTS(t))) }, st.waiting.length > 1 ? _(`Registro, restano ${st.waiting.length} varianti…`, `Recording, ${st.waiting.length} variants left…`) : st.waiting.length ? _('Registro…', 'Recording…') : _('Crea 3 varianti automatiche', 'Create 3 automatic variants'))));
   const line = el('textarea', { rows: 2, value: st.text || esempi(language, st.tone)[0], 'aria-label': _('Frase di prova', 'Test line'), oninput: () => { st.text = line.value; alza(line) } });
   const tone = scelta(Object.keys(T.toni).map(x => [x, nomeTono(x)]), st.tone, { 'aria-label': _('Tono', 'Tone'), onchange: () => { const old = esempi(v.lingua, st.tone); if (!st.text || old.includes(line.value)) { line.value = esempi(v.lingua, tone.value)[0]; st.text = ''; alza(line) } st.tone = tone.value } });
   const src = scelta(sources, st.source, { 'aria-label': _('Che cosa ascolti', 'What you listen to'), onchange: () => { st.source = src.value; zitto(); drawWave(); refresh() } });
-  const direction = el('input', { value: t.direction, maxLength: 200, placeholder: _('Per esempio: slightly out of breath, always smiling', 'For example: slightly out of breath, always smiling'), oninput: () => changed('direction', direction.value, false) });
+  const direction = directionField(t.direction, x => changed('direction', x, false));
   const last = st.takes[0]?.seed;
   refresh();
   return [
@@ -243,5 +243,5 @@ function exportRow() {
   const names = T.outputs.outputs.map(o => o.name), now = names.includes(P.output) ? P.output : T.outputs.default;
   const pick = scelta(T.outputs.outputs.map(o => [o.name, `${o.name} (${FORMATS()[o.format][0]})`]), now, { class: 'breve', 'aria-label': _('Profilo di uscita', 'Output profile'), onchange: () => { P.output = pick.value; salva() } });
   const get = (text, extra) => { const b = el('button', { class: 'bordo', disabled: !P.righe.some(r => r.scelto), onclick: prova(async () => { b.disabled = true; try { await invia(); await saveFile(`/export/${encodeURIComponent(nomeP)}?output=${encodeURIComponent(pick.value)}${extra}`) } finally { b.disabled = false } }) }, text); return b };
-  return [pick, get(_('Scarica il copione', 'Download script'), ''), get(_('Un file per battuta', 'One file per line'), '&split=1')];
+  return [pick, get(_('Scarica l’audio', 'Download audio'), ''), get(_('Un file per battuta', 'One file per line'), '&split=1')];
 }

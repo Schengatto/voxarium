@@ -52,21 +52,22 @@ function projectForm(p) {
 /* A button that plays something and becomes Stop while it plays. `source` may take a while: the voice could have to record it first. */
 function playButton(text, label, source, wait) {
   const b = el('button', { type: 'button', class: 'bordo listento', 'aria-label': label });
-  const rest = () => { b.dataset.on = ''; b.disabled = false; b.replaceChildren(el('span', { 'aria-hidden': 'true' }, '▶'), text) };
+  const rest = () => { b.dataset.on = ''; b.disabled = false; b.removeAttribute('aria-busy'); b.replaceChildren(el('span', { 'aria-hidden': 'true' }, '▶'), typeof text === 'function' ? text() : text) };
   b.onclick = prova(async () => {
     if (b.dataset.on) { zitto(); rest(); return }
-    try { if (wait) { b.disabled = true; b.replaceChildren(wait) } const url = await source(); if (!url || !b.isConnected) return rest(); b.disabled = false; b.dataset.on = 1; b.replaceChildren(el('span', { 'aria-hidden': 'true' }, '■'), _('Ferma', 'Stop')); suona(null, url, t => { if (t == null || !b.isConnected) rest() }) } catch (e) { rest(); throw e }
+    try { if (wait?.()) { b.disabled = true; b.setAttribute('aria-busy', 'true'); b.replaceChildren(wait()) } const url = await source(); if (!url || !b.isConnected) return rest(); b.disabled = false; b.removeAttribute('aria-busy'); b.dataset.on = 1; b.replaceChildren(el('span', { 'aria-hidden': 'true' }, '■'), _('Ferma', 'Stop')); suona(null, url, t => { if (t == null || !b.isConnected) rest() }) } catch (e) { rest(); throw e }
   });
   rest(); return b;
 }
 /* The sample of a voice in a tone: the one of its page, recorded now when it is missing. */
 const sampleOf = (v, tone, l) => Object.entries(v.provini || {}).find(([, x]) => x.tono === tone && x.lingua === l);
 function toneSample(r) {
-  const v = voiceOf(r.voce), l = r.lingua || v.lingua, url = () => { const f = sampleOf(voiceOf(r.voce), r.tono, l); return f && `/voce/${v.nome}/p_${f[0]}?${f[1].quando}` }, there = !!url();
-  return playButton(there ? _(`Ascolta ${bello(v.nome)}, ${nomeTono(r.tono).toLowerCase()}`, `Hear ${bello(v.nome)}, ${nomeTono(r.tono).toLowerCase()}`) : _(`Registra un’anteprima di questo tono`, `Record a preview of this tone`), _('Anteprima di voce e tono', 'Preview of voice and tone'), async () => {
-    if (!url()) { const n = S.n_errore; await api('provino', { voce: v.nome, lingua: l, righe: [{ tono: r.tono, testo: esempi(l, r.tono)[0], seed: null }] }); do { await new Promise(f => setTimeout(f, 400)); await guarda() } while (S.titolo || S.coda); if (S.n_errore !== n) return null; T = await api('tutto') }
+  const v = voiceOf(r.voce), l = r.lingua || v.lingua, url = () => { const f = sampleOf(voiceOf(r.voce), r.tono, l); return f && `/voce/${v.nome}/p_${f[0]}?${f[1].quando}` }, key = `tone/${v.nome}/${l}/${r.tono}`, tone = r.tono;
+  const b = playButton(() => url() ? _(`Ascolta ${bello(v.nome)}, ${nomeTono(r.tono).toLowerCase()}`, `Hear ${bello(v.nome)}, ${nomeTono(r.tono).toLowerCase()}`) : _(`Registra un’anteprima di questo tono`, `Record a preview of this tone`), _('Anteprima di voce e tono', 'Preview of voice and tone'), async () => {
+    if (!url()) { const n = S.n_errore; if (!inWork(key)) await api('provino', { voce: v.nome, lingua: l, righe: [{ tono: tone, testo: esempi(l, tone)[0], seed: null }] }); do { await new Promise(f => setTimeout(f, 400)); await guarda() } while (inWork(key)); if (S.n_errore !== n) return null; T = await api('tutto') }
     return url();
-  }, there ? null : _('Registro l’anteprima…', 'Recording the preview…'));
+  }, () => url() ? null : _('Registro l’anteprima…', 'Recording the preview…'));
+  return url() ? b : working(b, [key], () => _('Registro l’anteprima…', 'Recording the preview…'));
 }
 
 /* ---- the script ---- */
@@ -89,10 +90,10 @@ function lineChoices(r, changed, enter) {
   };
   box.style.setProperty('--v', inchiostro(r.voce)); draw();
   const text = el('textarea', { class: 'battutalibera', rows: 2, value: r.testo, placeholder: _('Scrivi la battuta', 'Write the line'), oninput: () => { r.testo = text.value; alza(text); changed() }, onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enter() } } });
-  const direction = el('input', { value: r.indicazione, placeholder: _('Per esempio: tired but amused, slow', 'For example: tired but amused, slow'), oninput: () => { r.indicazione = direction.value; changed() } });
+  const direction = directionField(r.indicazione, x => { r.indicazione = x; changed() });
   const language = scelta([['', _('Quella della voce', 'The voice’s own')], ...lingue()], r.lingua || '', { onchange: () => { r.lingua = language.value; changed(); draw() } });
-  return el('div', { class: 'line-editor' }, box, el('label', { class: 'step' }, el('b', {}, _('Che cosa dice?', 'What do they say?')), text),
-    el('details', {}, el('summary', {}, _('Altre regolazioni', 'More settings')), el('div', { class: 'cards' }, el('div', { class: 'comelodice' }, el('label', { class: 'campo' }, el('b', {}, _('Lingua', 'Language')), language), el('label', { class: 'campo' }, el('b', {}, _('Indicazione per chi recita', 'Direction for the actor')), direction)), el('div', { class: 'fini' }, FINI().map(d => cursore(d, r[d.k], v => { r[d.k] = v; changed() }))), el('p', { class: 'aiuto letto' }))));
+  return el('div', { class: 'line-editor' }, box, el('label', { class: 'step' }, el('b', {}, _('Che cosa dice?', 'What do they say?')), text), el('div', { class: 'step' }, el('b', {}, _('Qualche indicazione in più? (facoltativo)', 'Any extra direction? (optional)')), direction),
+    el('details', {}, el('summary', {}, _('Altre regolazioni', 'More settings')), el('div', { class: 'cards' }, el('div', { class: 'comelodice' }, el('label', { class: 'campo' }, el('b', {}, _('Lingua', 'Language')), language)), el('div', { class: 'fini' }, FINI().map(d => cursore(d, r[d.k], v => { r[d.k] = v; changed() }))), el('p', { class: 'aiuto letto' }))));
 }
 
 function riga(r) {
@@ -100,10 +101,12 @@ function riga(r) {
   const move = d => () => { const i = at(), j = i + d; if (j < 0 || j >= P.righe.length) return; P.righe.splice(i, 1); P.righe.splice(j, 0, r); salva(); disegna(); $(`#r${r.id} .${d < 0 ? 'up' : 'down'}`)?.focus() };
   const remove = () => { const f = () => { P.righe.splice(at(), 1); if (editing === r.id) editing = null; salva(); disegna() }; r.takes.length ? conferma(_('Togliere questa battuta?', 'Remove this line?'), _('Anche le sue versioni registrate escono dal progetto.', 'Its takes leave the project too.'), _('Togli', 'Remove'), async () => f()) : f() };
   const close = () => { editing = null; disegna(); $(`#r${r.id} .change`)?.focus() }, change = () => { zitto(); editing = r.id; disegna(); const t = $(`#r${r.id} textarea`); t.focus(); t.setSelectionRange(t.value.length, t.value.length) };
-  const rec = el('button', { class: 'bordo rec', onclick: prova(() => genera([r.id])) }, _('Registra', 'Record'));
+  const rec = el('button', { class: 'bordo rec works', onclick: prova(() => genera([r.id])) });
+  rec.works = () => inWork(`line/${nomeP}/${r.id}`);
+  rec.paint = () => { const on = rec.works(); rec.disabled = on; rec.toggleAttribute('data-queued', on && S.work[0] !== `line/${nomeP}/${r.id}`); on ? rec.setAttribute('aria-busy', 'true') : rec.pending || rec.removeAttribute('aria-busy'); rec.textContent = on ? makingLabel([`line/${nomeP}/${r.id}`]) : r.takes.length ? _('Registra ancora', 'Record again') : _('Registra', 'Record') };
   const c = el('li', { class: 'battuta' + (open ? ' open' : ''), id: 'r' + r.id, style: `--v:${inchiostro(r.voce)}` });
   c.append(v ? figura(v.personaggio) : el('div', { class: 'figura' }), el('div', { class: 'body' },
-    open ? lineChoices(r, () => { salva(); takes(r, c) }, close) : [el('p', { class: 'speaker' }, el('b', {}, v ? bello(r.voce) : r.voce ? bello(r.voce) + _(' (voce eliminata)', ' (deleted voice)') : _('Scegli una voce', 'Choose a voice')), el('span', { class: 'withtone' }, maschera(r.tono), nomeTono(r.tono)), r.indicazione ? el('span', { class: 'aiuto' }, r.indicazione) : null), el('p', { class: 'said dire' }, r.testo || _('Battuta vuota', 'Empty line'))],
+    open ? lineChoices(r, () => { salva(); takes(r, c) }, close) : [el('p', { class: 'speaker' }, el('b', {}, v ? bello(r.voce) : r.voce ? bello(r.voce) + _(' (voce eliminata)', ' (deleted voice)') : _('Scegli una voce', 'Choose a voice')), el('span', { class: 'withtone' }, maschera(r.tono), nomeTono(r.tono)), r.indicazione ? el('span', { class: 'aiuto' }, splitDirections(r.indicazione).map(directionName).join(', ')) : null), el('p', { class: 'said dire' }, r.testo || _('Battuta vuota', 'Empty line'))],
     el('div', { class: 'takes' }),
     el('div', { class: 'fila tools' }, open ? el('button', { class: 'tasto', onclick: close }, _('Fatto', 'Done')) : null, rec, open ? null : el('button', { class: 'piano change', onclick: change }, _('Modifica', 'Edit')), el('button', { class: 'piano up', disabled: !i, 'aria-label': _('Sposta su', 'Move up'), title: _('Sposta su', 'Move up'), onclick: move(-1) }, '↑'), el('button', { class: 'piano down', disabled: i === P.righe.length - 1, 'aria-label': _('Sposta giù', 'Move down'), title: _('Sposta giù', 'Move down'), onclick: move(1) }, '↓'), el('button', { class: 'piano', onclick: remove }, _('Togli', 'Remove')))));
   takes(r, c); return c;
@@ -113,7 +116,7 @@ function takes(r, c = $('#r' + r.id)) {
   if (!c) return; const open = editing === r.id, read = c.querySelector('.letto'); if (read) read.textContent = r.detto ? _('Verrà letto così: ', 'It will be read as: ') + r.detto : '';
   const usa = (t, elimina) => prova(async () => { await invia(); unisci(await api('take', { nome: nomeP, riga: r.id, file: t.file, elimina })); if ($('#esporta')) metti($('#esporta'), exportRow()) });
   const nasce = S.titolo && S.ora === r.id ? el('div', { class: 'take', id: 'nasce' }, tratto(onda, { fermo: 1, w: 240, h: 60, punto: 0 }), el('small', {}, _('Sta recitando', 'Acting'))) : null, chosen = r.takes.find(t => t.file === r.scelto);
-  const rec = c.querySelector('.rec'); if (rec) rec.textContent = r.takes.length ? _('Registra ancora', 'Record again') : _('Registra', 'Record');
+  c.querySelector('.rec')?.paint();
   const one = (t, i) => { const s = t.file === r.scelto, x = t.errore; return el('div', { class: 'take' + (s && open ? ' scelto' : '') + (t.attuale ? '' : ' vecchio'), title: _('Seme ', 'Seed ') + t.seme },
     tratto(t.segno, { w: 240, h: 60, etichetta: _('Ascolta la versione ', 'Listen to take ') + (i + 1), suona: () => `/ascolta/${nomeP}/${r.id}/${t.file}?${r.velocita}_${r.altezza}_${r.volume}_${encodeURIComponent(JSON.stringify(voiceOf(r.voce)?.tuning || 0))}` }),
     el('small', { class: x == null ? null : x > .08 ? 'male' : 'bene', title: t.sentito ? _('Ho sentito: ', 'Heard: ') + t.sentito : null }, x == null ? num(t.durata) + ' s' : x > .08 ? _('Parole diverse', 'Words differ') : _('Parole giuste', 'Words match')),
@@ -124,39 +127,15 @@ function takes(r, c = $('#r' + r.id)) {
 function composer() {
   draft ??= newLine(nextSpeaker());
   const add = prova(async () => { if (!draft.testo.trim()) { $('#composer textarea').focus(); throw Error(_('Scrivi che cosa deve dire.', 'Type what it should say.')) } draft.testo = draft.testo.trim(); P.righe.push(draft); draft = null; salva(); disegna(); const t = $('#composer textarea'); t.focus({ preventScroll: true }); $('#composer').scrollIntoView({ block: 'end', behavior: 'smooth' }) });
-  return el('section', { class: 'foglio', id: 'composer' }, el('div', { class: 'fila' }, el('h2', { style: 'flex:1' }, P.righe.length ? _('Prossima battuta', 'Next line') : _('Scrivi la prima battuta', 'Write the first line')), el('button', { class: 'piano', onclick: pasteScript }, _('Incolla un testo già pronto', 'Paste a text you already have'))),
+  return el('section', { class: 'foglio', id: 'composer' }, el('div', { class: 'fila' }, el('h2', { style: 'flex:1' }, P.righe.length ? _('Prossima battuta', 'Next line') : _('Scrivi la prima battuta', 'Write the first line')), el('button', { class: 'piano', onclick: importScript }, _('Hai già il testo? Importalo', 'Already have the text? Import it'))),
     lineChoices(draft, () => {}, add), el('div', { class: 'fila' }, el('button', { class: 'tasto', onclick: add }, _('Aggiungi al copione', 'Add to the script')), el('span', { class: 'aiuto' }, _('Oppure premi Invio', 'Or press Enter'))));
-}
-
-/* A ready text: names are optional, and what was understood is shown before adding it. */
-function readScript(text, first) {
-  const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase(), tones = Object.keys(T.toni), unknown = new Set(); let who = first; const lines = [];
-  for (const raw of text.split('\n')) {
-    const t = raw.trim(); if (!t) continue; let tone = 'neutro', say = t;
-    const m = t.match(/^([^:()]{1,60}?)\s*(?:\(([^)]*)\))?\s*:\s+(.+)$/s), v = m && T.voci.find(v => same(bello(v.nome), m[1]) || same(v.nome, m[1]));
-    if (v) { who = v.nome; say = m[3]; const k = m[2] && tones.find(k => same(k, m[2]) || same(nomeTono(k), m[2])); if (k) tone = k; lines.push(newLine(who, { tono: tone, testo: say, indicazione: m[2] && !k ? m[2].trim() : '' })); continue }
-    if (m && m[1].split(' ').length <= 3) unknown.add(m[1].trim());
-    lines.push(newLine(who, { testo: say }));
-  }
-  return { lines, unknown: [...unknown] };
-}
-function pasteScript() {
-  const cast = castOf(P), a = bello(cast[0] || T.voci[0].nome), b = bello(cast[1] || cast[0] || T.voci[0].nome);
-  const area = el('textarea', { rows: 8, 'aria-label': _('Testo', 'Text'), oninput: () => look() }), found = el('p', { role: 'status', class: 'aiuto' });
-  const look = () => { const { lines, unknown } = readScript(area.value, cast[0] || T.voci[0].nome), n = {}; lines.forEach(l => n[l.voce] = (n[l.voce] || 0) + 1);
-    found.replaceChildren(lines.length ? linesText(lines.length) + ': ' + Object.entries(n).map(([k, x]) => `${bello(k)} ${x}`).join(', ') + '.' : _('Una riga per battuta. Se non scrivi il nome, continua a parlare chi parlava prima.', 'One line per row. Without a name, whoever was speaking goes on.'), ...(unknown.length ? [el('br'), el('b', {}, _('Non trovo queste voci: ', 'These voices are missing: ') + unknown.join(', ') + '.')] : [])) };
-  look();
-  dialogo(_('Incolla un testo già pronto', 'Paste a text you already have'), [el('p', {}, _('Scrivi chi parla prima dei due punti, e il tono tra parentesi se serve:', 'Write who speaks before the colon, and the tone in brackets if needed:')), el('pre', { class: 'codice' }, EN ? `${a}: Good morning everyone.\n${b} (angry): Who knocked at the door?` : `${a}: Buongiorno a tutti.\n${b} (arrabbiato): Chi ha bussato alla porta?`), area, found], _('Aggiungi al copione', 'Add to the script'), async () => {
-    const { lines } = readScript(area.value, cast[0] || T.voci[0].nome); if (!lines.length) throw Error(_('Non c’è ancora nessuna battuta.', 'There are no lines yet.'));
-    P.righe.push(...lines); P.cast = castOf(P); draft = null; salva(); disegna();
-  });
 }
 
 function projectPage() {
   const cast = castOf(P), edit = () => { form = null; vai('studio', '+edit') };
   queueMicrotask(conta);
   return [el('button', { class: 'piano back', onclick: () => vai('studio') }, _('‹ Tutti i progetti', '‹ All projects')),
-    el('div', { class: 'testata' }, el('div', {}, el('h1', {}, titleOf()), P.description ? el('p', { class: 'aiuto about' }, P.description) : null), el('div', { class: 'troupe', 'aria-label': _('Voci del progetto', 'Voices of the project') }, cast.map(n => el('button', { class: 'member', title: _('Modella ', 'Shape ') + bello(n), onclick: () => vai('shape', n) }, figura(voiceOf(n).personaggio), el('small', {}, bello(n))))), el('button', { class: 'bordo', onclick: edit }, _('Modifica titolo e voci', 'Edit title and voices'))),
+    el('div', { class: 'testata' }, el('div', {}, el('h1', {}, titleOf()), P.description ? el('p', { class: 'aiuto about' }, P.description) : null), el('div', { class: 'troupe', 'aria-label': _('Voci del progetto', 'Voices of the project') }, cast.map(n => el('button', { class: 'member', title: _('Modella ', 'Shape ') + bello(n), onclick: () => vai('shape', n) }, figura(voiceOf(n).personaggio), el('small', {}, bello(n))))), el('div', { class: 'projecttools' }, el('button', { class: 'bordo', onclick: edit }, _('Modifica titolo e voci', 'Edit title and voices')), el('div', { class: 'fila' }, el('button', { class: 'piano', onclick: importScript }, _('Importa copione', 'Import script')), el('button', { class: 'piano', onclick: exportScript }, _('Esporta copione', 'Export script'))))),
     P.righe.length ? el('div', { class: 'foglio bar' }, el('button', { class: 'tasto', id: 'bGenera', onclick: prova(async () => { await invia(); await genera(mancanti().map(r => r.id)) }) }), el('button', { class: 'bordo', id: 'bMonta', onclick: prova(monta) }, _('Ascolta tutto', 'Listen to it all')), el('span', { style: 'flex:1' }), el('span', { id: 'esporta', class: 'fila' }, exportRow())) : null,
     P.righe.length ? el('ol', { class: 'foglio copione' }, P.righe.map(riga)) : null, editing ? null : composer(),
     el('details', { class: 'foglio' }, el('summary', {}, _('Come registrare, ed eliminare il progetto', 'How to record, and deleting the project')), el('div', { class: 'cards' }, recordingOptions(), el('div', {}, el('button', { class: 'bordo pericolo', onclick: () => conferma(_(`Eliminare «${titleOf()}»?`, `Delete “${titleOf()}”?`), _('Finisce nel cestino dell’app.', 'It goes to the app’s bin.'), _('Elimina', 'Delete'), async () => { clearTimeout(timer); sporco = false; await api('elimina_progetto', { nome: nomeP }); P = nomeP = draft = null; await carica(); vai('studio') }) }, _('Elimina progetto', 'Delete project')))))];

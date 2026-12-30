@@ -265,6 +265,8 @@ pub struct Vista {
     pub ora: String,
     pub da_ms: u64,
     pub errore: String,
+    /// The technical causes under the message, for whoever wants them.
+    pub details: String,
     pub n_errore: u64,
 }
 
@@ -294,6 +296,8 @@ pub struct App {
     pub esiti: Mutex<HashMap<u64, Esito>>,
     pub cambio: Condvar,
     coda: Mutex<VecDeque<Compito>>,
+    /// What each waiting or running job still has to make, in order: `line/project/id`, `tone/voice/language/tone`.
+    work: Mutex<Vec<(u64, String)>>,
     sveglia: Condvar,
     ferma: AtomicBool,
     contatore: AtomicU64,
@@ -342,6 +346,7 @@ impl App {
             esiti: Mutex::default(),
             cambio: Condvar::new(),
             coda: Mutex::default(),
+            work: Mutex::default(),
             sveglia: Condvar::new(),
             ferma: AtomicBool::new(false),
             contatore: AtomicU64::new(1),
@@ -462,7 +467,19 @@ impl App {
         self.coda.lock().unwrap().len()
     }
 
+    /// The keys of everything still to be made: the interface shows its buttons as busy.
+    pub fn working(&self) -> Vec<String> {
+        self.work.lock().unwrap().iter().map(|w| w.1.clone()).collect()
+    }
+    /// The running job has finished one of the things it had to make.
+    pub fn made(&self, key: &str) {
+        let id = self.corrente();
+        self.work.lock().unwrap().retain(|w| w.0 != id || w.1 != key);
+    }
     pub fn accoda(&self, titolo: impl Into<String>, f: impl FnOnce(&App) -> Result<()> + Send + 'static) -> Result<u64> {
+        self.accoda_per(titolo, Vec::new(), f)
+    }
+    pub fn accoda_per(&self, titolo: impl Into<String>, keys: Vec<String>, f: impl FnOnce(&App) -> Result<()> + Send + 'static) -> Result<u64> {
         if self.modello().is_none() {
             bail!(tr!("Il modello non è ancora installato: apri Voxarium e completa il download.", "The model isn't installed yet: open Voxarium and complete the download."));
         }
@@ -471,6 +488,7 @@ impl App {
         if coda.len() >= 100 {
             bail!(tr!("Ci sono già 100 lavori in coda: aspetta che finiscano.", "100 jobs are already waiting: let them finish first."));
         }
+        self.work.lock().unwrap().extend(keys.into_iter().map(|k| (id, k)));
         coda.push_back((id, titolo.into(), Box::new(f)));
         drop(coda);
         self.sveglia.notify_one();
@@ -498,10 +516,12 @@ impl App {
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)))
                 .unwrap_or_else(|_| Err(anyhow!(tr!("Errore interno durante «{titolo}».", "Internal error during “{titolo}”."))));
             let fermato = self.ferma.load(Relaxed);
+            self.work.lock().unwrap().retain(|w| w.0 != id);
             if let (Err(e), false) = (&r, fermato) {
                 self.log(format!("ERRORE: {e:#}"));
                 self.vedi(|v| {
-                    v.errore = format!("{e:#}");
+                    v.errore = e.to_string();
+                    v.details = details(e);
                     v.n_errore += 1;
                 });
             }
@@ -529,6 +549,7 @@ impl App {
 
     pub fn ferma(&self) {
         let tolti: Vec<u64> = self.coda.lock().unwrap().drain(..).map(|c| c.0).collect();
+        self.work.lock().unwrap().retain(|w| !tolti.contains(&w.0));
         for id in tolti {
             self.esito(id, |e| e.stato = "fermato");
         }
@@ -1019,7 +1040,16 @@ impl App {
         Ok(n)
     }
     pub fn progetto(&self, p: &str) -> Result<Progetto> {
-        leggi_json(&self.cartella_progetto(p)?.join("progetto.json")).map_err(|_| anyhow!(tr!("Il progetto «{p}» non esiste.", "The project “{p}” doesn't exist.")))
+        let c = self.cartella_progetto(p)?;
+        let mut d: Progetto = leggi_json(&c.join("progetto.json")).map_err(|_| anyhow!(tr!("Il progetto «{p}» non esiste.", "The project “{p}” doesn't exist.")))?;
+        // A take whose file is gone is not a take: the line asks to be recorded again, the rest of the project works.
+        for r in &mut d.righe {
+            r.takes.retain(|t| c.join("take").join(&t.file).exists());
+            if r.scelto.as_ref().is_some_and(|s| !r.takes.iter().any(|t| t.file == *s)) {
+                (r.scelto, r.manuale) = (r.takes.last().map(|t| t.file.clone()), false);
+            }
+        }
+        Ok(d)
     }
     /// Unico punto di scrittura: chi modifica vede sempre l'ultima versione.
     pub fn modifica<T>(&self, p: &str, f: impl FnOnce(&mut Progetto) -> Result<T>) -> Result<T> {
@@ -1098,6 +1128,7 @@ impl App {
                 self.vedi(|v| v.fatto += 1);
                 self.cambiato();
             }
+            self.made(&format!("line/{p}/{id}"));
         }
         if !o.verifica || self.modello_orecchio().is_none() {
             return Ok(());
@@ -1107,7 +1138,12 @@ impl App {
             if self.fermato() {
                 return Ok(());
             }
-            let a = audio::leggi(&self.cartella_progetto(p)?.join("take").join(&file))?;
+            // A take deleted while the others were being recorded has nothing left to check.
+            let f = self.cartella_progetto(p)?.join("take").join(&file);
+            if !f.exists() {
+                continue;
+            }
+            let a = audio::leggi(&f)?;
             let sentito = self.trascrivi(&a, &x.lingua).context(tr!("Gli audio sono pronti, ma il controllo delle parole non è riuscito", "The audio is ready, but the word check failed"))?;
             let err = testo::errore(&x.detto, &sentito, &x.lingua);
             self.modifica(p, |d| {
@@ -1226,6 +1262,16 @@ fn sottocartelle(d: &Path) -> Vec<String> {
     std::fs::read_dir(d)
         .map(|r| r.flatten().filter(|e| e.path().is_dir()).map(|e| e.file_name().to_string_lossy().into_owned()).collect())
         .unwrap_or_default()
+}
+/// The causes under the first message of an error, one per line and without repetitions.
+pub fn details(e: &anyhow::Error) -> String {
+    let mut v: Vec<String> = Vec::new();
+    for c in e.chain().skip(1).map(ToString::to_string) {
+        if !v.iter().any(|x| x.contains(&c)) {
+            v.push(c);
+        }
+    }
+    v.join("\n")
 }
 pub fn finto() -> bool {
     std::env::var_os("VOXARIUM_FINTO").is_some()
