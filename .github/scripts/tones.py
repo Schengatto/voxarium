@@ -61,7 +61,7 @@ norm = lambda s: "".join(c for c in s.lower() if c.isalnum())  # noqa: E731
 
 
 def heard(p, lang):
-    return " ".join(s.text for s in ear.transcribe(str(p), language=lang)[0]).strip()
+    return " ".join(s.text for s in ear.transcribe(librosa.load(str(p), sr=16000)[0], language=lang)[0]).strip()
 
 
 def features(p, text):
