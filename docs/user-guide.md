@@ -2,6 +2,7 @@
 
 - [Voices](#voices)
 - [Models](models.md)
+- [Voxarium in a container](docker.md)
 - [Shape the voice](#shape-the-voice)
 - [Characters](#characters)
 - [Tones and directions](#tones-and-directions)
@@ -234,6 +235,8 @@ loginctl enable-linger
 On Windows use **Start it with the computer** in **Agents**, and allow Voxarium on private networks if Windows asks. The firewall must let the
 other devices reach port 8766. Give the server a fixed address in your router, or the links will change.
 
+For a server without a screen there is a [Docker image](docker.md), or the command `voxarium server`.
+
 A mini PC without a graphics card is a good server with ZONOS3 Mini or Pocket TTS. For the tones of VoxCPM2 it needs about 5.5 GB of video memory, or
 shared memory that Vulkan can use, or a lot of patience.
 
@@ -281,7 +284,8 @@ folder.
 | Variable | Use |
 |---|---|
 | `VOXARIUM_DIR` | Another data folder |
-| `VOXARIUM_KEY` | Key of the server used by `voxarium mcp --server` |
+| `VOXARIUM_KEY` | Key of the server used by `voxarium mcp --server`. With `voxarium server`, the key to use instead of a random one |
+| `VOXARIUM_ADDRESS` | With `voxarium server`, the address and port written in the link and in the instructions for the agents |
 | `VOXARIUM_HF` | Another address to download the models from, such as a Hugging Face mirror |
 
 ## Versions and updates

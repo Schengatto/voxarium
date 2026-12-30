@@ -102,6 +102,9 @@ fn start(s: &Spec, key: &str, port: u16) -> Result<Child> {
     if s.about.context > 0 {
         c.args(["-c", &s.about.context.to_string()]);
     }
+    if let Some(n) = crate::hardware::threads() {
+        c.args(["-t", &n.to_string()]);
+    }
     if !s.device.is_empty() {
         c.args(["-dev", &s.device]);
     }

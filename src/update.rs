@@ -130,7 +130,7 @@ fn latest() -> Result<Option<(String, String)>> {
 /// Downloads, verifies and replaces the program, then hands over to the new version.
 pub fn install(app: &Arc<App>) -> Result<()> {
     let s = state();
-    if !matches!(s.phase, "available" | "error") || s.latest.is_empty() || !s.can_install {
+    if !matches!(s.phase, "available" | "error") || s.latest.is_empty() || !s.can_install || crate::is_server() {
         bail!(tr!("Non c'è nessun aggiornamento da installare.", "There is no update to install."));
     }
     if app.occupata() || app.scaricatore.in_corso() {

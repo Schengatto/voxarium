@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Docker image** for a server without a screen, with the models in a volume. See `docs/docker.md`.
+- `voxarium server` runs without a window and answers the network at once. Whoever has its key can choose the models from the browser.
+- Inside a container the suggestion of the model looks at the memory and the processors given to it, not at those of the whole computer.
+
 ### Security
 
 - Removed `zip` 7.4.0, which has known vulnerabilities, from the list of dependencies. It was never part of the program.

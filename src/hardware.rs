@@ -11,17 +11,31 @@ pub struct Hardware {
     /// The graphics card with the most memory of its own.
     pub gpu: String,
     pub vram_gb: f32,
+    /// The memory is the limit given to a container: the system and the other programs are not inside it.
+    pub limited: bool,
 }
 
 pub fn hardware() -> &'static Hardware {
     static H: OnceLock<Hardware> = OnceLock::new();
     H.get_or_init(|| {
         let (gpu, vram) = cards().into_iter().max_by(|a, b| a.1.total_cmp(&b.1)).unwrap_or_default();
-        Hardware { cores: std::thread::available_parallelism().map_or(1, usize::from), ram_gb: ram(), gpu, vram_gb: (vram * 10.0).round() / 10.0 }
+        let limit = limit();
+        Hardware { limited: limit.is_some(), cores: std::thread::available_parallelism().map_or(1, usize::from), ram_gb: limit.unwrap_or_else(ram), gpu, vram_gb: (vram * 10.0).round() / 10.0 }
     })
 }
 fn output(program: &std::path::Path, args: &[&str]) -> String {
     crate::app::nascosto(Command::new(program).args(args)).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
+}
+
+/// A container sees the memory of the whole computer, but can use only what it was given.
+fn limit() -> Option<f32> {
+    let b = ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"].iter().find_map(|f| std::fs::read_to_string(f).ok()?.trim().parse::<f32>().ok())?;
+    Some(b / 1e9).filter(|g| cfg!(target_os = "linux") && *g < ram())
+}
+/// Threads to use when the system gives this process only a part of the processors.
+pub fn threads() -> Option<usize> {
+    let all = std::fs::read_to_string("/proc/cpuinfo").ok()?.lines().filter(|l| l.starts_with("processor")).count();
+    Some(hardware().cores).filter(|n| *n < all)
 }
 
 #[cfg(windows)]
@@ -79,6 +93,10 @@ fn registry(memory: &str, names: &str) -> Vec<(String, f32)> {
 }
 #[cfg(target_os = "linux")]
 fn cards() -> Vec<(String, f32)> {
+    // The image without drivers can see that a card exists, but not use it.
+    if crate::is_server() && std::env::var_os("VOXARIUM_CONTAINER").is_some_and(|c| c != "gpu") {
+        return vec![];
+    }
     let mut v: Vec<(String, f32)> = output(std::path::Path::new("nvidia-smi"), &["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"]).lines()
         .filter_map(|l| { let (n, m) = l.rsplit_once(',')?; Some((n.trim().to_string(), m.trim().parse::<f32>().ok()? * 1.048576 / 1000.0)) }).collect();
     for e in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten() {
@@ -99,7 +117,7 @@ pub fn fit(m: &Model, h: &Hardware) -> &'static str {
     let need = m.needs.memory_gb;
     if h.vram_gb >= need.max(1.0) {
         "fast"
-    } else if m.needs.gpu == "required" || h.ram_gb < need + 3.0 {
+    } else if m.needs.gpu == "required" || h.ram_gb < need + if h.limited { 0.7 } else { 3.0 } {
         "no"
     } else if m.needs.gpu == "recommended" {
         "slow"
@@ -130,11 +148,12 @@ mod tests {
     #[test]
     fn suggestions() {
         let m = crate::catalog::catalog().models;
-        let h = |ram_gb, vram_gb| Hardware { ram_gb, vram_gb, cores: 8, gpu: String::new() };
+        let h = |ram_gb, vram_gb| Hardware { ram_gb, vram_gb, cores: 8, gpu: String::new(), limited: false };
         assert_eq!(suggested(&m, &h(32.0, 12.0)), "voxcpm2");
         assert_eq!(suggested(&m, &h(32.0, 6.0)), "voxcpm2");
         assert_eq!(suggested(&m, &h(16.0, 0.0)), "zonos3-mini");
         assert_eq!(suggested(&m, &h(4.0, 0.0)), "pocket-tts");
         assert_eq!(suggested(&m, &h(2.0, 0.0)), "pocket-tts");
+        assert_eq!(suggested(&m, &Hardware { limited: true, ..h(4.0, 0.0) }), "zonos3-mini");
     }
 }

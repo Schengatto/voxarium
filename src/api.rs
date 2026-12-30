@@ -140,6 +140,9 @@ const DALLA_RETE: [&str; 29] = ["stato", "tutto", "impostazioni", "ferma", "libe
     "suggerisci", "cambia_personaggio", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
+/// What the owner of a server can do from the network too, because the server has no window.
+const ON_A_SERVER: [&str; 4] = ["models", "model_use", "model_remove", "model_add"];
+
 async fn font(P(n): P<String>) -> Response {
     let b: &[u8] = match n.as_str() {
         "titoli.woff2" => include_bytes!("../ui/titoli.woff2"),
@@ -187,7 +190,7 @@ async fn comando(State((app, porta, remota)): A, P(nome): P<String>, h: HeaderMa
         return StatusCode::UNSUPPORTED_MEDIA_TYPE.into_response();
     }
     // Dal telefono si creano voci e audio; il computer resta affare di chi ci siede davanti.
-    if remota && !DALLA_RETE.contains(&nome.as_str()) {
+    if remota && !DALLA_RETE.contains(&nome.as_str()) && !(crate::is_server() && ON_A_SERVER.contains(&nome.as_str())) {
         return esito(Err(anyhow!(tr!("Questo si può fare solo dal computer.", "This can only be done on the computer."))));
     }
     let host = h.get(header::HOST).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
@@ -198,19 +201,22 @@ async fn comando(State((app, porta, remota)): A, P(nome): P<String>, h: HeaderMa
             }
             let c = if corpo.is_empty() { json!({}) } else { serde_json::from_slice(&corpo).context(tr!("Richiesta non valida", "Invalid request"))? };
             let mut c = c;
+            let manages = remota && crate::is_server();
             if remota && nome == "impostazioni" {
                 // Lingua, scheda e aggiornamenti riguardano il computer.
-                c = json!({"voce": c["voce"]});
+                c = if manages { json!({"voce": c["voce"], "terms": c["terms"]}) } else { json!({"voce": c["voce"]}) };
             }
             if remota && nome == "installa" {
                 // La cartella dei modelli si sceglie solo da questo computer.
-                c = json!({"cartella": app.impostazioni.lock().unwrap().modelli, "orecchio": c["orecchio"]});
+                let base = app.impostazioni.lock().unwrap().modelli.clone();
+                c = if manages { json!({"cartella": base, "orecchio": c["orecchio"], "modello": c["modello"], "lingue": c["lingue"]}) } else { json!({"cartella": base, "orecchio": c["orecchio"]}) };
             }
             let r = esegui(&app, porta, &nome, c);
             if remota && nome == "tutto" {
                 // Percorsi e chiave non servono al telefono.
                 return r.map(|mut v| {
                     v["remoto"] = json!(true);
+                    v["server"] = json!(crate::is_server());
                     v["dati"] = Value::Null;
                     v["mcp"] = crate::network::connection(&host, &app.impostazioni.lock().unwrap().chiave);
                     v["impostazioni"]["chiave"] = Value::Null;
@@ -590,7 +596,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                     "installed_languages": if m.separate() { m.installed_languages(&base) } else { vec![] }, "current": current.as_ref() == Some(&m.id),
                     "fit": crate::hardware::fit(m, h), "suggested": m.id == best, "new": news.contains(&m.name)})
             }).collect();
-            Ok(json!({"models": models, "hardware": h, "folder": base, "engine": list.engine.packs.get(&catalog::platform()).map_or(0, |p| p.bytes)}))
+            Ok(json!({"models": models, "hardware": h, "folder": if crate::is_server() { Value::Null } else { json!(base) }, "engine": list.engine.packs.get(&catalog::platform()).map_or(0, |p| p.bytes)}))
         }
         "model_use" => {
             let m = catalog::model(s(&c, "id")).context(tr!("Questo modello non è nell'elenco.", "This model isn't in the list."))?;
