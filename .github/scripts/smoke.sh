@@ -70,8 +70,8 @@ if command -v cygpath > /dev/null; then
   path=$(cygpath -aw "$exe") netsh=/c/Windows/System32/netsh.exe
   MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall firewall add rule name=voxarium.exe dir=in action=block protocol=TCP "program=$path" > /dev/null
   MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall set allprofiles state on > /dev/null
-  api firewall '{}' | tee /dev/stderr | grep -q '"state":"blocked"' || fail "A rule that blocks is not seen"
-  api firewall_open '{}' | tee /dev/stderr | grep -q '"state":"open"' || fail "The firewall does not open"
+  said=$(api firewall '{}'); echo "$said"; grep -q '"state":"blocked"' <<< "$said" || fail "A rule that blocks is not seen"
+  said=$(api firewall_open '{}'); echo "$said"; grep -q '"state":"open"' <<< "$said" || fail "The firewall does not open"
   MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall firewall show rule name=voxarium.exe > /dev/null && fail "The old rule is still there"
   MSYS2_ARG_CONV_EXCL='*' $netsh advfirewall firewall show rule name=Voxarium verbose || fail "There is no rule"
 fi
