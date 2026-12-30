@@ -33,12 +33,12 @@ with VoxCPM2 and then switch model: the voice stays.
 
 ![Choosing the part of a recording to use](images/clone.webp)
 
-**Rename** and **Delete** are on the Voices page and in each voice. A new name reaches the projects of the Studio too, nothing has to be recorded
+**Rename** and **Discard voice** are on the pages of each voice. A new name reaches the projects of the Studio too, nothing has to be recorded
 again, and agents that use the old name still find the voice. Deleting asks first, and can also skip the bin.
 
 ## Shape the voice
 
-Open a voice and press **Shape the voice**. Start from a preset or from the sliders. Everything except **Acting** is applied to the finished
+Open a voice and press **Shape voice**. Start from a preset or from the sliders. Everything except **Acting** is applied to the finished
 recording, so you hear it immediately and can always go back; auditions, Studio and agents use the saved version.
 
 | Control | Range | What you hear |
@@ -104,7 +104,7 @@ Studio you can add an extra direction to a single line, such as "tired but amuse
 
 A switch at the top of the pages changes how recordings are drawn. The **trace** follows the performance: the line rises with the pitch of the
 voice and thickens with its strength. The **spectrum** shows all the frequencies, low ones at the bottom, and is useful to see what the controls
-of **Shape the voice** do.
+of **Shape voice** do.
 
 ![The spectrum of a voice](images/spectrum.webp)
 

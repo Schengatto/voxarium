@@ -159,7 +159,7 @@ function viewShape() {
   return [
     el('button', { class: 'piano', style: 'justify-self:start;margin:0 0 -1rem -.5rem', onclick: () => vai('voce', v.nome) }, '‹ ' + bello(v.nome)),
     only ? testata(_('Tono: ', 'Tone: ') + nomeTono(only), _('Rigenera questo tono con varianti automatiche, oppure regola tu ogni parametro. Il resto della voce non cambia.', 'Regenerate this tone with automatic variants, or adjust every setting yourself. The rest of the voice stays the same.'))
-      : testata(_('Modella la voce', 'Shape the voice'), _('Parti da uno stile, poi ritocca. Ogni comando dice che cosa cambia.', 'Start from a style, then adjust. Every control says what it changes.')),
+      : testata(_('Modella voce', 'Shape voice'), _('Parti da uno stile, poi ritocca. Ogni comando dice che cosa cambia.', 'Start from a style, then adjust. Every control says what it changes.'), el('div', { class: 'fila voiceactions' }, voiceActions(v))),
     el('div', { class: 'toni presets' }, (only ? TONE_PRESETS() : PRESETS()).map(([name, p]) => { const base = { ...NEUTRAL, ...v.tuning }, want = only ? { ...base, ...p, direction: p?.direction ? plus(base.direction, p.direction) : base.direction } : { ...NEUTRAL, ...p, seed: t.seed, faithful: t.faithful, steps: t.steps }; return el('button', { 'aria-pressed': String(same(t, want, keys)), onclick: () => { Object.assign(t, want); st.shaped = true; disegna(); if (st.auto) document.querySelector('.listen .tratto')?.click() } }, name) })),
     el('div', { class: 'shaping', style: `--v:${inchiostro(v.nome)}` },
       el('div', { class: 'cards' },

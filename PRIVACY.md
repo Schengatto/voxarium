@@ -39,7 +39,7 @@ but publishing the audio usually is not.
 Making an instant voice also saves the sentences it learned from, in the folder of the voice. **Delete** under the instant voice removes them, and so does deleting
 the voice. Packages already copied into an app stay there.
 
-To delete a voice, open **Voices** and press **Delete**. It moves to the `cestino` folder in the data folder, unless you choose to delete it for
+To delete a voice, open **Voices** and press **Discard voice**. It moves to the `cestino` folder in the data folder, unless you choose to delete it for
 good, which also removes its earlier copies from there. Audio already exported, voice sets already shared and backups are not touched.
 
 ## The website

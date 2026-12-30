@@ -17,6 +17,8 @@ uses [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The menu has a new velvet curtain and clearer text.
+- On the **Voices** page the panel of a voice is new: a player, the tones as masks, and three clear actions, **Voice details**, **Shape voice** and **Discard voice**.
+  **Rename** is now on the pages of the voice, next to **Discard voice**. The actions of each tone look like buttons.
 
 ## [1.5.0] - 2026-12-30
 

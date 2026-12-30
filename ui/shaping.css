@@ -83,7 +83,7 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 #recita.fisso .nuvola{top:64px;font-size:1.25rem;left:50%}#recita.fisso .nuvola p{max-height:10.2em}
 #recita.fisso .attore:not(.cammina):not(.via) img{animation:breathe 3.4s ease-in-out infinite}#recita.fisso.parla .attore img{animation:none!important}
 @keyframes breathe{50%{transform:scale(1.006,1.014)}}
-.regista{display:grid;gap:.9rem;align-content:start}.regista .capo{display:flex;gap:.4rem;align-items:center}.regista .capo h2{flex:1;font-size:1.45rem}.regista .capo button{padding:.2rem .75rem;font-size:1.2rem}
+.regista{display:grid;gap:.9rem;align-content:start}
 .regista .tratto{height:84px}.spectra .regista .tratto{height:130px}.spectra .regista .spectrum i{display:block}
 .cast{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:.8rem;justify-items:stretch}
 .cast .comparsa{margin:0;background:var(--foglio);border-radius:10px;padding:.8rem .6rem .7rem;display:grid;gap:.15rem;justify-items:center;align-content:start;text-align:center}
@@ -233,3 +233,41 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .reachhelp summary{cursor:pointer;font-weight:700}
 .reachhelp ul{margin:.6rem 0 0;padding-left:1.2rem;display:grid;gap:.45rem}
 .reachhelp code{user-select:all;overflow-wrap:anywhere}
+
+/* The panel of the chosen voice */
+.icon{display:inline-grid;flex:none}.icon svg{width:1.15em;height:1.15em;display:block}
+.iconed{display:inline-flex;align-items:center;gap:.45rem}
+.voiceactions{gap:.5rem;margin:.35rem 0}
+.regista{gap:1.1rem}
+.regista .capo{display:flex;gap:.8rem;align-items:start}
+.regista .capo>:first-child{flex:1;min-width:0}
+.regista .capo h2{font-size:1.6rem;line-height:1.15;overflow-wrap:anywhere}
+.regista .turn{display:flex;gap:.1rem;margin:-.1rem -.5rem 0 0}
+.regista .turn button{padding:.45rem;border-radius:50%;color:var(--tenue)}
+.regista .turn button:hover{color:var(--ink);background:var(--velo)}
+.player{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.8rem;align-items:center;background:var(--velo);border-radius:12px;padding:.7rem .8rem}
+.player .play{width:3.1rem;height:3.1rem;border-radius:50%;padding:0;display:grid;place-items:center;background:var(--tasto);color:var(--tasto-t);font-size:1.25rem}
+.player .play:hover{filter:brightness(1.1)}
+.player .tratto{height:64px}
+.moods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem .2rem}
+.moods button{display:grid;justify-items:center;align-content:start;gap:.3rem;padding:.3rem 0;color:var(--tenue);font-size:.7rem;line-height:1.15;border-radius:8px;min-width:0}
+.moods button span{white-space:nowrap}
+.moods .maschera,.moods .figura{width:40px;height:49px;object-fit:contain;margin:0;background:none;transition:transform .15s}
+.moods button:hover{opacity:1;color:var(--ink)}
+.moods button:hover .maschera,.moods button:hover .figura{transform:translateY(-3px)}
+.moods button[aria-pressed=true]{opacity:1;color:var(--ink);font-weight:700}
+.moods button[aria-pressed=true] .maschera,.moods button[aria-pressed=true] .figura{filter:drop-shadow(0 0 7px var(--oro))}
+.moods button[aria-pressed=true] span:last-child{border-bottom:2px solid var(--oro)}
+.doors{display:grid;gap:.55rem;border-top:1px solid var(--riga);padding-top:1.1rem}
+.door{display:grid;grid-template-columns:auto 1fr auto;gap:.8rem;align-items:center;text-align:left;padding:.75rem .8rem;border-radius:10px;background:var(--velo);box-shadow:inset 0 0 0 1.5px var(--riga)}
+.door b{display:block}.door small{display:block;color:var(--tenue);font-size:.8rem;line-height:1.3}
+.door>.icon:first-child{font-size:1.35rem;color:var(--oro)}.door>.icon:last-child{color:var(--tenue)}
+.door:hover{box-shadow:inset 0 0 0 1.5px var(--oro)}.door:hover>.icon:last-child{color:var(--ink);transform:translateX(3px)}
+.discard{justify-content:center;color:var(--male);padding:.55rem;border-radius:10px;margin-top:.15rem}
+.discard:hover{background:color-mix(in srgb,var(--male) 14%,transparent)}
+@media(prefers-reduced-motion:reduce){.moods .maschera,.moods .figura{transition:none}.moods button:hover *,.door:hover>.icon{transform:none!important}}
+.play .icon:last-child,.playing .play .icon:first-child{display:none}.playing .play .icon:last-child{display:inline-grid}
+/* The actions of a tone look like buttons, not like captions. */
+.provino .fila{gap:.4rem!important;margin:.15rem 0 0!important}
+.provino .fila button{box-shadow:inset 0 0 0 1.5px var(--riga);color:var(--ink);padding:.35rem .65rem;font-size:.85rem!important}
+.provino .fila button:hover{box-shadow:inset 0 0 0 1.5px var(--oro);text-decoration:none}

@@ -91,7 +91,7 @@ in the meantime, and an interrupted download resumes where it stopped.
 
    ![The same voice in twelve tones](docs/images/tones.webp)
 
-4. Press **Shape the voice** to change how it sounds. Each control says in words what it does, and the voice plays again after every change.
+4. Press **Shape voice** to change how it sounds. Each control says in words what it does, and the voice plays again after every change.
 
    ![Shape the voice: presets, tone curve and sliders with their effect in words](docs/images/shape.webp)
 
