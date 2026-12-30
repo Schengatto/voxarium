@@ -136,8 +136,8 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 29] = ["stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
-    "suggerisci", "cambia_personaggio", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
+const DALLA_RETE: [&str; 30] = ["stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+    "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
 /// What the owner of a server can do from the network too, because the server has no window.
@@ -780,6 +780,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             app.cambiato();
             ok
         }
+        "rename_voice" => Ok(json!({"name": app.rename(s(&c, "nome"), s(&c, "name"))?})),
         "elimina_voce" => {
             if app.occupata() {
                 bail!(tr!("C'è un lavoro in corso: aspetta che finisca o fermalo.", "Something is still running: wait for it to finish or stop it."));
@@ -1082,6 +1083,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
         }
         let scelta = |k: &str| [s(b, k), s(&c, k)].into_iter().find(|v| !v.is_empty()).unwrap_or("").to_string();
         let voce = Some(scelta("voce")).filter(|v| !v.is_empty()).unwrap_or_else(|| predefinita.clone()).replace(' ', "_");
+        let voce = app.current_name(&voce);
         let tono = Some(scelta("tono")).filter(|v| !v.is_empty()).map(|t| TONI_EN.iter().find(|x| x.1.eq_ignore_ascii_case(&t)).map_or(t, |x| x.0.into()))
             .unwrap_or_else(|| "neutro".into());
         let lingua = scelta("lingua").to_lowercase();

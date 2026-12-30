@@ -112,6 +112,9 @@ pub struct Voce {
     /// Settings of single tones. A tone that is not here follows those of the voice.
     #[serde(default)]
     pub tones: BTreeMap<String, Tuning>,
+    /// The names it had before. Agents that still use one of them reach this voice.
+    #[serde(default)]
+    pub former: Vec<String>,
 }
 impl Voce {
     pub fn per_tono(&self, tono: &str) -> &Tuning {
@@ -746,7 +749,7 @@ impl App {
         scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
         scrivi_json(
             &d.join("voce.json"),
-            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new() },
+            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new(), former: vec![] },
         )?;
         if self.impostazioni.lock().unwrap().voce.is_empty() {
             let n = nome_valido(nome)?;
@@ -754,6 +757,48 @@ impl App {
         }
         self.cambiato();
         Ok(())
+    }
+    /// Today's name of a voice that may have been renamed.
+    pub fn current_name(&self, n: &str) -> String {
+        if self.voce(n).is_ok() {
+            return n.to_string();
+        }
+        self.voci().into_iter().find(|v| v.former.iter().any(|f| f == n)).map_or_else(|| n.to_string(), |v| v.nome)
+    }
+    /// The recordings do not depend on the name, so nothing has to be made again.
+    pub fn rename(&self, old: &str, new: &str) -> Result<String> {
+        let new = nome_valido(new)?;
+        let mut v = self.voce(old)?;
+        let old = v.nome.clone();
+        if new == old {
+            return Ok(new);
+        }
+        if self.occupata() {
+            bail!(tr!("C'è un lavoro in corso: aspetta che finisca o fermalo.", "Something is still running: wait for it to finish or stop it."));
+        }
+        let (from, to) = (self.cartella_voce(&old)?, self.cartella_voce(&new)?);
+        // On Windows «anna» and «Anna» are the same folder: changing only the capitals is allowed.
+        if to.exists() && new.to_lowercase() != old.to_lowercase() {
+            bail!(tr!("Esiste già una voce «{new}».", "A voice “{new}” already exists."));
+        }
+        std::fs::rename(&from, &to).context(tr!("Il file è in uso: chiudi la riproduzione e riprova", "The file is in use: stop playback and try again"))?;
+        v.nome = new.clone();
+        v.former.retain(|f| *f != new && *f != old);
+        v.former.push(old.clone());
+        scrivi_json(&to.join("voce.json"), &v)?;
+        for p in self.progetti() {
+            if self.progetto(&p).is_ok_and(|d| d.righe.iter().any(|r| r.voce == old)) {
+                self.modifica(&p, |d| {
+                    d.righe.iter_mut().filter(|r| r.voce == old).for_each(|r| r.voce = new.clone());
+                    Ok(())
+                })?;
+            }
+        }
+        if self.impostazioni.lock().unwrap().voce == old {
+            self.salva_impostazioni(|i| i.voce = new.clone())?;
+        }
+        self.cambiato();
+        Ok(new)
     }
     pub fn suggerisci(&self, nome: &str, descrizione: &str, hz: Option<f32>) -> u8 {
         let usati: Vec<u8> = self.voci().iter().filter(|v| v.nome != nome).map(|v| v.personaggio).collect();

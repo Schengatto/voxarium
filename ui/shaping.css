@@ -120,3 +120,25 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .model .fit.no{color:var(--male)}
 .languages{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem}
 .notice{background:var(--velo);border-radius:8px;padding:.7rem 1rem;margin:0}
+
+/* Settings in tabs */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.tabs{display:flex;gap:.2rem 1.6rem;flex-wrap:wrap;border-bottom:1.5px solid var(--riga);margin-top:-.4rem}
+.tabs button{padding:.55rem .1rem;border-radius:0;font-weight:600;color:var(--tenue);border-bottom:3px solid transparent;margin-bottom:-1.5px}
+.tabs button:hover{color:var(--ink)}
+.tabs [aria-selected=true]{color:var(--ink);border-color:var(--tasto)}
+.tabs i{display:inline-block;width:.5rem;height:.5rem;border-radius:50%;background:var(--bene);margin-left:.4rem;vertical-align:.15em}
+.tabpage,.modelpage{display:grid;gap:1.2rem}
+.path{overflow-wrap:anywhere}
+.modelpage .group{display:grid;gap:1rem}
+.modelpage .model{grid-template-columns:minmax(0,1fr) auto;gap:.4rem 1.6rem;padding:1rem 1.1rem}
+.modelpage .model h3{margin:0;font-size:1.15rem}
+.modelpage .what{display:grid;gap:.4rem;align-content:start}
+.modelpage .do{display:grid;gap:.45rem;justify-items:end;align-content:start}
+.modelpage .current{background:var(--velo);box-shadow:inset 0 0 0 2.5px var(--bene)}
+.modelpage .current h3{font-size:1.35rem}
+.modelpage .away{box-shadow:none;border-radius:0;border-top:1.5px solid var(--riga);padding:1rem 0 .4rem}
+.can{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:.2rem 1.2rem;font-weight:600;font-size:.95rem}
+.can li{display:flex;gap:.35rem}.can .yes>span:first-child{color:var(--bene)}.can .no{color:var(--tenue);font-weight:400}
+.small{font-size:.95rem}
+@media(max-width:700px){.modelpage .model{grid-template-columns:minmax(0,1fr)}.modelpage .do{justify-items:start}}
