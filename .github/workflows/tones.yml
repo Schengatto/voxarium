@@ -2,9 +2,6 @@ name: Tones and pronunciation trial
 # Uses the real VoxCPM2 without a graphics card, to measure whether a tone is followed and whether accents and phonemes are read.
 on:
   workflow_dispatch:
-  push:
-    branches: [tone-guides]
-    paths: [.github/workflows/tones.yml, .github/scripts/tones.py]
 permissions: { contents: read }
 jobs:
   listen:

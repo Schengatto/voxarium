@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.6.0] - 2026-12-30
+
 ### Added
 
 - **Tools for agents to find the right take.** An agent can now read how a voice does each tone (`get_voice`), try variants of a line and get measures of pace,
@@ -172,7 +174,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.5.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.6.0...main
+[1.6.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.6.0
 [1.5.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.5.0
 [1.4.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.4.0
 [1.3.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.3.0
