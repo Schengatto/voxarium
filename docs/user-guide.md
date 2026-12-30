@@ -173,6 +173,8 @@ button.onclick = () => voice.speak('Ciao!');
 
 The README in the folder lists every option. An agent connected to Voxarium does all of this if you ask it to put the instant voice in your app.
 
+This feature is experimental: its sound is still being judged, and the training has not been tried on a real NVIDIA card yet.
+
 An instant voice speaks one language, Italian for now, and has one tone, the neutral one of the voice it learned from.
 
 ## Output tracks

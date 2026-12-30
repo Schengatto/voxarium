@@ -9,7 +9,7 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- **Instant voices.** From the page of an Italian voice, Voxarium can make a light version that reads any text at once, without a graphics card. The
+- **Instant voices, experimental.** Their sound is still being judged, and the training has not been tried on a real NVIDIA card yet. From the page of an Italian voice, Voxarium can make a light version that reads any text at once, without a graphics card. The
   big model reads up to 1,500 sentences with that voice, and a small network learns from them. It is made once, on a computer with an NVIDIA card, it
   can be paused, and it takes some hours. The result is a folder for any web app, with a script of two lines and no server. Agents copy it into a
   project with the new tool `export_instant_voice`. Every sentence carries the inaudible mark of synthetic audio, and `voice.file(text)` gives a WAV file
