@@ -34,4 +34,4 @@ function regista() {
 }
 
 /* While something is playing the round button stops it. */
-addEventListener('DOMContentLoaded', () => ['play', 'pause', 'ended', 'emptied'].forEach(e => au.addEventListener(e, () => document.body.classList.toggle('playing', !au.paused))));
+addEventListener('DOMContentLoaded', () => ['play', 'pause', 'ended', 'emptied'].forEach(e => au.addEventListener(e, () => document.querySelectorAll('.player').forEach(p => p.classList.toggle('on', !au.paused && p.contains(quale))))));

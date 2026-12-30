@@ -5,6 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **You direct the tones.** The page that remakes a tone is new. You say what should change with six controls in plain words, energy, pace, acting, warmth, strength and
+  intonation, with quick notes that move them, or in your own words. You choose how many takes to record, compare them with the one in use, keep one or start again from
+  it, staying close to it or not. Touches to the sound are apart, and are heard at once on every take. Before, three automatic variants were always the same, and the buttons at the top only changed the sound.
+
 ## [1.6.0] - 2026-12-30
 
 ### Added

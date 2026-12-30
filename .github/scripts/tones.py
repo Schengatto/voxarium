@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """With the real VoxCPM2: does the recording of a tone guide the next ones, and are written accents and English phonemes followed?
-tones.py <voxarium> <out>"""
+tones.py <voxarium> <out> [tones|dials]"""
 import base64, io, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 import numpy as np
 
-exe, out = sys.argv[1], pathlib.Path(sys.argv[2])
+exe, out, what = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else "tones"
 out.mkdir(exist_ok=True)
 home = tempfile.mkdtemp()
 os.environ["VOXARIUM_DIR"] = home
@@ -75,6 +75,35 @@ def features(p, text):
 
 
 voice = who.embed_utterance(preprocess_wav(str(next(pathlib.Path(home).rglob("riferimento.wav")))))
+
+if what == "dials":
+    # Does every control of the director's desk move the voice, and in the right direction?
+    DIALS = {"energy": ["very calm and low energy", "calmer", "more energetic", "very energetic and driven"], "pace": ["very slow pace with long pauses", "slower pace", "faster pace", "very fast pace"],
+             "acting": ["understated and spontaneous", "natural delivery", "more expressive", "theatrical and dramatic"], "warmth": ["cold and distant", "more detached", "warmer and smiling", "very warm and affectionate"],
+             "force": ["whispering", "in a low voice", "full and clear voice", "loud projected voice"], "melody": ["monotone", "even intonation", "varied pitch", "singsong with a very wide pitch range"]}
+    PUSH = [-0.8, -0.4, 0.4, 0.9]
+    TEXTS = ["Non pensavo che saresti arrivato proprio questa sera.", "Il treno parte tra dieci minuti dal secondo binario, e io non ho ancora fatto il biglietto."]
+
+    def shot(direction, adherence, text, tone="neutro"):
+        r = api("prova", voce="Anna", testo=text, tono=tone, indicazione="", lingua="it", tuning={"direction": direction, "adherence": adherence, "steps": 10})
+        wait()
+        p = out / "shot.wav"
+        p.write_bytes(ask(f"/prova/{r['id']}"))
+        f = features(p, text)
+        y, sr = librosa.load(str(p), sr=16000)
+        return [100 * 2 ** (f[0] / 12), f[1], f[2], float(np.exp(f[3] / 6)), float(np.exp(f[4] / 6)), f[5] / 6, float(who.embed_utterance(preprocess_wav(str(p))) @ voice), float(norm(heard(p, "it")) == norm(text))]
+
+    def show(name, rows):
+        m = np.mean(rows, axis=0)
+        print(f"RESULT {name:42} pitch {m[0]:4.0f} Hz, moves {m[1]:.1f} st, level {m[2]:.1f} dB, pace {m[3]:.1f}/s, bright {m[4]:4.0f}, voiced {m[5]:.2f}, like {m[6]:.2f}, words {m[7]:.0%}", flush=True)
+
+    for tone in ("neutro", "allegro"):
+        show(tone + " as it is", [shot("", 2.0, t, tone) for t in TEXTS for _ in range(3)])
+        for name, steps in DIALS.items():
+            for d, a in zip(steps, PUSH):
+                show(f"{tone} {name}: {d}", [shot(d, 2.0 + (a if name == "acting" else 0), t, tone) for t in TEXTS for _ in range(2)])
+    subprocess.run([exe, "stop"])
+    sys.exit()
 LINES = ["Non pensavo che saresti arrivato proprio questa sera.", "Il treno parte tra dieci minuti dal secondo binario.", "Quella porta è rimasta aperta per tutta la notte."]
 AUDITIONS = {"arrabbiato": "Basta! Te l'ho detto cento volte e non mi ascolti mai!", "triste": "Se n'è andato senza neanche salutarmi, e la casa adesso è vuota.", "sussurrato": "Fai piano, i bambini si sono appena addormentati.", "allegro": "Che bella giornata! Usciamo tutti insieme a fare una passeggiata!"}
 total = {True: [], False: []}

@@ -47,6 +47,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/script.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/script.js")) }))
         .route("/engine.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/engine.js")) }))
         .route("/voices.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/voices.js")) }))
+        .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
@@ -897,6 +898,27 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             if c["tuning"].is_null() {
                 app.follow_tone(&mut x, s(&c, "tono"));
             }
+            // The director wants the next take close to one that exists: the recording in use, or a take of this session.
+            match s(&c, "follow") {
+                "" => {}
+                "tone" => {
+                    if let Some(v) = &mut x.voce {
+                        v.unguided.clear();
+                    }
+                    app.follow_tone(&mut x, s(&c, "tono"));
+                }
+                id => {
+                    let f = dati().join("prove").join(format!("{}.raw.wav", nome_valido(id)?));
+                    let said = crate::app::leggi_json::<Value>(&f.with_file_name(format!("{id}.json"))).ok().and_then(|j| j["text"].as_str().map(str::to_string)).unwrap_or_default();
+                    if !f.exists() || said.is_empty() {
+                        bail!(tr!("Questa ripresa non c'è più: riparti da un'altra.", "This take is no longer there: start from another one."));
+                    }
+                    if let Some(v) = &mut x.voce {
+                        v.testo = said;
+                    }
+                    x.riferimento = f;
+                }
+            }
             let tono = s(&c, "tono").to_string();
             x.voce.as_ref().context(tr!("Scegli una voce.", "Choose a voice."))?;
             if x.detto.is_empty() {
@@ -918,7 +940,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 app.recita(l)?;
                 let y = audio::rifinisci(&grezzo, x.finitura(&tono))?;
                 scrivi(&f, audio::wav(&y, audio::SR)?)?;
-                scrivi(&f.with_extension("json"), json!({"segno": audio::segno(&y, PUNTI), "durata": y.len() as f32 / audio::SR as f32, "seed": seme}).to_string())?;
+                scrivi(&f.with_extension("json"), json!({"segno": audio::segno(&y, PUNTI), "durata": y.len() as f32 / audio::SR as f32, "seed": seme, "text": x.detto}).to_string())?;
                 // Restano le ultime venti prove.
                 let mut v: Vec<_> = std::fs::read_dir(dati().join("prove"))?.flatten().map(|e| e.path()).collect();
                 v.sort_by_key(|p| p.metadata().and_then(|m| m.modified()).ok());

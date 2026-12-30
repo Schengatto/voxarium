@@ -266,8 +266,32 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .discard{justify-content:center;color:var(--male);padding:.55rem;border-radius:10px;margin-top:.15rem}
 .discard:hover{background:color-mix(in srgb,var(--male) 14%,transparent)}
 @media(prefers-reduced-motion:reduce){.moods .maschera,.moods .figura{transition:none}.moods button:hover *,.door:hover>.icon{transform:none!important}}
-.play .icon:last-child,.playing .play .icon:first-child{display:none}.playing .play .icon:last-child{display:inline-grid}
+.play .icon:last-child,.player.on .play .icon:first-child{display:none}.player.on .play .icon:last-child{display:inline-grid}
 /* The actions of a tone look like buttons, not like captions. */
 .provino .fila{gap:.4rem!important;margin:.15rem 0 0!important}
 .provino .fila button{box-shadow:inset 0 0 0 1.5px var(--riga);color:var(--ink);padding:.35rem .65rem;font-size:.85rem!important}
 .provino .fila button:hover{box-shadow:inset 0 0 0 1.5px var(--oro);text-decoration:none}
+
+/* The director's desk */
+.desk{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1.2rem;align-items:start}
+.console{display:grid;gap:1.15rem}
+.console .who{display:flex;gap:1rem;align-items:center}.console .who .figura{width:64px;height:78px;flex:none}
+.console .who h2{font-size:1.35rem}
+.console textarea{width:100%;background:var(--velo);border-radius:8px;padding:.6rem .8rem;font-size:1.05rem}
+.console .knobs{gap:.9rem 1.6rem;grid-template-columns:repeat(2,minmax(0,1fr))}.console .knob .ends{font-size:.8rem}.console .knob .say{color:var(--tenue)}.console .knob.moved .say{color:var(--ink);font-weight:600}
+.console .knob output{display:none}
+.near{align-items:start!important}.near input{margin-top:.25rem}.near small{display:block;color:var(--tenue);font-size:.85rem;font-weight:400;line-height:1.35}
+.shoot{display:flex;flex-wrap:wrap;gap:1rem 1.6rem;border-top:1px solid var(--riga);padding-top:1.1rem}.shoot .segments button{min-width:2.6rem}
+.said{border-left:4px solid var(--oro);padding:.15rem 0 .15rem .8rem;line-height:1.45}
+.console>.tasto{padding:.8rem 1.1rem;font-size:1.05rem}
+.reels{display:grid;gap:1.2rem;min-width:0}.reel{display:grid;gap:1rem}
+.shot{display:grid;gap:.55rem;border-top:1px solid var(--riga);padding-top:.95rem;min-width:0}
+.shot .slate{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}.shot .slate span{color:var(--tenue);font-size:.9rem}
+.shot .fila{gap:.45rem;align-items:center}.shot .bin{margin-left:auto;padding:.45rem;color:var(--tenue);border-radius:50%}.shot .bin:hover{color:var(--male);background:color-mix(in srgb,var(--male) 14%,transparent)}
+.shot .player .play{width:2.6rem;height:2.6rem;font-size:1.05rem}.shot .tratto{height:52px}
+.shot.chosen{border:2px solid var(--oro);border-radius:12px;padding:.8rem}
+.finish summary{cursor:pointer;display:grid;gap:.2rem}.finish summary b::before{content:"▸ ";color:var(--oro)}.finish[open] summary b::before{content:"▾ "}
+.finish>div{margin-top:1.2rem}.finish h3{margin:0 0 .7rem}
+@media(max-width:1100px){.desk{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.console .knobs{grid-template-columns:minmax(0,1fr)}}
+.shoot .segments button{white-space:nowrap;padding:.4rem .75rem}.finish summary:hover{text-decoration:none}
