@@ -54,6 +54,9 @@ pub fn avvia(after_update: bool) -> Result<()> {
     app::scrivi(&file_porta(), porta.to_string())?;
     let _ = app::scrivi(&app::dati().join("last-port"), porta.to_string());
     println!("Voxarium: http://127.0.0.1:{porta}");
+    if crate::is_server() {
+        share(&stato)?;
+    }
     let mut next_check = Instant::now() + Duration::from_secs(20);
     loop {
         std::thread::sleep(Duration::from_secs(5));
@@ -72,6 +75,19 @@ pub fn avvia(after_update: bool) -> Result<()> {
             });
         }
     }
+}
+
+/// A server answers from the network as soon as it starts. The key is not printed: the messages of a container are read by many.
+fn share(app: &Arc<app::App>) -> Result<()> {
+    if let Some(k) = std::env::var("VOXARIUM_KEY").ok().filter(|k| !k.is_empty()) {
+        if k.len() < 20 || !k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') {
+            bail!("VOXARIUM_KEY must have at least 20 characters, only letters, digits, - and _");
+        }
+        app.impostazioni.lock().unwrap().chiave = k;
+    }
+    crate::telefono(app, true)?;
+    println!("Ready on port 8766. To get the link with the key, run: voxarium network");
+    Ok(())
 }
 
 fn riposa(stato: &Arc<app::App>, dopo: Duration) {
@@ -321,7 +337,7 @@ pub fn comando(quale: &str) -> Result<()> {
             println!("voxarium            open the window\nvoxarium daemon     run the background service\nvoxarium mcp        serve an agent over stdio\n\
                 voxarium mcp --server http://<server>:8766\n                    the same, with the voices of another computer; the key goes in VOXARIUM_KEY\n\
                 voxarium network [on|off]\n                    share this computer's voices with the other devices of the network\n\
-                voxarium status     show the state of the service, as JSON\nvoxarium link       print a link that opens the interface once\n\
+                voxarium server     run without a screen, open to the devices of the network\nvoxarium status     show the state of the service, as JSON\nvoxarium link       print a link that opens the interface once\n\
                 voxarium stop       stop the service\nvoxarium check <file>\n                    tell whether an audio file was made with Voxarium\nvoxarium update     install the latest version\nvoxarium --version  print the version");
             return Ok(());
         }

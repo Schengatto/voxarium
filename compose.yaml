@@ -1,0 +1,20 @@
+# A Voxarium server for the network of a home or an office. Guide: docs/docker.md
+services:
+  voxarium:
+    image: ghcr.io/schengatto/voxarium:latest
+    restart: unless-stopped
+    ports:
+      - "8766:8766"
+    environment:
+      # How the other devices reach this computer. Used in the link and in the instructions for the agents.
+      VOXARIUM_ADDRESS: ${VOXARIUM_ADDRESS:-localhost:8766}
+    volumes:
+      - data:/data
+    # The model suggested at the first start depends on this. 4 GB is enough for ZONOS3 Mini, 2 GB for Pocket TTS.
+    mem_limit: ${VOXARIUM_MEMORY:-4g}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  data:

@@ -107,10 +107,27 @@ jobs:
           unzip -l dist/voxarium-windows.zip | grep -q ' Voxarium/voxarium.exe$'
           tar tzf dist/voxarium-linux.tar.gz | grep -qx voxarium/voxarium
 
+  image:
+    name: Docker image
+    needs: packages
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: voxarium-linux*, path: dist, merge-multiple: true, skip-decompress: true }
+      - run: |
+          mkdir package && tar xzf dist/voxarium-linux.tar.gz -C package
+          docker build --build-context package=package/voxarium -t voxarium:cpu .
+          docker build --build-context package=package/voxarium --build-arg GPU=1 -t voxarium:gpu .
+          docker images voxarium
+          docker run --rm voxarium:gpu --version
+      - run: python3 .github/scripts/docker.py voxarium:cpu
+
   release:
     name: Release
     if: inputs.publish && github.ref == 'refs/heads/main'
-    needs: packages
+    needs: image
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -131,3 +148,29 @@ jobs:
           case $version in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
           gh release create "v$version" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Voxarium $version" --notes-file notes.md $kind \
             dist/voxarium-setup.exe dist/voxarium-windows.zip dist/voxarium-linux.tar.gz dist/SHA256SUMS.txt
+
+  registry:
+    name: Publish the image
+    needs: release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: voxarium-linux*, path: dist, merge-multiple: true, skip-decompress: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          image=ghcr.io/$(echo "$GITHUB_REPOSITORY" | tr A-Z a-z)
+          mkdir package && tar xzf dist/voxarium-linux.tar.gz -C package
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for kind in "" -gpu; do
+            tags=(-t "$image:$version$kind")
+            case $version in *-*) ;; *) tags+=(-t "$image:latest$kind") ;; esac
+            docker build --build-context package=package/voxarium --build-arg GPU=${kind:+1} "${tags[@]}" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" --label "org.opencontainers.image.version=$version" .
+          done
+          docker push --all-tags "$image"

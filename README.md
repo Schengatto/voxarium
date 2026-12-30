@@ -185,6 +185,8 @@ access on, or run `voxarium network on` on a machine without a screen. Then:
 
 Access is off by default, needs a random key and is limited to private networks. [How to set up a server](docs/user-guide.md#use-it-from-the-network).
 
+For a server without a screen there is a [Docker image](docs/docker.md).
+
 ## Configure
 
 Everything below is in the app, and it is saved as soon as you confirm it.

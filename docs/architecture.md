@@ -10,6 +10,7 @@ Voxarium is one executable that plays different roles depending on its argument.
               |  HTTP on 127.0.0.1:8765, or 0.0.0.0:8766 from the network
         voxarium daemon      voices, projects, queue, downloads
               |  JSON lines on stdin and stdout
+        voxarium server            the same daemon, open to the network at once, for computers without a screen
         voxarium --motore          VoxCPM2 full, on the graphics card
         voxarium --motore-llama    any other model, through llama-server
 ```

@@ -39,6 +39,12 @@ macro_rules! tr {
     };
 }
 
+/// `voxarium server`: a computer or a container without a screen. Whoever has its key manages the models too, because nobody sits in front of it.
+static SERVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn is_server() -> bool {
+    SERVER.load(std::sync::atomic::Ordering::Relaxed)
+}
+
 const PORTA: u16 = 8765;
 /// The port really in use on 127.0.0.1.
 pub static LOCAL_PORT: std::sync::atomic::AtomicU16 = std::sync::atomic::AtomicU16::new(PORTA);
@@ -58,6 +64,10 @@ fn main() {
         Some("network") => demone::network(a.get(1).map(String::as_str)),
         Some("update") => demone::update_now(),
         Some("check") => demone::check(a.get(1).map(String::as_str)),
+        Some("server") => {
+            SERVER.store(true, std::sync::atomic::Ordering::Relaxed);
+            demone::avvia(false)
+        }
         Some("daemon") => demone::avvia(a.get(1).is_some_and(|x| x == "--after-update")),
         Some(c @ ("status" | "stop" | "link" | "--version" | "--help")) => demone::comando(c),
         _ => apri(),
@@ -144,9 +154,12 @@ pub fn invito(app: &app::App) -> serde_json::Value {
     // Nessun pacchetto parte: serve solo a sapere con quale indirizzo si esce in rete.
     let ip = std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|_| s.local_addr()));
     let Ok(ip) = ip else { return serde_json::json!({"attivo": true, "url": null}) };
-    let url = format!("http://{}:{PORTA_RETE}/?k={}", ip.ip(), i.chiave);
+    // Inside a container this address means nothing outside: whoever starts it says how it is reached.
+    let host = std::env::var("VOXARIUM_ADDRESS").ok().filter(|a| is_server() && !a.is_empty())
+        .unwrap_or_else(|| if is_server() { format!("localhost:{PORTA_RETE}") } else { format!("{}:{PORTA_RETE}", ip.ip()) });
+    let url = format!("http://{host}/?k={}", i.chiave);
     let qr = qrcode::QrCode::new(&url).map(|q| q.render::<qrcode::render::svg::Color>().min_dimensions(220, 220).build()).unwrap_or_default();
-    serde_json::json!({"attivo": true, "url": url, "qr": qr, "mcp": network::connection(&format!("{}:{PORTA_RETE}", ip.ip()), &i.chiave)})
+    serde_json::json!({"attivo": true, "url": url, "qr": qr, "mcp": network::connection(&host, &i.chiave)})
 }
 
 /// Linux: finestra senza barre se c'e' un browser della famiglia Chrome, altrimenti una scheda normale.
