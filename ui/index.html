@@ -28,10 +28,10 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:.2rem 0}input[type=c
 ::placeholder{color:var(--tenue);opacity:.75}
 /* impianto */
 #app{display:grid;grid-template-columns:218px minmax(0,1fr);height:100%}
-#rail{background:linear-gradient(90deg,#0000 62%,#0005),repeating-linear-gradient(90deg,#0004 0 3px,#0000 16px 26px,#fff1 34px,#0000 42px 48px,#0004 54px),var(--rail);box-shadow:inset -3px 0 0 var(--oro);color:var(--rail-t);display:flex;flex-direction:column;padding:1.4rem .9rem 1rem;gap:.25rem;overflow:auto}
+#rail{background:linear-gradient(#1a040a4d,#1a040a4d),url(/f/sipario.webp) center/cover,var(--rail);box-shadow:inset -3px 0 0 var(--oro);color:var(--rail-t);display:flex;flex-direction:column;padding:1.4rem .9rem 1rem;gap:.25rem;overflow:auto}
 #rail .marchio{display:flex;align-items:center;gap:.55rem;flex-direction:column;font:600 1.22rem/1 Marchio,serif;letter-spacing:.06em;color:#f3d48c;padding:.2rem .5rem 1.4rem}#rail .marchio img{width:104px;height:auto;filter:drop-shadow(0 4px 6px #0007)}
-#rail nav{display:grid;gap:.2rem}#rail nav button{text-align:left;padding:.6rem .7rem;font-weight:500;opacity:.82}
-#rail nav button:hover{opacity:1;background:var(--rail-v)}#rail nav button[aria-current]{background:var(--rail-v);box-shadow:inset 3px 0 0 #d9ae52;opacity:1;font-weight:700}
+#rail nav{display:grid;gap:.2rem}#rail nav button{text-align:left;padding:.6rem .7rem;font-weight:600;text-shadow:0 1px 3px #000a}
+#rail nav button:hover{background:#0000004d}#rail nav button[aria-current]{background:var(--rail-v);box-shadow:inset 3px 0 0 #d9ae52;font-weight:700}
 #gpu{margin-top:auto;font-size:.88rem;line-height:1.35;padding:.6rem .7rem 0;display:grid;gap:.45rem}#gpu button{box-shadow:inset 0 0 0 1.5px #c79a4a99;padding:.35rem .6rem;justify-self:start}
 #nuova{margin:.6rem .7rem 0;font-size:.9rem;text-align:left}#gpu button:hover{background:var(--rail-v)}
 #ver{font-size:.85rem;text-align:left;padding:.45rem .7rem;margin-top:.5rem;background:none;box-shadow:none;color:inherit;opacity:.85;border-radius:.35rem}#ver:not(:disabled):hover{background:var(--rail-v);opacity:1}#ver span{display:block;text-decoration:underline;text-underline-offset:.2em}

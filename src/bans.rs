@@ -119,6 +119,18 @@ impl App {
         self.cambiato();
         Ok(json!({"voice": voice.nome, "id": id}))
     }
+    /// A recording that is in no project and no tone joins the bans.
+    pub fn ban_recording(&self, voice: &str, raw: &std::path::Path, b: Ban) -> Result<()> {
+        let audio = self.ban_audio(voice, &b.id)?;
+        std::fs::create_dir_all(audio.parent().unwrap())?;
+        std::fs::copy(raw, &audio)?;
+        self.change_bans(voice, |v| {
+            v.push(b);
+            Ok(())
+        })?;
+        self.cambiato();
+        Ok(())
+    }
     /// The recorded example of a tone joins the bans, and the tone waits for a new one.
     pub fn ban_sample(&self, voice: &str, key: &str) -> Result<Value> {
         let voice = self.voce(voice)?;

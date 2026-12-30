@@ -78,6 +78,9 @@ In the page of a voice, every tone has a card:
   - **Keep this one** makes a variant the recording of the tone, and its settings become those of the tone. **Start from here** loads its settings,
     so you can adjust them further.
 
+The recording of a tone is the **model** for the new ones: whatever the voice says next in that tone, in the same language, follows its delivery and uses its
+settings. So record a tone again until you like it. To use only the settings, clear **Model for this tone** on its card.
+
 A tone with its own settings says so on its card, and uses them in the Studio and for agents too. It no longer follows changes to the voice, until
 you press **Use the settings of the voice**.
 
@@ -234,6 +237,12 @@ page and `voxarium status` show the right address.
 | `list_voices` | Lists saved voices, tones, output profiles and languages, and says which model is in use and whether it follows tones |
 | `generate_voices` | Creates one file per line in a folder, plus a `voices.json` index |
 | `job_status` | Follows a long job |
+| `get_voice` | Settings of a voice, tone by tone, with what each setting does |
+| `try_variants` | Up to 6 readings of a short text with different settings, each one measured: pace, pitch, liveliness, right words. `from` starts from an earlier variant |
+| `keep_variant` | Makes a variant the model of a tone: its settings and its recording guide the new lines |
+| `export_variant` | Puts that very recording in the project |
+| `reject_variant` | Discards a variant that sounds bad, and keeps the voice away from its settings |
+| `set_voice_settings` | Saves settings for a voice or one of its tones |
 | `export_instant_voice` | Copies an instant voice into a folder of an app, with the instructions to use it |
 | `get_audio` | Returns the content of a file, for agents that cannot read the disk |
 

@@ -36,7 +36,7 @@ pub fn connection(host: &str, key: &str) -> Value {
 
 // ------------------------------------------------------------ on the server
 
-fn root() -> PathBuf {
+pub fn root() -> PathBuf {
     dati().join("esportazioni").join("network")
 }
 /// The folder an agent names is on its own computer: here it only tells one set of files from another.
@@ -133,7 +133,16 @@ impl Server {
 
     pub fn call(&self, tool: &str, a: &Value) -> Result<Value> {
         match tool {
-            "generate_voices" => {
+            "try_variants" => {
+                let folder = dati().join("esportazioni").join("variants");
+                let mut v = json_of(&self.call_raw(tool, a)?)?;
+                if let Some(j) = v["job"].as_str() {
+                    self.jobs.lock().unwrap().insert(j.into(), (folder.clone(), true));
+                }
+                self.bring(&mut v, &folder, true)?;
+                Ok(text(&v))
+            }
+            "generate_voices" | "export_variant" => {
                 let folder = match a["folder"].as_str().unwrap_or("").trim() {
                     "" => dati().join("esportazioni"),
                     f => crate::access::folder(f)?,

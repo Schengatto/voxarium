@@ -22,6 +22,7 @@ mod scarica;
 use voice_text::words as testo;
 mod tuning;
 mod update;
+mod variants;
 mod watermark;
 
 use anyhow::{Context, Result};

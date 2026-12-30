@@ -175,6 +175,7 @@ async fn font(P(n): P<String>) -> Response {
         "titoli.woff2" => include_bytes!("../ui/titoli.woff2"),
         "copione.woff2" => include_bytes!("../ui/copione.woff2"),
         "marchio.woff2" => include_bytes!("../ui/marchio.woff2"),
+        "sipario.webp" => include_bytes!("../ui/sipario.webp"),
         "scena.webp" => include_bytes!("../ui/scena.webp"),
         "maschere.webp" => include_bytes!("../ui/maschere.webp"),
         "neutro.webp" => include_bytes!("../ui/toni/neutro.webp"),
@@ -1107,6 +1108,15 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 "interfaccia": format!("http://127.0.0.1:{porta}")}))
         }
         "mcp_genera" => mcp_genera(app, c),
+        "mcp_try" => crate::variants::attempt(app, &c),
+        "mcp_keep" => crate::variants::keep(app, &c),
+        "mcp_reject" => crate::variants::reject(app, &c),
+        "mcp_voice" => crate::variants::describe(app, s(&c, "voice")),
+        "mcp_change" => crate::variants::change(app, &c),
+        "mcp_export" => {
+            let to = match s(&c, "cartella") { "" => dati().join("esportazioni"), d => folder(d)? };
+            crate::variants::export(&c, s(&c, "id"), &to, &mcp_output(&c)?)
+        }
         "mcp_esito" => {
             let id: u64 = s(&c, "lavoro").parse().context(tr!("Codice del lavoro non valido.", "Invalid job id."))?;
             let fino = Instant::now() + Duration::from_secs_f64(c["attendi"].as_f64().unwrap_or(0.0).clamp(0.0, 55.0));
@@ -1141,12 +1151,12 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
 }
 
 /// Genera i file audio per un'app: uno per battuta, piu' un indice voices.json.
-const TONI_EN: [(&str, &str); 12] = [
+pub const TONI_EN: [(&str, &str); 12] = [
     ("neutro", "neutral"), ("caldo", "warm"), ("narratore", "storyteller"), ("allegro", "cheerful"), ("entusiasta", "excited"),
     ("triste", "sad"), ("arrabbiato", "angry"), ("spaventato", "scared"), ("sussurrato", "whispered"), ("ironico", "ironic"),
     ("solenne", "solemn"), ("professionale", "professional"),
 ];
-fn tono_en(k: &str) -> Option<&'static str> {
+pub fn tono_en(k: &str) -> Option<&'static str> {
     TONI_EN.iter().find(|t| t.0 == k).map(|t| t.1)
 }
 
@@ -1238,7 +1248,12 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             velocita: n("velocita", 1.0).clamp(0.5, 2.0), altezza: n("altezza", 0.0).clamp(-6.0, 6.0),
             lufs: out.voice_loudness(), picco: out.peak, ..x.finitura(&tono)
         };
-        let firma = impronta(&json!([x.firma, f, Output { name: String::new(), ..out.clone() }, "marked"]).to_string());
+        let mut parts = json!([x.firma, f, Output { name: String::new(), ..out.clone() }, "marked"]);
+        // A new model for the tone changes how the line sounds. Recordings older than this rule do not count, or every file would be made again.
+        if let Some(g) = app.tone_mark(&x, &tono) {
+            parts.as_array_mut().unwrap().push(g);
+        }
+        let firma = impronta(&parts.to_string());
         piano.push((id, tono.clone(), x, f, firma, json!({"text": s(b, "testo"), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
     }
     let indice = cartella.join("voices.json");

@@ -914,7 +914,7 @@ impl App {
         scrivi(&d.join(format!("{k}.wav")), audio::wav(&y, audio::SR)?)?;
         let mut i = self.provini(voce);
         i[&k] = json!({"tono": tono, "lingua": lingua, "testo": testo, "durata": y.len() as f32 / audio::SR as f32,
-            "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme, "adherence": cfg, "steps": passi});
+            "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme, "adherence": cfg, "steps": passi, "mark": format!("{:08x}", fastrand::u32(..))});
         scrivi_json(&d.join("indice.json"), &i)
     }
     /// The recording of a tone is the model for what is said next in that tone: it takes the place of the plain sample of the voice, so that the
@@ -933,6 +933,11 @@ impl App {
             x.riferimento = f;
         }
     }
+    /// What tells one model of a tone from the next, for those kept since recordings began to guide the new ones.
+    pub fn tone_mark(&self, x: &Pronta, tono: &str) -> Option<Value> {
+        let v = x.voce.as_ref().filter(|_| x.riferimento.file_name().is_some_and(|f| f != "riferimento.wav"))?;
+        Some(self.provini(&v.nome)[&impronta(&format!("{}/{}", tono.trim().to_lowercase(), x.lingua))]["mark"].clone()).filter(|m| !m.is_null())
+    }
     pub fn guide_tone(&self, nome: &str, tono: &str, on: bool) -> Result<()> {
         let mut v = self.voce(nome)?;
         let tono = tono.trim().to_lowercase();
@@ -949,18 +954,25 @@ impl App {
     }
     /// A quick take becomes the audition of a tone, and its settings become those of the tone.
     pub fn keep_take(&self, voce: &str, tono: &str, lingua: &str, testo: &str, take: &str, t: Tuning) -> Result<()> {
-        let t = t.checked();
         let f = dati().join("prove").join(format!("{}.wav", nome_valido(take)?));
         let seme = leggi_json::<Value>(&f.with_extension("json")).ok().and_then(|j| j["seed"].as_u64()).unwrap_or(1);
+        self.keep_recording(voce, tono, lingua, testo, &f.with_extension("raw.wav"), seme, t.checked())
+    }
+    /// A recording and its settings become the way this voice does a tone.
+    #[allow(clippy::too_many_arguments)]
+    pub fn keep_recording(&self, voce: &str, tono: &str, lingua: &str, testo: &str, raw: &Path, seme: u64, t: Tuning) -> Result<()> {
+        if !raw.exists() {
+            bail!(tr!("Questa prova non c'è più: registrane un'altra.", "This take is no longer there: record another one."));
+        }
         let d = self.cartella_voce(voce)?.join("provini");
         let lingua = testo::lingua_valida(lingua);
         self.set_tone_tuning(voce, tono, Some(t.clone()))?;
         std::fs::create_dir_all(&d)?;
-        std::fs::copy(f.with_extension("raw.wav"), d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))
-            .context(tr!("Questa prova non c'è più: registrane un'altra.", "This take is no longer there: record another one."))?;
+        std::fs::copy(raw, d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))?;
         self.registra_provino(voce, tono, &lingua, testo, (seme, t.adherence, t.steps), &t)?;
-        // Chosen by ear: this is how the tone must sound from now on.
+        // Chosen by ear, or by measure: this is how the tone must sound from now on.
         self.guide_tone(voce, tono, true)?;
+        self.cambiato();
         Ok(())
     }
     /// `None`: the tone follows the settings of the voice again.

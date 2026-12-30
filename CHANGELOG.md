@@ -5,6 +5,19 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Tools for agents to find the right take.** An agent can now read how a voice does each tone (`get_voice`), try variants of a line and get measures of pace,
+  pitch, liveliness and words (`try_variants`), change one thing at a time from a variant, keep the best as the model of a tone (`keep_variant`), put that very
+  recording in the project (`export_variant`), discard one that sounds bad (`reject_variant`) and save settings (`set_voice_settings`).
+- **The recording of a tone is the model for the new ones.** Before, new lines used the settings of the tone but started from the plain sample of the voice. Now they
+  also follow the recording you kept, in the Studio, on the page of the voice and with agents. Each tone has a box to turn this off. Recordings already made stay as they are.
+- Shared voice sets carry the recordings of the tones too.
+
+### Changed
+
+- The menu has a new velvet curtain and clearer text.
+
 ## [1.5.0] - 2026-12-30
 
 ### Added
