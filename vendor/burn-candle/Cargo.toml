@@ -1,0 +1,18 @@
+# An empty stand-in for burn-candle, an optional part of Burn that Voxarium never compiles.
+# Cargo.lock lists the dependencies of optional parts too: the real one brings candle-core 0.9 and zip 7.4, which has known vulnerabilities.
+# Remove it when Burn uses a candle-core with zip 9.0.5 or later.
+[package]
+name = "burn-candle"
+version = "0.20.1"
+edition = "2021"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[features]
+default = []
+std = []
+doc = []
+tracing = []
+accelerate = []
+cuda = []
+metal = []

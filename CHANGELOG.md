@@ -5,6 +5,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Removed `zip` 7.4.0, which has known vulnerabilities, from the list of dependencies. It was never part of the program.
+
 ## [1.1.1] - 2026-12-29
 
 ### Fixed

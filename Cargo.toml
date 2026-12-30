@@ -66,3 +66,5 @@ panic = "unwind"
 # Una riga corretta per la versione attuale di "zip": senza, burn-store 0.20.1 non compila.
 [patch.crates-io]
 burn-store = { path = "vendor/burn-store" }
+# Never compiled: see its Cargo.toml.
+burn-candle = { path = "vendor/burn-candle" }
