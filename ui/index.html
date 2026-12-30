@@ -524,6 +524,8 @@ async function ricarica(){await invia();P=null;await carica();disegna()}
 let giro=null,dentro=null,silenzio=null;
 const firmaT=()=>JSON.stringify([T.voci,T.bozze,T.toni,T.impostazioni,T.progetti]);
 const guarda=()=>dentro??=(async()=>{clearTimeout(giro);let attesa=1500;try{const prima=S;S=await api('stato');silenzio=null;if(!T)await carica();paintWork();disegnaInstalla();disegnaCabina();disegnaVersione();mostraTermini();await leggiReg();
+ /* A model has just arrived, or another one is in use: the page of the models shows it. */
+ if(prima&&vista==='impostazioni'&&(prima.model!==S.model||prima.scarico.fase!=='fatto'&&S.scarico.fase==='fatto')){await carica();disegna()}
  if(nErr!==null&&S.n_errore!==nErr)avvisa(S.errore,S.details);nErr=S.n_errore;let rifai=false;
  for(const p of Object.values(prove))for(const f of[...p.fatte])if(!f.segno&&S.ora!==f.id){const r=await api('esito_prova',{id:f.id});if(r){f.segno=r.segno;if(vista==='voce'){disegna();if(p.fatte[0]===f)$('.risultato button.tratto')?.click()}}else if(!S.titolo&&!S.coda){p.fatte.splice(p.fatte.indexOf(f),1);rifai=vista==='voce'}}
  if(S.versione!==versione){const primo=!versione;versione=S.versione;if(!primo){const v=firmaT(),n=nomeP;T=await api('tutto');const cambiate=firmaT()!==v;if(P&&!sporco&&T.progetti.includes(n)){const r=await api('progetto',{nome:n});if(n===nomeP)unisci(r)}if(cambiate&&(['voci','inventa','voce'].includes(vista)||vista==='studio'&&!arg))rifai=true}}

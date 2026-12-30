@@ -34,6 +34,7 @@ uses [Semantic Versioning](https://semver.org/).
 - Deleting a take while the others were being recorded stopped the word check with an error about a missing file. A project whose audio file is gone now
   asks to record that line again.
 - The stage could stay open over the page if you changed page while the curtain was closing.
+- The list of the models did not change by itself when a download finished.
 - A button to add languages appeared under models that do not need it, and did nothing.
 
 ## [1.2.0] - 2026-12-30
