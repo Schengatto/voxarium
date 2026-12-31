@@ -192,6 +192,10 @@ fn finto() -> Result<()> {
     di(json!({"gpu": "Test engine"}));
     di(json!({"fase": "carico"}));
     std::thread::sleep(Duration::from_millis(1500));
+    if std::env::var("VOXARIUM_FINTO").is_ok_and(|v| v == "dies") {
+        println!("panicked: the graphics card said no");
+        std::process::exit(3);
+    }
     di(json!({"fase": "scaldo"}));
     std::thread::sleep(Duration::from_millis(500));
     di(json!({"pronto": true}));

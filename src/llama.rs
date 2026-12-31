@@ -28,13 +28,14 @@ pub struct Spec {
 }
 
 pub fn run() -> Result<()> {
-    let s: Spec = serde_json::from_str(&std::env::var(VARIABLE)?)?;
+    let mut s: Spec = serde_json::from_str(&std::env::var(VARIABLE)?)?;
     let (tx, rx) = mpsc::channel::<Lavoro>();
     let cancelled = Arc::new(AtomicBool::new(false));
     di(json!({"fase": "carico"}));
     let key = crate::access::random();
     let port = std::net::TcpListener::bind(("127.0.0.1", 0))?.local_addr()?.port();
-    let server = Arc::new(Mutex::new(start(&s, &key, port)?));
+    let said: Said = Default::default();
+    let server = Arc::new(Mutex::new(start(&s, &key, port, &said)?));
     {
         let (server, cancelled) = (server.clone(), cancelled.clone());
         std::thread::spawn(move || {
@@ -54,14 +55,30 @@ pub fn run() -> Result<()> {
     }
     let http = client();
     let base = format!("http://127.0.0.1:{port}");
-    let from = Instant::now();
+    let mut from = Instant::now();
     loop {
         if http.get(format!("{base}/health")).call().is_ok_and(|r| r.status() == 200) {
             break;
         }
-        if let Some(e) = server.lock().unwrap().try_wait()? {
+        let mut child = server.lock().unwrap();
+        if let Some(e) = child.try_wait()? {
+            std::thread::sleep(Duration::from_millis(200));
+            // Its last words say why, whatever they are.
+            for l in said.lock().unwrap().drain(..) {
+                println!("{l}");
+            }
+            // A Mac has one graphics chip only, and some do not run every model: the processor does.
+            if cfg!(target_os = "macos") && s.device != "none" && e.code().is_none() && !cancelled.load(Relaxed) {
+                println!("llama-server: {e}. Trying again on the processor.");
+                s.device = "none".into();
+                di(json!({"gpu": "", "cpu": true}));
+                *child = start(&s, &key, port, &said)?;
+                from = Instant::now();
+                continue;
+            }
             bail!("llama-server: {e}");
         }
+        drop(child);
         if from.elapsed() > Duration::from_secs(300) {
             bail!("llama-server: timeout");
         }
@@ -92,7 +109,10 @@ fn client() -> ureq::Agent {
     ureq::Agent::config_builder().proxy(None).http_status_as_error(false).timeout_connect(Some(Duration::from_secs(5))).build().into()
 }
 
-fn start(s: &Spec, key: &str, port: u16) -> Result<Child> {
+/// The last lines of the server.
+type Said = Arc<Mutex<std::collections::VecDeque<String>>>;
+
+fn start(s: &Spec, key: &str, port: u16, said: &Said) -> Result<Child> {
     let mut c = Command::new(&s.server);
     c.arg("-m").arg(&s.model);
     if let Some(m) = &s.mmproj {
@@ -129,7 +149,7 @@ fn start(s: &Spec, key: &str, port: u16) -> Result<Child> {
     tie(&child);
     let found = Arc::new(AtomicBool::new(false));
     for r in [Box::new(child.stdout.take().unwrap()) as Box<dyn std::io::Read + Send>, Box::new(child.stderr.take().unwrap())] {
-        let found = found.clone();
+        let (found, said) = (found.clone(), said.clone());
         std::thread::spawn(move || {
             for l in BufReader::new(r).split(b'\n').map_while(Result::ok) {
                 let l = String::from_utf8_lossy(&l).trim_end().to_string();
@@ -138,8 +158,15 @@ fn start(s: &Spec, key: &str, port: u16) -> Result<Child> {
                 {
                     di(json!({"gpu": d, "cpu": false}));
                 }
+                let short = l.chars().take(300).collect::<String>();
                 if notable(&l) {
-                    println!("{}", l.chars().take(300).collect::<String>());
+                    println!("{short}");
+                } else if !short.is_empty() {
+                    let mut said = said.lock().unwrap();
+                    said.push_back(short);
+                    if said.len() > 12 {
+                        said.pop_front();
+                    }
                 }
             }
         });
