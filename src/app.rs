@@ -798,6 +798,8 @@ impl App {
                 }
             });
         }
+        // Only the two readers may hold the channel: when the engine dies while it starts, this is how one gets to know.
+        drop(tx);
         let ingresso = child.stdin.take().unwrap();
         let mut m = Acceso { chi: slot_key(m, lingua), child, ingresso, righe };
         self.attendi(&mut m, 0)?;

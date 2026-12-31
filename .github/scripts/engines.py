@@ -30,13 +30,12 @@ def api(name, **body):
     return json.loads(ask("/api/" + name, body))
 
 
-def wait(errors, most=1500):
+def wait(errors, most=900):
     end = time.time() + most
     while True:
         s = api("stato")
         if time.time() > end:
             print(json.dumps(s)[:1500], "\n".join(api("registro")["righe"][-30:]), sep="\n")
-            print(subprocess.run(["ps", "-Ao", "pid,ppid,stat,etime,command"], capture_output=True, text=True).stdout[-6000:])
             sys.exit("::error::still busy after %d s" % most)
         if not s["titolo"] and not s["coda"]:
             if s["n_errore"] > errors:
@@ -69,6 +68,7 @@ try:
             f = out / f"{i}-{m}-{tone}.wav"
             f.write_bytes(b)
             print(f"{m} {tone}: {time.time() - t:.1f} s on {s['gpu'] or 'the processor'}, {len(b) / 96000:.1f} s of voice", flush=True)
+            print("\n".join("  log: " + l for l in api("registro")["righe"][-20:] if "rror" in l or "llama" in l or "ggml" in l or "ssert" in l), flush=True)
             if len(b) / 96000 > 16:
                 sys.exit(f"::error::{m}: far too long for its line")
             if ear:
