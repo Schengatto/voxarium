@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """With the real VoxCPM2: does the recording of a tone guide the next ones, and are written accents and English phonemes followed?
-tones.py <voxarium> <out> [tones|dials]"""
+tones.py <voxarium> <out> [tones|dials|energy|slower|acting|warmth|force|melody]"""
 import base64, io, json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
 import numpy as np
@@ -76,7 +76,7 @@ def features(p, text):
 
 voice = who.embed_utterance(preprocess_wav(str(next(pathlib.Path(home).rglob("riferimento.wav")))))
 
-if what == "dials":
+if what != "tones":
     # Does every control of the director's desk move the voice, and in the right direction?
     DIALS = {"energy": ["very calm and low energy", "calmer", "more energetic", "very energetic and driven"], "pace": ["very slow pace with long pauses", "slower pace", "faster pace", "very fast pace"],
              "acting": ["understated and spontaneous", "natural delivery", "more expressive", "theatrical and dramatic"], "warmth": ["cold and distant", "more detached", "warmer and smiling", "very warm and affectionate"],
@@ -97,6 +97,33 @@ if what == "dials":
         m = np.mean(rows, axis=0)
         print(f"RESULT {name:42} pitch {m[0]:4.0f} Hz, moves {m[1]:.1f} st, level {m[2]:.1f} dB, pace {m[3]:.1f}/s, bright {m[4]:4.0f}, voiced {m[5]:.2f}, like {m[6]:.2f}, words {m[7]:.0%}", flush=True)
 
+    # One control at a time: which words move the voice the most? Eight recordings each, against sixteen without a direction.
+    WORDS = {
+        "energy": [["very calm and low energy", "tired, sleepy, slow and soft voice", "calm, relaxed and quiet, speaking slowly", "bored and lifeless, no energy"], ["calmer", "calm and relaxed", "gentle, unhurried and soft"],
+                   ["more energetic", "lively and enthusiastic", "bright, upbeat and energetic voice"], ["very energetic and driven", "extremely excited, shouting with enthusiasm", "excited, high-pitched and fast, full of energy", "like a sports commentator at a goal"]],
+        "slower": [["slower pace", "slow pace", "speaking slowly", "slow and measured, with short pauses", "unhurried, taking time on every word"]],
+        "acting": [["understated and spontaneous", "flat, casual and offhand, like chatting with a friend", "mumbling casually, without acting"], ["natural delivery", "casual conversational tone"], ["more expressive", "expressive and emotional", "expressive storyteller with changing intonation"],
+                   ["theatrical and dramatic", "overacted stage actor, dramatic pauses, huge intonation swings", "dramatic movie trailer narrator, intense and slow"]],
+        "warmth": [["cold and distant", "cold, stern and emotionless", "icy and contemptuous"], ["more detached", "neutral and formal, like a news reader"], ["warmer and smiling", "smiling, friendly and cheerful", "kind and gentle, with a smile"],
+                   ["very warm and affectionate", "tender and loving, soft voice, like a mother to her child", "sweet, tender and breathy, full of love"]],
+        "force": [["whispering"], ["in a low voice", "soft and quiet voice", "speaking softly, almost whispering", "breathy, hushed voice"], ["full and clear voice", "strong, firm and resonant voice", "speaking loudly and clearly"],
+                  ["loud projected voice", "shouting", "shouting loudly to a crowd", "yelling from far away, tense and high voice"]],
+        "melody": [["monotone", "monotone robotic voice, completely flat pitch", "flat and expressionless, no intonation"], ["even intonation", "steady, flat intonation"], ["varied pitch", "lively, varied intonation"],
+                   ["singsong with a very wide pitch range", "singsong voice, like telling a fairy tale to small children", "exaggerated intonation, pitch rising and falling a lot"]]}
+    if what in WORDS:
+        TEXTS += ["Quella porta è rimasta aperta per tutta la notte.", "Ho trovato una lettera nel cassetto, ma non c'era scritto da chi arrivava."]
+        plain = np.array([shot("", 2.0, t) for t in TEXTS for _ in range(4)])
+        show("as it is", plain)
+        for level, words in enumerate(WORDS[what]):
+            for w in words:
+                for force in ((2.0, 3.0) if level in (0, 3) and w != "whispering" else (2.0,)):
+                    r = np.array([shot(w, force, t) for t in TEXTS for _ in range(2)])
+                    show(f"{what} {level} [{force}] {w}", r)
+                    # How sure each difference is: beyond 2 it is hardly chance.
+                    t = (r.mean(0) - plain.mean(0)) / np.sqrt(r.var(0, ddof=1) / len(r) + plain.var(0, ddof=1) / len(plain) + 1e-9)
+                    print(f"SURE   {what} {level} [{force}] {w}: pitch {t[0]:+.1f}, moves {t[1]:+.1f}, level {t[2]:+.1f}, pace {t[3]:+.1f}, bright {t[4]:+.1f}, voiced {t[5]:+.1f}, like {t[6]:+.1f}", flush=True)
+        subprocess.run([exe, "stop"])
+        sys.exit()
     for tone in ("neutro", "allegro"):
         show(tone + " as it is", [shot("", 2.0, t, tone) for t in TEXTS for _ in range(3)])
         for name, steps in DIALS.items():

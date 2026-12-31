@@ -3,12 +3,13 @@ name: Tones and pronunciation trial
 on:
   workflow_dispatch:
     inputs:
-      what: { description: "tones or dials", default: tones }
+      what: { description: "JSON list among tones, dials, energy, slower, acting, warmth, force, melody", default: '["tones"]' }
 permissions: { contents: read }
 jobs:
   listen:
     runs-on: ubuntu-24.04
     timeout-minutes: 340
+    strategy: { fail-fast: false, matrix: { what: "${{ fromJSON(inputs.what) }}" } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
@@ -19,7 +20,7 @@ jobs:
           pip install -q --break-system-packages torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu
           pip install -q --break-system-packages numpy faster-whisper resemblyzer librosa "setuptools<81"
           python3 .github/scripts/tones.py ./target/release/voxarium samples "$WHAT"
-        env: { WHAT: "${{ inputs.what }}" }
+        env: { WHAT: "${{ matrix.what }}" }
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
-        with: { name: samples, path: samples, retention-days: 14 }
+        with: { name: "samples-${{ matrix.what }}", path: samples, retention-days: 14 }
