@@ -57,7 +57,13 @@ impl log::Log for Registro {
         // cubecl annuncia qui la scheda scelta.
         if r.target().starts_with("cubecl_wgpu") {
             let t = r.args().to_string();
-            println!("{t}");
+            let part = |k: &str| t.split(k).nth(1).and_then(|x| x.split('"').next()).unwrap_or("").to_string();
+            // The whole description of the device fills a page: only what helps is kept.
+            if !t.contains("AdapterInfo") {
+                println!("{t}");
+            } else {
+                println!("Graphics card: {}, driver {}, {}", part("name: \""), part("driver_info: \""), t.rsplit("backend: ").next().unwrap_or("").trim_end_matches([' ', '}']));
+            }
             if let Some(n) = t.split("name: \"").nth(1).and_then(|x| x.split('"').next()) {
                 di(json!({"gpu": n, "cpu": t.contains("device_type: Cpu")}));
             }
@@ -149,9 +155,15 @@ fn genera(m: &VoxCPM<B>, dev: &burn::backend::wgpu::WgpuDevice, l: &Lavoro) -> R
                     std::thread::sleep(Duration::from_millis(120));
                 }
             });
-            let r = m.generate(&testo, opt);
-            fine.store(true, std::sync::atomic::Ordering::Relaxed);
-            r
+            // Also when the model panics: otherwise this would wait for the thread above forever.
+            struct End<'a>(&'a std::sync::atomic::AtomicBool);
+            impl Drop for End<'_> {
+                fn drop(&mut self) {
+                    self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+            }
+            let _end = End(&fine);
+            m.generate(&testo, opt)
         });
         *IN_CORSO.lock().unwrap() = None;
         fatto = r?;
@@ -187,6 +199,13 @@ fn finto() -> Result<()> {
         if l.testo.contains("ROMPI") {
             println!("panicked: Out of memory");
             std::process::exit(3);
+        }
+        if l.testo.contains("SORDO") {
+            // An engine that no longer answers, not even to be stopped.
+            loop {
+                di(json!({"passo": 1}));
+                std::thread::sleep(Duration::from_millis(100));
+            }
         }
         let mut g = fastrand::Rng::with_seed(l.seme);
         let c = CancelToken::new();

@@ -214,8 +214,8 @@ A recording made by the big model acts, but it needs a good computer and some se
 soon as it gets it, on any computer and inside web apps. Use it when the texts change while the app runs, and the Studio for lines that must be acted.
 
 1. Open the page of an Italian voice and find **Instant voice**. Choose how many sentences it learns from and press **Make the instant voice**.
-2. Voxarium downloads the tools the first time (about 4 GB), reads the sentences with the voice, then trains. You need an NVIDIA card with 8 GB, some hours and
-   about 12 GB of free space. **Pause** whenever you want: it goes on from where it was, also after a restart.
+2. Voxarium downloads the tools the first time (about 4 GB), reads the sentences with the voice, then trains. You need an NVIDIA card with 8 GB and
+   about 12 GB of free space. Each size shows how long it takes on your computer: a guess at first, then measured while Voxarium works. **Pause** whenever you want: it goes on from where it was, also after a restart.
 3. The first version can be tried after 1,000 steps, while the training goes on. Write something and press **Read now**.
 4. **Download for your app** gives a folder of about 50 MB. Put it among the public files of a web app:
 
@@ -225,6 +225,9 @@ import { loadVoice } from './voice/voxarium-voice.js';
 const voice = await loadVoice();
 button.onclick = () => voice.speak('Ciao!');
 ```
+
+It works in recent browsers on Windows, Mac, Linux and phones, and in programs built with web technology, such as Electron, Tauri or Capacitor. It does not become a voice of the system, and
+screen readers do not see it. For native programs and game engines use audio files.
 
 The README in the folder lists every option. An agent connected to Voxarium does all of this if you ask it to put the instant voice in your app.
 

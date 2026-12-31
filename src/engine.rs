@@ -344,6 +344,19 @@ fn ids(sounds: &str) -> Vec<i64> {
     v
 }
 
+/// Saving and making the engine of the moment takes up to a minute.
+const SAVE_WAIT: Duration = Duration::from_secs(150);
+/// On Windows the Python of an environment starts another one, which must end too.
+fn end_tree(child: &mut std::process::Child) {
+    #[cfg(windows)]
+    let _ = nascosto(Command::new(crate::access::windows_program("taskkill.exe")).args(["/PID", &child.id().to_string(), "/T", "/F"])).output();
+    let _ = child.kill();
+}
+/// Whether everything that is downloaded only once is already here.
+pub fn ready_to_work(app: &App) -> bool {
+    std::fs::read_to_string(tools(app).join("env/voxarium.txt")).is_ok_and(|m| m == SETUP)
+}
+
 /// Runs the training program until it ends or is stopped.
 fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<()> {
     let out = dir.join("work");
@@ -365,12 +378,13 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
     let (tx, rx) = mpsc::channel();
     let lines = BufReader::new(child.stdout.take().unwrap());
     std::thread::spawn(move || for l in lines.lines().map_while(Result::ok) { if tx.send(l).is_err() { break } });
-    let mut asked = false;
+    let mut asked: Option<std::time::Instant> = None;
     loop {
-        if !asked && (app.fermato() || app.workshop.stop.load(Relaxed)) {
+        if asked.is_none() && (app.fermato() || app.workshop.stop.load(Relaxed)) {
             // It saves where it is, then ends.
-            asked = true;
+            asked = Some(std::time::Instant::now());
             app.workshop.stop.store(true, Relaxed);
+            app.vedi(|v| v.fase = "salvo");
             scrivi(&stop_file, "")?;
         }
         match rx.recv_timeout(Duration::from_millis(300)) {
@@ -389,13 +403,23 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
                 }
                 if j.get("speed").is_none() { app.note("training", l.to_string()) }
             }
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                // Something it started can keep its output open after it has ended: then no more lines come, and no end either.
+                if child.try_wait()?.is_some() { break }
+                if asked.is_some_and(|t| t.elapsed() > SAVE_WAIT) {
+                    app.log(tr!("L'addestramento non si chiudeva: l'ho interrotto. Riprende dall'ultimo salvataggio.", "The training would not close, so it was interrupted. It resumes from its last save."));
+                    end_tree(&mut child);
+                    break;
+                }
+            }
             Err(_) => break,
         }
     }
     let end = child.wait()?;
     save(dir, &s)?;
-    if !end.success() {
+    let speed = app.workshop.now.lock().unwrap().speed as f32;
+    if s.step > 200 { app.learn_pace(|p| &mut p.learn, speed) }
+    if !end.success() && asked.is_none() {
         let t = tail.join().unwrap_or_default().join("\n");
         let small = t.contains("OutOfMemory");
         return Err(anyhow::anyhow!(t).context(if small { tr!("La memoria della scheda grafica non basta: chiudi gli altri programmi che la usano e riprendi.", "The graphics card is out of memory: close the other programs that use it and resume.") }

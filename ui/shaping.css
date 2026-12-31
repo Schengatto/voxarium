@@ -145,7 +145,7 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 @media(max-width:700px){.modelpage .model{grid-template-columns:minmax(0,1fr)}.modelpage .do{justify-items:start}}
 
 /* Studio */
-.empty{display:grid;gap:.9rem;justify-items:start}.empty p{max-width:62ch}
+.empty{display:grid;gap:.9rem;justify-items:start}
 .back{justify-self:start;margin:0 0 -1rem -.5rem}
 .projects{display:grid;grid-template-columns:repeat(auto-fill,minmax(17.5rem,1fr));gap:1rem}
 .project{display:grid;gap:.35rem;align-content:start;text-align:left;background:var(--foglio);border-radius:10px;padding:1.1rem 1.2rem}
@@ -223,7 +223,7 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 @media(max-width:700px){.ban-row{grid-template-columns:1fr}.ban-row .bordo{justify-self:start}}
 
 /* Instant voice */
-.engine{display:grid;gap:.9rem}.engine p{margin:0;max-width:62ch}.engine h2,.engine h3{margin:0}.engine h3{margin-top:.6rem}.engine .now{display:grid;gap:.6rem}.engine progress{width:100%;height:.7rem;accent-color:var(--tasto)}.engine .codice{margin:0}.engine .male{color:var(--male);font-weight:600}
+.engine{display:grid;gap:.9rem}.engine p{margin:0}.engine h2,.engine h3{margin:0}.engine h3{margin-top:.6rem}.engine .now{display:grid;gap:.6rem}.engine progress{width:100%;height:.7rem;accent-color:var(--tasto)}.engine .codice{margin:0}.engine .male{color:var(--male);font-weight:600}
 .engine .toni small{opacity:.75}.instant{display:grid;gap:.6rem}
 .stages{list-style:none;display:flex;flex-wrap:wrap;gap:.3rem 1.4rem;margin:0;padding:0;color:var(--tenue)}.stages [aria-current]{color:var(--ink);font-weight:700}.stages .done::before{content:"✓ ";color:var(--bene);font-weight:700}
 .wallbox{width:100%}.wallbox:empty{display:none}
@@ -326,3 +326,7 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .logrows{background:var(--velo);border-radius:8px;padding:.4rem .7rem;font-size:.88rem;line-height:1.45}.entry{display:grid;grid-template-columns:4.6rem 6.6rem minmax(0,1fr);gap:.6rem;padding:.22rem 0}.entry+.entry{border-top:1px solid var(--riga)}
 .entry time{color:var(--tenue);font-variant-numeric:tabular-nums}.entry .from{color:var(--tenue)}.entry .text{white-space:pre-wrap;overflow-wrap:anywhere}.entry.error .text b{color:var(--male)}.entry.warn .text b{color:var(--oro)}
 @media(max-width:900px){#cabina{max-height:85vh;overflow:auto}#registro{grid-template-columns:minmax(0,1fr)}.jobs,.logrows{max-height:32vh}.entry{grid-template-columns:4.6rem minmax(0,1fr)}.entry .text{grid-column:1/-1}}
+/* How long an instant voice takes, and where it can be used */
+.sizes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:.7rem}.sizes button{display:grid;gap:.15rem;text-align:left;border-radius:10px;padding:.8rem 1rem;box-shadow:inset 0 0 0 1.5px var(--riga);white-space:normal;font-weight:400}
+.sizes button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--oro);background:var(--velo)}.sizes .time{font-weight:700;font-size:1.1rem}.sizes small{color:var(--tenue)}
+.where{display:grid;gap:.5rem;margin:0;padding:0;list-style:none}.where li{display:grid;grid-template-columns:1.6rem minmax(0,1fr);gap:.2rem;align-items:start}.where .yes{color:var(--bene);font-weight:700}.where .no{color:var(--male);font-weight:700}.where small{display:block;color:var(--tenue)}

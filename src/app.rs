@@ -285,6 +285,19 @@ pub struct Vista {
     pub n_errore: u64,
 }
 
+/// How serious a line is, from its words: whole ones, since names such as `error_sink` or `ErrorFlags` mean nothing bad.
+fn level(text: &str) -> &'static str {
+    let low = text.to_lowercase();
+    let mut words = low.split(|c: char| !c.is_alphanumeric() && c != '_');
+    if low.contains("out of memory") || words.clone().any(|w| ["errore", "error", "panicked", "failed", "exception", "traceback"].contains(&w)) {
+        "error"
+    } else if words.any(|w| ["warn", "warning", "deprecated"].contains(&w)) {
+        "warn"
+    } else {
+        "info"
+    }
+}
+
 /// The text of a program without the codes that colour it in a terminal.
 fn without_colours(t: &str) -> String {
     let (mut out, mut it) = (String::with_capacity(t.len()), t.chars().peekable());
@@ -296,6 +309,21 @@ fn without_colours(t: &str) -> String {
         }
     }
     out
+}
+
+/// How long the engine may take to stop before it is closed.
+const STOP_WAIT: Duration = Duration::from_secs(8);
+
+/// How fast this computer is, measured while it works. Zero: not known yet.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Pace {
+    /// Seconds of work for each second of voice.
+    pub voice: f32,
+    /// Seconds to listen to a line and check its words.
+    pub ear: f32,
+    /// Training steps of an instant voice in a second.
+    pub learn: f32,
 }
 
 /// A line of the technical log.
@@ -350,8 +378,9 @@ pub struct App {
     corrente: AtomicU64,
     pub motore: Mutex<Option<Acceso>>,
     pid: AtomicU64,
-    pub orecchio: Mutex<Option<Orecchio>>,
+    pub orecchio: Arc<Mutex<Option<Orecchio>>>,
     disco: Mutex<()>,
+    pub pace: Mutex<Pace>,
 }
 
 pub struct Pronta {
@@ -405,7 +434,8 @@ impl App {
             corrente: AtomicU64::new(0),
             motore: Mutex::new(None),
             pid: AtomicU64::new(0),
-            orecchio: Mutex::new(None),
+            orecchio: Arc::default(),
+            pace: Mutex::new(leggi_json(&dati().join("pace.json")).unwrap_or_default()),
             disco: Mutex::new(()),
         });
         let a = app.clone();
@@ -421,9 +451,7 @@ impl App {
         if text.trim().is_empty() {
             return;
         }
-        let low = text.to_lowercase();
-        let has = |w: &[&str]| w.iter().any(|w| low.contains(w));
-        let level = if has(&["errore", "error", "panicked", "failed", "exception", "traceback", "out of memory"]) { "error" } else if has(&["warn", "deprecated"]) { "warn" } else { "info" };
+        let level = level(&text);
         let mut l = self.registro.lock().unwrap();
         l.push_back(Entry { ms: crate::ora_ms(), level, from, text });
         if l.len() > 1000 {
@@ -677,6 +705,10 @@ impl App {
     }
 
     pub fn ferma(&self) {
+        // An instant voice being made adds its own jobs one after the other: stopping only the one of this moment would not stop it.
+        if self.workshop.busy() && matches!(self.workshop.now.lock().unwrap().phase, "read" | "learn") {
+            crate::engine::stop(self);
+        }
         let tolti: Vec<u64> = self.coda.lock().unwrap().drain(..).map(|c| c.0).collect();
         self.work.lock().unwrap().retain(|w| !tolti.contains(&w.0));
         for id in tolti {
@@ -767,12 +799,24 @@ impl App {
 
     /// Legge gli eventi del motore finche' il comando in corso non e' concluso.
     fn attendi(&self, m: &mut Acceso, stima: usize) -> Result<()> {
-        let mut avvisato = false;
+        // When the engine was asked to stop, and when for the last time.
+        let mut asked: Option<(Instant, Instant)> = None;
         let mut ultime: VecDeque<String> = VecDeque::new();
         loop {
-            if self.fermato() && !avvisato && stima > 0 {
-                avvisato = true;
-                let _ = m.ingresso.write_all(b"annulla\n").and_then(|_| m.ingresso.flush());
+            if self.fermato() && stima > 0 {
+                let now = Instant::now();
+                let (first, last) = asked.unwrap_or((now, now));
+                // Asked again every second: between two attempts the engine has nothing to cancel, and the request would be lost.
+                if asked.is_none() || last.elapsed() > Duration::from_secs(1) {
+                    asked = Some((first, now));
+                    let _ = m.ingresso.write_all(b"annulla\n").and_then(|_| m.ingresso.flush());
+                }
+                if first.elapsed() > STOP_WAIT {
+                    self.log(tr!("Il motore non si fermava: l'ho chiuso. Si riavvia da solo alla prossima richiesta.", "The engine would not stop, so it was closed. It starts again by itself at the next request."));
+                    let _ = m.child.kill();
+                    let _ = m.child.wait();
+                    bail!(tr!("Interrotto.", "Stopped."));
+                }
             }
             let r = match m.righe.recv_timeout(Duration::from_millis(200)) {
                 Ok(r) => r,
@@ -856,6 +900,7 @@ impl App {
         let peso: f32 = l.testo.chars().map(|c| if ('\u{3040}'..'\u{d7b0}').contains(&c) { 1.0 / 5.0 } else { 1.0 / 14.0 }).sum();
         let stima = (peso / SECONDI_A_PASSO).ceil().max(4.0) as usize;
         self.vedi(|v| (v.fase, v.parte) = ("recito", 0.0));
+        let since = Instant::now();
         let r = m
             .ingresso
             .write_all(format!("{}\n", serde_json::to_string(&l)?).as_bytes())
@@ -863,6 +908,10 @@ impl App {
             .map_err(|_| anyhow!(tr!("Il motore si è chiuso.", "The engine closed.")))
             .and_then(|_| self.attendi(m, stima));
         self.vedi(|v| v.parte = 1.0);
+        if r.is_ok() && let Ok(x) = audio::leggi(&l.uscita) && x.len() > audio::SR as usize {
+            let each = since.elapsed().as_secs_f32() / (x.len() as f32 / audio::SR as f32);
+            self.learn_pace(|p| &mut p.voice, each);
+        }
         if r.is_err() {
             // Se il processo e' morto lo si vede entro un attimo: la prossima richiesta ne avvia uno nuovo.
             std::thread::sleep(Duration::from_millis(150));
@@ -880,11 +929,44 @@ impl App {
         }
         let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
         self.vedi(|v| v.fase = "ascolto");
-        let mut o = self.orecchio.lock().unwrap();
-        if o.is_none() {
-            *o = Some(Orecchio::apri(&d)?);
+        // It works on the processor for several seconds and cannot be interrupted: who presses Stop does not wait for it.
+        let (ear, x, lingua, (tx, rx)) = (self.orecchio.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
+        std::thread::spawn(move || {
+            let mut o = ear.lock().unwrap_or_else(|e| e.into_inner());
+            let mut hear = || -> Result<(String, f32)> {
+                if o.is_none() {
+                    *o = Some(Orecchio::apri(&d)?);
+                }
+                let since = Instant::now();
+                Ok((o.as_mut().unwrap().trascrivi(&x, audio::SR, &lingua)?, since.elapsed().as_secs_f32()))
+            };
+            let _ = tx.send(hear());
+        });
+        loop {
+            match rx.recv_timeout(Duration::from_millis(100)) {
+                Ok(r) => {
+                    let (t, took) = r?;
+                    self.learn_pace(|p| &mut p.ear, took);
+                    return Ok(t);
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) if self.fermato() => bail!(tr!("Interrotto.", "Stopped.")),
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(_) => bail!(tr!("Il controllo delle parole si è interrotto.", "The word check stopped.")),
+            }
         }
-        o.as_mut().unwrap().trascrivi(x, audio::SR, lingua)
+    }
+    /// Keeps a measure of this computer, giving more weight to the last ones. On disk only when it really changes.
+    pub fn learn_pace(&self, which: impl Fn(&mut Pace) -> &mut f32, value: f32) {
+        if !value.is_finite() || value <= 0.0 {
+            return;
+        }
+        let mut p = self.pace.lock().unwrap();
+        let v = which(&mut p);
+        let old = *v;
+        *v = if old > 0.0 { old * 0.8 + value * 0.2 } else { value };
+        if (*v - old).abs() > old * 0.03 {
+            let _ = scrivi_json(&dati().join("pace.json"), &*p);
+        }
     }
 
     // -------------------------------------------------------- voci
@@ -1514,4 +1596,18 @@ pub fn nascosto(c: &mut Command) -> &mut Command {
         c.creation_flags(0x0800_0000);
     }
     c
+}
+
+#[cfg(test)]
+mod log_tests {
+    use super::*;
+    #[test]
+    fn only_real_problems_are_errors() {
+        assert_eq!(level("Created wgpu compute server on device Device { error_sink: Mutex { data: ErrorSink } }"), "info");
+        assert_eq!(level("ERROR: no adapter"), "error");
+        assert_eq!(level("thread 'main' panicked at src/main.rs"), "error");
+        assert_eq!(level("CUDA out of memory."), "error");
+        assert_eq!(level("WARN: slow shader"), "warn");
+        assert_eq!(without_colours("\u{1b}[31mred\u{1b}[0m text\r"), "red text");
+    }
 }

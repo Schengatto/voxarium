@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-31
+
+### Added
+
+- **How long an instant voice takes.** Each size shows its time on this computer, with the part for reading and the part for training. What was measured here is used as it is, the rest is said to
+  be a guess, and it gets precise as Voxarium works.
+- **Where an instant voice can be used**, before making it: websites and apps built with web technology yes, system voice and native programs no.
+
+### Fixed
+
+- **Stop stops at once.** The word check runs on the processor and could not be interrupted, so the job stayed there with the graphics card idle. An engine that does not answer is now closed after
+  eight seconds, a training that has ended is noticed even if something keeps its output open, and stopping an instant voice also stops its next steps.
+- The line that describes the graphics card is no longer shown as an error in the technical log, and is short.
+- Text uses the whole width of its card, instead of breaking halfway.
+
 ## [1.8.0] - 2026-12-31
 
 ### Added
@@ -221,7 +236,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.8.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.8.1...main
+[1.8.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.1
 [1.8.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.0
 [1.7.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.1
 [1.7.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.0
