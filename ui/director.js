@@ -1,11 +1,11 @@
 /* The director's desk: how a voice does one tone. The user says what to change in words an actor would understand, records some takes, keeps the
-   best one or starts again from it. Every control here changes the next recording; what only touches the sound is apart, at the end. */
+   best one or starts again from it. The words are those that moved the real VoxCPM2 the most in the trial of .github/scripts/tones.py. Every control here changes the next recording; what only touches the sound is apart, at the end. */
 const DIALS = () => ({
-  energy: { label: _('Energia', 'Energy'), ends: [_('Calma', 'Calm'), _('Energica', 'Energetic')], says: [['very calm and low energy', _('molto calma', 'very calm')], ['calmer', _('più calma', 'calmer')], null, ['more energetic', _('più energica', 'more energetic')], ['very energetic and driven', _('molto energica', 'very energetic')]] },
-  pace: { label: _('Ritmo', 'Pace'), ends: [_('Lento', 'Slow'), _('Veloce', 'Fast')], says: [['very slow pace with long pauses', _('molto lenta, con pause lunghe', 'very slow, with long pauses')], ['slower pace', _('più lenta', 'slower')], null, ['faster pace', _('più veloce', 'faster')], ['very fast pace', _('molto veloce', 'very fast')]] },
-  acting: { label: _('Interpretazione', 'Acting'), ends: [_('Naturale', 'Natural'), _('Teatrale', 'Theatrical')], push: [-.8, -.4, 0, .4, .9], says: [['understated and spontaneous', _('appena accennata, spontanea', 'understated, spontaneous')], ['natural delivery', _('più naturale', 'more natural')], null, ['more expressive', _('più espressiva', 'more expressive')], ['theatrical and dramatic', _('molto teatrale', 'very theatrical')]] },
-  warmth: { label: _('Calore umano', 'Warmth'), ends: [_('Distaccata', 'Detached'), _('Affettuosa', 'Affectionate')], says: [['cold and distant', _('fredda e distante', 'cold and distant')], ['more detached', _('più distaccata', 'more detached')], null, ['warmer and smiling', _('più calda, con un sorriso', 'warmer, with a smile')], ['very warm and affectionate', _('molto affettuosa', 'very affectionate')]] },
-  force: { label: _('Forza della voce', 'Strength of the voice'), ends: [_('Sussurro', 'Whisper'), _('A gran voce', 'Loud')], says: [['whispering', _('sussurrata', 'whispered')], ['in a low voice', _('a bassa voce', 'in a low voice')], null, ['full and clear voice', _('a voce piena', 'in a full voice')], ['loud projected voice', _('a gran voce', 'loud')]] },
+  energy: { label: _('Energia', 'Energy'), ends: [_('Calma', 'Calm'), _('Energica', 'Energetic')], says: [['calm, relaxed and quiet, speaking slowly', _('molto calma', 'very calm')], ['very calm and low energy', _('più calma', 'calmer')], null, ['very energetic and driven', _('più energica', 'more energetic')], ['extremely excited, shouting with enthusiasm', _('molto energica', 'very energetic')]] },
+  pace: { label: _('Ritmo', 'Pace'), ends: [_('Lento', 'Slow'), _('Veloce', 'Fast')], says: [['very slow pace with long pauses', _('molto lenta, con pause lunghe', 'very slow, with long pauses')], ['speaking slowly', _('più lenta', 'slower')], null, ['faster pace', _('più veloce', 'faster')], ['very fast pace', _('molto veloce', 'very fast')]] },
+  acting: { label: _('Interpretazione', 'Acting'), ends: [_('Naturale', 'Natural'), _('Teatrale', 'Theatrical')], says: [['mumbling casually, without acting', _('appena accennata, spontanea', 'understated, spontaneous')], ['natural delivery', _('più naturale', 'more natural')], null, ['more expressive', _('più espressiva', 'more expressive')], ['theatrical and dramatic', _('molto teatrale', 'very theatrical')]] },
+  warmth: { label: _('Calore umano', 'Warmth'), ends: [_('Distaccata', 'Detached'), _('Affettuosa', 'Affectionate')], says: [['cold and distant', _('fredda e distante', 'cold and distant')], ['more detached', _('più distaccata', 'more detached')], null, ['smiling, friendly and cheerful', _('più calda, con un sorriso', 'warmer, with a smile')], ['very warm and affectionate', _('molto affettuosa', 'very affectionate')]] },
+  force: { label: _('Forza della voce', 'Strength of the voice'), ends: [_('Sussurro', 'Whisper'), _('A gran voce', 'Loud')], says: [['whispering', _('sussurrata', 'whispered')], ['soft and quiet voice', _('a bassa voce', 'in a low voice')], null, ['speaking loudly and clearly', _('a voce piena', 'in a full voice')], ['shouting loudly to a crowd', _('a gran voce', 'loud')]] },
   melody: { label: _('Intonazione', 'Intonation'), ends: [_('Piatta', 'Flat'), _('Cantilenante', 'Singsong')], says: [['monotone', _('monotona', 'monotone')], ['even intonation', _('più uniforme', 'more even')], null, ['varied pitch', _('più mossa', 'more varied')], ['singsong with a very wide pitch range', _('molto mossa, quasi cantata', 'very varied, almost sung')]] },
 });
 /* Notes a director gives in a word. They move the controls, so that everyone sees what they mean. */
@@ -13,13 +13,17 @@ const NOTES = () => [[_('Più naturale', 'More natural'), { acting: -1, melody: 
   [_('Più teatrale', 'More theatrical'), { acting: 2, melody: 1 }], [_('Più intima', 'More intimate'), { force: -1, pace: -1, warmth: 1 }], [_('Più autorevole', 'More commanding'), { pace: -1, force: 1, melody: -1 }]];
 const QUALITY = () => [[10, _('Rapida', 'Quick')], [18, _('Buona', 'Good')], [32, _('Massima', 'Best')]];
 
+/* Words of the controls up to version 1.7.0, still saved with some tones. */
+const FORMER = { calmer: ['energy', -1], 'more energetic': ['energy', 1], 'slower pace': ['pace', -1], 'understated and spontaneous': ['acting', -2], 'warmer and smiling': ['warmth', 1], 'in a low voice': ['force', -1], 'full and clear voice': ['force', 1], 'loud projected voice': ['force', 2] };
 /* The direction saved with a tone, back into controls and free words. */
 function readNotes(direction) {
-  const dials = {}, words = [], all = DIALS();
-  for (const w of splitDirections(direction)) { const f = Object.entries(all).flatMap(([k, d]) => d.says.map((s, i) => [k, i - 2, s])).find(x => x[2]?.[0] === w.toLowerCase()); if (f) dials[f[0]] = f[1]; else words.push(w) }
-  return { dials, words: words.join(', ') };
+  const dials = {}, known = [...Object.entries(DIALS()).flatMap(([k, d]) => d.says.flatMap((s, i) => s ? [[s[0], k, i - 2]] : [])), ...Object.entries(FORMER).map(([s, x]) => [s, ...x])].sort((a, b) => b[0].length - a[0].length);
+  let left = `, ${splitDirections(direction).join(', ')}, `; // some words of the controls hold commas: whole ones first
+  for (const [s, k, n] of known) { const at = left.toLowerCase().indexOf(`, ${s}, `); if (at >= 0 && !(k in dials)) { dials[k] = n; left = left.slice(0, at) + left.slice(at + s.length + 2) } }
+  return { dials, words: splitDirections(left).join(', ') };
 }
-const push = dials => DIALS().acting.push[(dials.acting || 0) + 2];
+/* These three come out only when the model follows the directions more closely. */
+const push = dials => Math.abs(dials.energy) === 2 || dials.melody === -2 || dials.force === 2 ? 1 : 0;
 const notesText = (dials, words) => [...Object.entries(DIALS()).map(([k, d]) => dials[k] ? d.says[dials[k] + 2][1] : null), ...splitDirections(words).map(w => !EN && /^as if /i.test(w) && directionName(w) !== w ? 'come se ' + directionName(w) : directionName(w))].filter(Boolean).join(', ');
 const SOUND = Object.keys(NEUTRAL).filter(k => !ACTING.includes(k)), desks = {};
 
@@ -27,7 +31,7 @@ function viewDirector() {
   const v = T.voci.find(x => x.nome === arg), tone = toneKey; if (!v || !tone) { vista = 'voci'; return vVoci() }
   const language = linguaP[v.nome] || v.lingua, key = `${v.nome}/${language}/${tone}`, own = v.tones?.[tone], saved = { ...NEUTRAL, ...(own || v.tuning) };
   const [nowId, now] = Object.entries(v.provini || {}).find(([, p]) => p.tono === tone && p.lingua === language) || [];
-  const first = () => { const n = readNotes(saved.direction); return { ...n, base: 'now', near: false, count: 2, steps: saved.steps, adherence: saved.adherence - push(n.dials), faithful: saved.faithful, sound: Object.fromEntries(SOUND.map(k => [k, saved[k]])), text: testiP[key] ?? now?.testo ?? esempi(language, tone)[0], takes: [], waiting: [] } };
+  const first = () => { const n = readNotes(saved.direction); return { ...n, base: 'now', near: false, count: 2, steps: saved.steps, adherence: Math.max(1, saved.adherence - push(n.dials)), faithful: saved.faithful, sound: Object.fromEntries(SOUND.map(k => [k, saved[k]])), text: testiP[key] ?? now?.testo ?? esempi(language, tone)[0], takes: [], waiting: [] } };
   const d = desks[key] ??= first(), here = () => vista === 'tone' && arg === v.nome && toneKey === tone, follows = !T.modello || T.modello.can.direction;
   const base = d.takes.find(x => x.id === d.base); if (!base) d.base = 'now';
   const direction = () => [...Object.entries(DIALS()).map(([k, x]) => d.dials[k] ? x.says[d.dials[k] + 2][0] : null), ...splitDirections(d.words)].filter(Boolean).join(', ').slice(0, 200);
@@ -90,7 +94,7 @@ function viewDirector() {
     el('div', { class: 'desk', style: `--v:${inchiostro(v.nome)}` },
       el('section', { class: 'foglio console' }, el('div', { class: 'who' }, figura(v.personaggio), el('div', {}, el('h2', {}, _('Che cosa deve cambiare?', 'What should change?')), el('p', { class: 'aiuto' }, start))),
         el('label', { class: 'campo' }, el('b', {}, _('La battuta', 'The line')), line), wordHints(line, () => language),
-        follows ? el('div', { class: 'campo' }, el('b', {}, _('Note veloci', 'Quick notes')), notes) : null, follows ? dials : null,
+        follows ? el('div', { class: 'campo' }, el('b', {}, _('Note veloci', 'Quick notes')), notes) : null, follows ? dials : null, follows ? el('p', { class: 'aiuto' }, _('Ritmo, energia e voce bassa si sentono bene. Calore, intonazione mossa e voce forte cambiano poco: registra più riprese e riparti dalla più vicina a quella che vuoi.', 'Pace, energy and a low voice come out well. Warmth, a varied intonation and a loud voice change little: record more takes and start again from the closest one.')) : null,
         follows ? el('div', { class: 'campo' }, el('b', {}, _('Con parole tue', 'In your own words')), words, el('p', { class: 'aiuto' }, _('Stati d’animo, modi di fare, situazioni: «come se raccontasse un segreto». Se scrivi tu, in inglese funziona meglio.', 'Moods, manners, situations: “as if telling a secret”. If you type your own, English works best.'))) : null,
         now || base ? el('label', { class: 'spunta near' }, near, el('span', {}, el('b', {}, _('Resta vicina alla ripresa di partenza', 'Stay close to the starting take')), el('small', {}, _('Accesa, ne imita il modo di parlare e cambia poco. Spenta, segue solo le tue note.', 'On, it follows the way that take speaks and changes little. Off, it follows only your notes.')))) : null,
         el('div', { class: 'shoot' }, el('div', { class: 'campo' }, el('b', {}, _('Quante riprese', 'How many takes')), segments([1, 2, 3, 4].map(n => [n, String(n)]), d.count, n => { d.count = n; tell() }, _('Quante riprese', 'How many takes'))), el('div', { class: 'campo' }, el('b', {}, _('Pulizia', 'Polish')), segments(QUALITY(), QUALITY().map(q => q[0]).reduce((a, b) => Math.abs(b - d.steps) < Math.abs(a - d.steps) ? b : a), n => d.steps = n, _('Pulizia', 'Polish')))),

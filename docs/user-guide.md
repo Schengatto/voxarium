@@ -81,6 +81,7 @@ In the page of a voice, every tone has a card:
   record them takes the place of the old recording.
 - **Direct** opens the director's desk for that tone:
   1. Say what should change. **Quick notes** and the six controls, energy, pace, acting, warmth, strength and intonation, tell the actor in plain words; add your own if you like.
+     Pace, energy and a low voice come out well; warmth, a varied intonation and a loud voice change little, so record more takes and start again from the closest one.
   2. Choose how many takes to record and press **Record**. The sentence above the button says what the actor will hear.
   3. Listen to the takes next to the one in use. **Keep this one** makes it the recording of the tone. **Start from this** brings back its notes, so that you can go one step
      further; with **Stay close to the starting take** the next ones resemble it.

@@ -5,6 +5,11 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **The director's controls are heard more.** Each control was measured with the real VoxCPM2, almost 900 recordings, and now uses the words that moved the voice the most: energy, slower pace,
+  low voice, smiling and understated acting. The page says which controls change the voice little.
+
 ## [1.7.0] - 2026-12-31
 
 ### Added
