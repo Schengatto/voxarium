@@ -63,5 +63,6 @@ VOXARIUM PER MAC, VERSIONE DI PROVA
 
 Segnala quello che non funziona: https://github.com/Schengatto/voxarium/issues
 TEXT
-hdiutil create -volname Voxarium -srcfolder "$disk" -ov -format UDZO dist/voxarium-mac.dmg
+# With no size, hdiutil sometimes makes the image too small for what it holds.
+hdiutil create -size "$(($(du -sm "$disk" | cut -f1) + 60))m" -volname Voxarium -srcfolder "$disk" -ov -format UDZO dist/voxarium-mac.dmg
 ls -l dist
