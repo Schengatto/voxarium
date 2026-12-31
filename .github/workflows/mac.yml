@@ -7,13 +7,14 @@ jobs:
   mac:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
-    strategy: { fail-fast: false, matrix: { runner: [macos-15, macos-15-intel] } }
+    env: { MACOSX_DEPLOYMENT_TARGET: "12.0" }
+    strategy: { fail-fast: false, matrix: { runner: [macos-14, macos-15, macos-15-intel] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - run: rustup update stable --no-self-update && rustc --version && sw_vers
       - name: Build
-        run: cargo build --release 2>&1 | tail -80; test -f target/release/voxarium
+        run: cargo build --release 2>&1 | grep -v 'ld: warning' | tail -80; test -f target/release/voxarium
       - name: Tests
         if: always()
         run: cargo test --release 2>&1 | grep -vE "^test .* ok$" | tail -60
