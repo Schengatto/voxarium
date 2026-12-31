@@ -9,6 +9,9 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **28 new characters**, from Puss in Boots to a tin robot: they are 100 now, and the choice of a character has a **Fairy tales** filter. Animals and monsters are suggested only when the name,
+  the description or a cartoon style calls for them. The voices you have keep their character.
+
 - **Show me how.** When you direct a tone, record the line as you would say it, or use a file. Voxarium measures pace, pauses and intonation, sets the controls, and sorts the takes from the
   closest to yours; the speed is brought near your pace, and holds for the whole tone. Your recording is only measured: it is neither given to the model, which would copy your voice, nor kept.
 

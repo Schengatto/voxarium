@@ -142,7 +142,7 @@ button.figura:hover{box-shadow:inset 0 0 0 2.5px var(--oro)}
 .compagnia{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:.6rem;max-height:54vh;overflow:auto;padding:3px}
 .compagnia button{display:grid;gap:.3rem;padding:.4rem .3rem .5rem;justify-items:center;align-content:start;text-align:center;border-radius:8px;font-size:.88rem;line-height:1.25;font-weight:600}
 .compagnia button small{font-weight:400;color:var(--tenue)}.compagnia button:hover{background:var(--velo)}.compagnia button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--oro);background:var(--velo)}
-.compagnia .figura{display:block;width:92px;height:112px;background:none}
+.compagnia button{grid-template-columns:minmax(0,1fr)}.compagnia .figura{display:block;width:100%;max-width:92px;height:112px;background:none}
 dialog.larga{width:min(58rem,94vw)}
 .chi .figura{width:64px;height:76px;margin-bottom:.35rem}
 @media(max-width:940px){#recita{left:50%;width:calc(100vw - 1rem);margin-left:calc((100vw - 1rem)/-2);height:290px;bottom:calc(.5rem + env(safe-area-inset-bottom))}body.lavora #recita{bottom:calc(6.6rem + env(safe-area-inset-bottom))}#recita .attore{transform:translateX(-50%) scale(.82);transform-origin:50% 100%;left:25%}#recita .faro,#recita .pozza{left:25%!important}#recita .nuvola{left:47%;right:4%;font-size:1rem;top:46px;padding:.65rem .8rem}#recita .targa{max-width:50%}.chi .figura{display:none}}
@@ -244,7 +244,7 @@ function zitto(){giroA++;au.pause();palco.fine();if(quale){quale.punto(1);quale=
 const attore=n=>T.personaggi[(n||20)-1],chiE=n=>_(attore(n).it,attore(n).en),voceDi=n=>_(attore(n).voce_it,attore(n).voce_en);
 const immagine=n=>el('img',{src:`/personaggio/${n||20}.webp`,alt:'',loading:'lazy'});
 /* The characters drawn looking to the left; all the others look to the right. On stage, whoever is on the left looks right and the other way round. */
-const LOOKS_LEFT=new Set([3,5,6,11,14,21,23,27,29,30,33,42,51,60,65,72]);
+const LOOKS_LEFT=new Set([3,5,6,11,14,21,23,27,29,30,33,42,51,60,65,72,80]);
 const face=(a,n,right)=>a.classList.toggle('mirror',LOOKS_LEFT.has(n)===right);
 const palco=(()=>{let chi=null,parole=[],inizi=[],segno=null,tono='',timer=0,turno=0;const RE=$('#recita'),R=()=>RE,N=()=>RE.querySelector('.nuvola'),fisso=()=>RE.classList.contains('fisso'),pausa=ms=>new Promise(r=>setTimeout(r,ms)),fermo=()=>matchMedia('(prefers-reduced-motion:reduce)').matches;
  function testo(t,l){let c=0;parole=[];inizi=[];const p=N().firstElementChild;p.lang=l||'';p.replaceChildren(...String(t||'').split(/(\s+)/).map(w=>{if(!w.trim())return w;const pz=l&&/^(zh|ja|th|lo|km|my)/.test(l)?[...w]:[w];return pz.map(x=>{const s=el('span',{},x);parole.push(s);inizi.push(c);c+=x.length+(/[.!?…;:]$/.test(x)?6:/,$/.test(x)?3:1);return s})}).flat());inizi=inizi.map(i=>i/Math.max(1,c));p.scrollTop=0}
@@ -313,7 +313,7 @@ const inScena=(v,t,l)=>({personaggio:v.personaggio,nome:v.nome,testo:plainWords(
 const figura=(n,p={})=>el(p.onclick?'button':'div',{class:'figura',...p},immagine(n));
 /* Tutta la compagnia, divisa per ruolo. */
 let ruolo='tutti';
-function scegliPersonaggio(ora,fatto){const d=$('#finestra'),RUOLI={tutti:[_('Tutti','Everyone'),()=>true],bimbi:[_('Bambini e ragazzi','Children and teens'),p=>p.eta<18],donne:[_('Donne','Women'),p=>p.sesso==='F'&&p.eta>=18&&p.eta<65],uomini:[_('Uomini','Men'),p=>p.sesso==='M'&&p.eta>=18&&p.eta<65],anziani:[_('Anziani','Elders'),p=>p.eta>=65]};
+function scegliPersonaggio(ora,fatto){const d=$('#finestra'),RUOLI={tutti:[_('Tutti','Everyone'),()=>true],bimbi:[_('Bambini e ragazzi','Children and teens'),p=>p.eta<18],donne:[_('Donne','Women'),p=>p.sesso==='F'&&p.eta>=18&&p.eta<65],uomini:[_('Uomini','Men'),p=>p.sesso==='M'&&p.eta>=18&&p.eta<65],anziani:[_('Anziani','Elders'),p=>p.eta>=65],fiabe:[_('Fiabe','Fairy tales'),p=>p.tale]};
  let n=ora;const g=el('div',{class:'compagnia'}),f=el('div',{class:'toni'}),mostra=()=>{metti(f,Object.entries(RUOLI).map(([k,[t]])=>el('button',{type:'button','aria-pressed':String(ruolo===k),onclick:()=>{ruolo=k;mostra()}},t)));metti(g,T.personaggi.filter(RUOLI[ruolo][1]).map(p=>el('button',{type:'button','aria-pressed':String(p.n===n),onclick:e=>{n=p.n;g.querySelectorAll('[aria-pressed=true]').forEach(x=>x.setAttribute('aria-pressed','false'));e.currentTarget.setAttribute('aria-pressed','true')},ondblclick:()=>$('#finestra form').requestSubmit()},figura(p.n),chiE(p.n),el('small',{},_('Voce ','')+voceDi(p.n).toLowerCase()+_('',' voice')))))};
  mostra();dialogo(_('Chi recita questa voce?','Who plays this voice?'),[f,g],_('Scegli','Choose'),()=>fatto(n));d.classList.add('larga');d.onclose=()=>{d.classList.remove('larga');d.onclose=null};g.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'center'})}
 const cambiaPersonaggio=v=>scegliPersonaggio(v.personaggio,async n=>{await api('cambia_personaggio',{nome:v.nome,personaggio:n});palco.chiudi();await ricarica()});

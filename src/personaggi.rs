@@ -1,4 +1,4 @@
-//! I 72 attori della compagnia: chi sono e quale sta meglio con una voce.
+//! Gli attori della compagnia: chi sono e quale sta meglio con una voce.
 use serde::Deserialize;
 use std::sync::LazyLock;
 
@@ -13,6 +13,9 @@ pub struct Personaggio {
     /// Iniziali: racconta (n), amico (f), speaker (p), cartone (c), insegna (t).
     stili: String,
     parole: Vec<String>,
+    /// Animals, monsters and puppets: they play a voice only if its name, its description or a cartoon style calls for them.
+    #[serde(default)]
+    creature: bool,
 }
 
 pub const DATI: &str = include_str!("../risorse/personaggi.json");
@@ -29,7 +32,8 @@ macro_rules! figure {
     ($($n:literal)*) => { &[$(include_bytes!(concat!("../ui/personaggi/", $n, ".webp"))),*] };
 }
 static FIGURE: &[&[u8]] = figure!(1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36
-    37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72);
+    37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 69 70 71 72
+    73 74 75 76 77 78 79 80 81 82 83 84 85 86 87 88 89 90 91 92 93 94 95 96 97 98 99 100);
 pub fn figura(n: usize) -> Option<&'static [u8]> {
     FIGURE.get(n.checked_sub(1)?).copied()
 }
@@ -79,6 +83,7 @@ pub fn scegli(nome: &str, descrizione: &str, hz: Option<f32>, usati: &[u8]) -> u
         let nel_nome = |w: &String| nome.to_lowercase().split(|c: char| !c.is_alphanumeric()).any(|x| x == w);
         if p.parole.iter().any(nel_nome) { v += 500 }
         else if p.parole.iter().any(|w| !["narrator", "teacher", "narratore", "maestra", "speaker"].contains(&w.as_str()) && parole.contains(&w.as_str())) { v += 300 }
+        else if p.creature { v -= 600 }
         v += TIMBRI.iter().filter(|(k, w)| p.timbri.contains(*k) && ha(w)).count() as i32 * 60;
         v += STILI.iter().filter(|(k, w)| p.stili.contains(*k) && ha(w)).count() as i32 * 70;
         v -= usati.iter().filter(|u| **u == p.n).count() as i32 * 90;
@@ -91,9 +96,9 @@ mod prove {
     use super::*;
     #[test]
     fn compagnia_completa() {
-        assert_eq!(TUTTI.len(), 72);
+        assert_eq!(TUTTI.len(), FIGURE.len());
         assert!(TUTTI.iter().enumerate().all(|(i, p)| p.n as usize == i + 1 && figura(p.n as usize).is_some_and(|b| b.starts_with(b"RIFF"))));
-        assert!(figura(0).is_none() && figura(73).is_none() && di(0).is_none());
+        assert!(figura(0).is_none() && figura(FIGURE.len() + 1).is_none() && di(0).is_none());
     }
     #[test]
     fn scelta() {
@@ -113,6 +118,14 @@ mod prove {
         assert_eq!(s("Io", "").sesso, di(scegli("Io", "", None, &[])).unwrap().sesso);
         assert_eq!(di(scegli("Io", "", Some(110.0), &[])).unwrap().sesso, 'M');
         assert!(di(scegli("Io", "", Some(320.0), &[])).unwrap().eta < 12);
+        // An ordinary voice is never given to a beast, a named one is.
+        for d in ["Male native Italian speaker, in the forties, deep and resonant voice", "Male native Italian speaker, in the fifties, raspy and textured voice", "Male native Italian speaker, elderly, warm voice"] {
+            assert!((0..40).all(|i| !di(scegli(&format!("Voce {i}"), d, None, &[])).unwrap().creature), "{d}");
+        }
+        for (name, n) in [("Lupo", 78), ("Drago", 89), ("Robin Hood", 74), ("Orco", 79), ("Troll", 76)] {
+            assert_eq!(s(name, "Male native Italian speaker, in the forties, warm voice").n, n, "{name}");
+        }
+        assert_eq!(s("Pinocchio", "Little boy native Italian speaker").n, 85);
         // Due voci uguali non finiscono sullo stesso attore.
         let d = "Male native Italian speaker, elderly, warm voice, speaking like an engaging audiobook narrator";
         let a = scegli("A", d, None, &[]);

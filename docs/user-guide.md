@@ -108,7 +108,7 @@ you press **Use the settings of the voice**.
 The **Voices** page is a little theatre: choose a voice and its character walks on stage and performs. If the voice has auditions, you can
 also choose the tone, and the gestures change with it.
 
-Every voice has one of 72 characters. Voxarium picks it from the age, sex, timbre, style and name of the voice, or from the pitch of the
+Every voice has one of 100 characters. Voxarium picks it from the age, sex, timbre, style and name of the voice, or from the pitch of the
 recording for a cloned voice. Click the portrait to change it: only the look changes, never the sound.
 
 ## Tones and directions
