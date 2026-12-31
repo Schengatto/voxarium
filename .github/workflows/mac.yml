@@ -64,7 +64,7 @@ jobs:
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: program }
-      - run: chmod +x voxarium; for p in 3.13 3.12 3.11; do command -v python$p && break; done; python$p -m venv e && e/bin/pip install -q --only-binary av faster-whisper; e/bin/python .github/scripts/engines.py ./voxarium out zonos3-mini ${{ matrix.model }}
+      - run: chmod +x voxarium; for p in 3.13 3.12 3.11; do command -v python$p && break; done; python$p -m venv e && e/bin/pip install -q --only-binary av 'av<16' faster-whisper; e/bin/python .github/scripts/engines.py ./voxarium out zonos3-mini ${{ matrix.model }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: "voices-${{ matrix.model }}", path: out }
