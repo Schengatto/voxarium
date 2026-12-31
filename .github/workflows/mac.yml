@@ -3,6 +3,7 @@ name: Mac trial
 on:
   push:
     branches: [mac-app]
+    tags: ["v*-mac.*"]
   workflow_dispatch:
 permissions: { contents: read }
 env: { MACOSX_DEPLOYMENT_TARGET: "12.0" }
@@ -54,15 +55,32 @@ jobs:
 
   models:
     needs: app
+    if: github.ref_type != 'tag'
     runs-on: macos-15
     timeout-minutes: 120
-    strategy: { fail-fast: false, matrix: { model: [voxcpm2, voxcpm2-full, pocket-tts] } }
+    strategy: { fail-fast: false, matrix: { model: [voxcpm2, pocket-tts] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: program }
-      - run: chmod +x voxarium; df -h / | tail -1; python3 .github/scripts/engines.py ./voxarium out zonos3-mini ${{ matrix.model }}
+      - run: chmod +x voxarium; python3 -m venv e && e/bin/pip install -q faster-whisper; e/bin/python .github/scripts/engines.py ./voxarium out zonos3-mini ${{ matrix.model }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
         with: { name: "voices-${{ matrix.model }}", path: out }
+
+  # A tag such as v1.8.1-mac.1 publishes the trial, apart from the real releases: nobody gets it as an update.
+  publish:
+    needs: app
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { pattern: voxarium-mac*, path: dist, merge-multiple: true, skip-decompress: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          (cd dist && ls -l && sha256sum voxarium-mac.dmg > SHA256SUMS-mac.txt)
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "Voxarium for Mac, trial ($GITHUB_REF_NAME)" --notes-file .github/mac-notes.md dist/voxarium-mac.dmg dist/SHA256SUMS-mac.txt

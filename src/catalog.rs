@@ -133,6 +133,10 @@ impl Model {
             }
             && (self.app.is_empty() || !crate::update::newer(&self.app, crate::update::VERSION))
     }
+    /// The engine inside Voxarium does not work on Macs yet: in the trials it never found the end of a line. The compact version of the same model does.
+    pub fn works_here(&self) -> bool {
+        !(cfg!(target_os = "macos") && self.runtime == "native")
+    }
     /// The files for one language, or for every language when the model does not separate them.
     pub fn files_for(&self, language: &str) -> Vec<&File> {
         self.files.iter().filter(|f| f.language.is_empty() || f.language == language).collect()

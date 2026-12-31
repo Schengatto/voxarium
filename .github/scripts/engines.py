@@ -3,6 +3,11 @@
 engines.py <program> <folder for the audio> <model> [<model>...]   The first model must have ready-made voices."""
 import json, os, pathlib, subprocess, sys, tempfile, time, urllib.error, urllib.request
 
+try:
+    from faster_whisper import WhisperModel
+    ear = WhisperModel("small", device="cpu", compute_type="int8")
+except ImportError:
+    ear = None
 exe, out, models = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3:]
 out.mkdir(parents=True, exist_ok=True)
 home = tempfile.mkdtemp()
@@ -56,8 +61,13 @@ try:
             r = api("prova", voce="Prova", testo=LINE, tono=tone, indicazione="", lingua="it")
             s = wait(0)
             b = ask(f"/prova/{r['id']}")
-            (out / f"{i}-{m}-{tone}.wav").write_bytes(b)
-            print(f"{m} {tone}: {time.time() - t:.1f} s on {s['gpu'] or 'the processor'}, {len(b)} bytes", flush=True)
+            f = out / f"{i}-{m}-{tone}.wav"
+            f.write_bytes(b)
+            print(f"{m} {tone}: {time.time() - t:.1f} s on {s['gpu'] or 'the processor'}, {len(b) / 96000:.1f} s of voice", flush=True)
+            if len(b) / 96000 > 16:
+                sys.exit(f"::error::{m}: far too long for its line")
+            if ear:
+                print("  heard:", " ".join(x.text for x in ear.transcribe(str(f), language="it")[0]).strip(), flush=True)
 finally:
     subprocess.run([exe, "stop"])
     time.sleep(2)

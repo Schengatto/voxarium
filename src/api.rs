@@ -712,6 +712,9 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 "" => catalog::model(&crate::hardware::suggested(&catalog::catalog().models, crate::hardware::hardware())),
                 id => Some(catalog::model(id).context(tr!("Questo modello non è nell'elenco.", "This model isn't in the list."))?),
             };
+            if m.as_ref().is_some_and(|m| !m.works_here()) {
+                bail!(tr!("Questo modello non funziona ancora su Mac: usa VoxCPM2 nella versione compatta.", "This model doesn't work on Macs yet: use the compact version of VoxCPM2."));
+            }
             let mut lingue: Vec<String> = tipo(&c["lingue"]).unwrap_or_default();
             if lingue.is_empty() {
                 lingue.push(if crate::inglese() { "en" } else { "it" }.into());
@@ -741,7 +744,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let base = app.impostazioni.lock().unwrap().modelli.clone();
             let best = crate::hardware::suggested(&list.models, h);
             let current = app.modello().map(|m| m.id);
-            let models: Vec<Value> = list.models.iter().map(|m| {
+            let models: Vec<Value> = list.models.iter().filter(|m| m.works_here()).map(|m| {
                 let ready = app.ready(m, &base);
                 let per_language: Map<String, Value> = if m.separate() { m.languages.iter().map(|l| (l.clone(), json!(m.files_for(l).iter().map(|f| f.bytes).sum::<u64>()))).collect() } else { Map::new() };
                 json!({"id": m.id, "name": m.name, "maker": m.maker, "license": m.license, "page": m.page, "about": m.about, "memory_gb": m.needs.memory_gb, "gpu": m.needs.gpu,

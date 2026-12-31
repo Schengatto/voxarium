@@ -252,8 +252,14 @@ pub struct Acceso {
     ingresso: ChildStdin,
     righe: mpsc::Receiver<String>,
 }
+/// The engine may have started a server of its own. Windows and Linux end it together with the engine; macOS has nothing of the kind.
+fn end_children(_pid: u32) {
+    #[cfg(target_os = "macos")]
+    let _ = Command::new("/usr/bin/pkill").args(["-9", "-P", &_pid.to_string()]).output();
+}
 impl Drop for Acceso {
     fn drop(&mut self) {
+        end_children(self.child.id());
         let _ = self.child.kill();
         let _ = self.child.wait();
     }
@@ -736,6 +742,7 @@ impl App {
         }
         #[cfg(windows)]
         let _ = nascosto(Command::new(crate::access::windows_program("taskkill.exe")).args(["/PID", &pid.to_string(), "/F"])).output();
+        end_children(pid as u32);
         #[cfg(not(windows))]
         let _ = Command::new("kill").args(["-9", &pid.to_string()]).output();
     }
@@ -813,6 +820,7 @@ impl App {
                 }
                 if first.elapsed() > STOP_WAIT {
                     self.log(tr!("Il motore non si fermava: l'ho chiuso. Si riavvia da solo alla prossima richiesta.", "The engine would not stop, so it was closed. It starts again by itself at the next request."));
+                    end_children(m.child.id());
                     let _ = m.child.kill();
                     let _ = m.child.wait();
                     bail!(tr!("Interrotto.", "Stopped."));
