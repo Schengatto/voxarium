@@ -288,6 +288,9 @@ fn esito(v: Value) -> Value {
     if v["errore"].as_str().is_some_and(|e| !e.is_empty()) {
         r["error"] = v["errore"].clone();
     }
+    if v["removed"].as_array().is_some_and(|r| !r.is_empty()) {
+        r["removed"] = json!({"lines": v["removed"], "why": "The user took these lines out of the queue in Voxarium: they were not made. Ask before asking for them again"});
+    }
     if matches!(stato, "queued" | "running") {
         r["next_step"] = json!("Call job_status with this job id until status is 'done'.");
     }

@@ -50,6 +50,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/words.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/words.js")) }))
         .route("/dictionary.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/dictionary.js")) }))
         .route("/markdown.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/markdown.js")) }))
+        .route("/backstage.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/backstage.js")) }))
         .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
@@ -655,7 +656,36 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             v["scarico"] = json!(&*app.scaricatore.stato.lock().unwrap());
             Ok(v)
         }
-        "registro" => Ok(json!({"righe": &*app.registro.lock().unwrap()})),
+        "registro" => {
+            let l = app.registro.lock().unwrap();
+            Ok(json!({"entries": &*l, "righe": l.iter().map(|e| &e.text).collect::<Vec<_>>(), "system": format!("{} {}", std::env::consts::OS, std::env::consts::ARCH)}))
+        }
+        "queue" => {
+            // Each key with the words that tell what it is.
+            let mut known: HashMap<String, Option<Progetto>> = HashMap::new();
+            Ok(app.queue().into_iter().map(|mut j| {
+                let items: Vec<Value> = j["keys"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|k| {
+                    let part: Vec<&str> = k.splitn(4, '/').collect();
+                    match part[..] {
+                        ["line", p, id] => {
+                            let d = known.entry(p.into()).or_insert_with(|| app.progetto(p).ok());
+                            let r = d.as_ref().and_then(|d| d.righe.iter().find(|r| r.id == id));
+                            json!({"key": k, "project": d.as_ref().map(|d| d.title_or(p)), "voice": r.map(|r| &r.voce), "tone": r.map(|r| &r.tono), "text": r.map(|r| &r.testo)})
+                        }
+                        ["tone", v, l, t] => json!({"key": k, "voice": v, "language": l, "tone": t}),
+                        ["agent", id] => json!({"key": k, "file": id}),
+                        _ => json!({"key": k}),
+                    }
+                }).collect();
+                j.as_object_mut().unwrap().remove("keys");
+                j["items"] = items.into();
+                j
+            }).collect())
+        }
+        "queue_remove" => {
+            app.unqueue(s(&c, "job").parse().context(tr!("Codice del lavoro non valido.", "Invalid job id."))?, c["key"].as_str())?;
+            ok
+        }
         "tutto" => Ok(json!({
             "outputs": Profiles::load(),
             "modello": app.modello().map(|m| json!({"id": m.id, "name": m.name, "can": m.can, "languages": m.languages, "voices": m.voices})),
@@ -1025,8 +1055,11 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let key = move |v: &str, t: &str| format!("tone/{v}/{lang}/{t}");
             let keys = piano.iter().map(|p| key(&voce, &p.0)).collect();
             app.accoda_per(tr!("Registro i provini", "Recording auditions"), keys, move |app| {
-                app.vedi(|v| (v.totale, v.soggetto) = (piano.len(), voce.clone()));
+                app.vedi(|v| (v.totale, v.soggetto) = (piano.iter().filter(|p| app.wanted(&key(&voce, &p.0))).count(), voce.clone()));
                 for (tono, testo, x, seme) in piano {
+                    if !app.wanted(&key(&voce, &tono)) {
+                        continue;
+                    }
                     app.vedi(|v| v.ora = format!("tono-{tono}"));
                     app.salva_provino(&voce, &tono, &testo, x, seme)?;
                     app.made(&key(&voce, &tono));
@@ -1377,13 +1410,18 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let mut esiti = app.esiti.lock().unwrap();
     let exact = o.adherence.is_some() || o.steps.is_some();
     let regenerate = c["regenerate"] == true;
-    let id = app.accoda(titolo, move |app| {
-        app.vedi(|v| v.totale = n);
+    let keys = piano.iter().map(|p| format!("agent/{}", p.0)).collect();
+    let id = app.accoda_per(titolo, keys, move |app| {
+        app.vedi(|v| v.totale = piano.iter().filter(|p| app.wanted(&format!("agent/{}", p.0))).count());
         let mio = app.corrente();
         let mut indice_nuovo = vecchio;
         for (id, tone, mut x, f, firma, mut nota) in piano {
             if app.fermato() {
                 bail!(tr!("Interrotto.", "Stopped."));
+            }
+            let key = format!("agent/{id}");
+            if !app.wanted(&key) {
+                continue;
             }
             let file = format!("{id}.{formato}");
             let dest = cartella.join(&file);
@@ -1453,6 +1491,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             for k in ["hash", "asked"] {
                 r.as_object_mut().unwrap().remove(k);
             }
+            app.made(&key);
             app.vedi(|v| v.fatto += 1);
             app.esito(mio, |e| {
                 e.fatto += 1;

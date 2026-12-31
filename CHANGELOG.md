@@ -5,6 +5,21 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-31
+
+### Added
+
+- **The queue in view.** **Queue and details**, in the bar at the bottom, lists the auditions and the lines that wait, by name. You can take out one of them, or a whole job that has not started,
+  and the rest goes on. If a line was asked by an agent, the agent is told that you removed it.
+- **A readable technical log**, with time, source and problems in evidence, a filter for problems only, and **Export** to a text file. It is always there: **Queue and log**, on the side.
+- **Listen from any point.** When you clone a voice, press a point of the wave to listen from there. Stop and go on from where you were, also outside the part you chose.
+- **Download the clean track**, for a new recording and for the sample of a voice you already have.
+
+### Changed
+
+- **Moving the selection no longer brings the music back.** Cleaning covered only the chosen part, and was thrown away with every change. Now it covers what is around it too, up to two minutes,
+  and stays. The wave shows the clean track over the original, and you go from one to the other while listening, without losing the point.
+
 ## [1.7.1] - 2026-12-31
 
 ### Changed
@@ -206,7 +221,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.7.1...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.8.0...main
+[1.8.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.0
 [1.7.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.1
 [1.7.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.0
 [1.6.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.6.0

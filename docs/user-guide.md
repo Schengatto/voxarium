@@ -25,7 +25,7 @@
 description yourself, in English, and change the test line. Voxarium proposes several versions; the one you choose becomes the voice.
 
 **Clone from audio** needs one person speaking, without music or noise, from a file or the microphone. The recording can be long: drag the two
-edges on the waveform to choose the part to use, 10 to 20 seconds is ideal, and listen to it before saving. Under **The exact words of the
+edges on the waveform to choose the part to use, 10 to 20 seconds is ideal. Press a point of the wave to listen from there, and stop and go on as you like, before saving. Under **The exact words of the
 sample** leave the field empty if Whisper is installed, or type what is heard: it is a transcription, not a title. Clone a voice only if the
 person agrees.
 
@@ -39,9 +39,14 @@ again, and agents that use the old name still find the voice. Deleting asks firs
 
 ### Clean the recording
 
-Under the waveform, **Remove noise** takes away hiss, fans and traffic. **Remove music and noise** keeps only the voice, and takes longer; the first time it downloads 67 MB. Then
-choose **Original** or **Clean**: the one shown is used. If the voice sounds thin or broken after cleaning, the original is better. For a voice that already exists, open it and press
-**Clean the sample**.
+Under the waveform, **Remove noise** takes away hiss, fans and traffic. **Remove music and noise** keeps only the voice, and takes longer; the first time it downloads 67 MB.
+
+- The part you chose is cleaned first, then what is around it, up to two minutes in all: you can move the selection there without cleaning again.
+- The wave shows the clean track, with the original faint behind it. **Track to use** goes from one to the other, also while listening: the one shown is used. If the voice sounds thin or
+  broken after cleaning, the original is better.
+- **Download the clean track** saves it as a WAV file.
+
+For a voice that already exists, open it and press **Clean the sample**.
 
 ## Shape the voice
 
@@ -194,6 +199,14 @@ Only the name and the text are required. In square brackets go the directions, i
 ![The Studio with a three-voice script](images/studio.webp)
 
 ![The characters of a script on stage together](images/company.webp)
+
+## The queue and the log
+
+While something is being recorded, **Queue and details** in the bar at the bottom shows what waits: auditions, lines of the Studio and lines asked by agents. **Remove** takes one out, and the rest
+goes on; what is being recorded right now can only be stopped. **Stop all** stops it and empties the queue.
+
+Next to it is the technical log. **Problems only** hides the rest, and **Export** saves it as a text file to send to whoever helps you. It can hold names of voices and folders of your computer:
+read it before you share it. The log is kept in memory and starts again with the service.
 
 ## Instant voices
 
@@ -438,5 +451,5 @@ fails, the version you have stays in place. `voxarium update` does the same from
 | Another device cannot connect | Open **Network** on the server. On Windows press **Allow access** if it appears. Check that both are on the same network, not on a guest one, with mobile data and VPN off |
 | "The server refused the key" | Network access was turned off and on: copy the new command from **Network** |
 
-For anything else, press **Details** in the bar at the bottom while a job runs, and
+For anything else, press **Queue and log** on the side, and
 [open an issue](https://github.com/Schengatto/voxarium/issues) with that text.

@@ -269,7 +269,7 @@ fn setup(app: &App, t: &Path) -> Result<()> {
         let (mut last, mut err) = (Vec::new(), BufReader::new(child.stderr.take().unwrap()));
         let mut line = String::new();
         while err.read_line(&mut line).unwrap_or(0) > 0 {
-            app.log(format!("uv: {}", line.trim()));
+            app.note("training", line.trim());
             last.push(line.trim().to_string());
             line.clear();
             if app.workshop.stop.load(Relaxed) {
@@ -387,7 +387,7 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
                     save(dir, &s)?;
                     app.cambiato();
                 }
-                if j.get("speed").is_none() { app.log(format!("train: {l}")) }
+                if j.get("speed").is_none() { app.note("training", l.to_string()) }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {}
             Err(_) => break,

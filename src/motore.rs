@@ -48,7 +48,11 @@ impl log::Log for Registro {
     }
     fn log(&self, r: &log::Record) {
         if self.enabled(r.metadata()) && (r.level() <= log::Level::Warn || r.target().starts_with("voxcpm")) {
-            println!("{}", r.args());
+            if r.level() <= log::Level::Warn {
+                println!("{}: {}", r.level(), r.args());
+            } else {
+                println!("{}", r.args());
+            }
         }
         // cubecl annuncia qui la scheda scelta.
         if r.target().starts_with("cubecl_wgpu") {

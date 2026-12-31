@@ -271,6 +271,9 @@ pub struct Vista {
     pub soggetto: String,
     pub fatto: usize,
     pub totale: usize,
+    /// How much of `totale` one thing of the queue is worth: the takes of a line.
+    #[serde(skip)]
+    pub each: usize,
     /// Avanzamento del singolo audio, 0-1.
     pub parte: f32,
     /// Chi sta nascendo: id della riga, o numero della candidata.
@@ -282,6 +285,30 @@ pub struct Vista {
     pub n_errore: u64,
 }
 
+/// The text of a program without the codes that colour it in a terminal.
+fn without_colours(t: &str) -> String {
+    let (mut out, mut it) = (String::with_capacity(t.len()), t.chars().peekable());
+    while let Some(c) = it.next() {
+        if c == '\u{1b}' && it.next_if_eq(&'[').is_some() {
+            while it.next().is_some_and(|c| !c.is_ascii_alphabetic()) {}
+        } else if c != '\r' && c != '\u{1b}' {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A line of the technical log.
+#[derive(Clone, Serialize)]
+pub struct Entry {
+    pub ms: u64,
+    /// error | warn | info
+    pub level: &'static str,
+    /// app | engine | training
+    pub from: &'static str,
+    pub text: String,
+}
+
 /// Esito consultabile dei lavori chiesti da Claude (MCP).
 #[derive(Clone, Default, Serialize)]
 pub struct Esito {
@@ -290,6 +317,8 @@ pub struct Esito {
     pub totale: usize,
     pub file: Vec<Value>,
     pub errore: String,
+    /// Lines that the user took out of the queue before they were made.
+    pub removed: Vec<String>,
 }
 
 type Compito = (u64, String, Box<dyn FnOnce(&App) -> Result<()> + Send>);
@@ -300,7 +329,7 @@ pub struct App {
     pub cleaner: crate::clean::Cleaner,
     pub impostazioni: Mutex<Impostazioni>,
     pub vista: Mutex<Vista>,
-    pub registro: Mutex<VecDeque<String>>,
+    pub registro: Mutex<VecDeque<Entry>>,
     pub versione: AtomicU64,
     pub ultimo_uso: Mutex<Instant>,
     pub rete: Mutex<Option<tokio::task::JoinHandle<()>>>,
@@ -385,9 +414,19 @@ impl App {
     }
 
     pub fn log(&self, r: impl Into<String>) {
+        self.note("app", r);
+    }
+    pub fn note(&self, from: &'static str, r: impl Into<String>) {
+        let text = without_colours(r.into().trim_end());
+        if text.trim().is_empty() {
+            return;
+        }
+        let low = text.to_lowercase();
+        let has = |w: &[&str]| w.iter().any(|w| low.contains(w));
+        let level = if has(&["errore", "error", "panicked", "failed", "exception", "traceback", "out of memory"]) { "error" } else if has(&["warn", "deprecated"]) { "warn" } else { "info" };
         let mut l = self.registro.lock().unwrap();
-        l.push_back(r.into());
-        if l.len() > 300 {
+        l.push_back(Entry { ms: crate::ora_ms(), level, from, text });
+        if l.len() > 1000 {
             l.pop_front();
         }
     }
@@ -481,7 +520,9 @@ impl App {
     // -------------------------------------------------------- coda
 
     pub fn occupata(&self) -> bool {
-        !self.vista.lock().unwrap().titolo.is_empty() || !self.coda.lock().unwrap().is_empty()
+        // One lock at a time: the queue takes them in the other order.
+        let running = !self.vista.lock().unwrap().titolo.is_empty();
+        running || !self.coda.lock().unwrap().is_empty()
     }
     pub fn corrente(&self) -> u64 {
         self.corrente.load(Relaxed)
@@ -527,14 +568,16 @@ impl App {
                         // Titolo impostato con la coda bloccata: "occupata" non ha buchi.
                         self.ferma.store(false, Relaxed);
                         self.vedi(|v| {
-                            (v.titolo, v.fatto, v.totale, v.parte, v.fase) = (x.1.clone(), 0, 0, 0.0, "");
+                            (v.titolo, v.fatto, v.totale, v.parte, v.fase, v.each) = (x.1.clone(), 0, 0, 0.0, "", 1);
                         });
+                        self.corrente.store(x.0, Relaxed);
                         break x;
                     }
                     c = self.sveglia.wait(c).unwrap();
                 }
             };
-            self.corrente.store(id, Relaxed);
+            let since = Instant::now();
+            self.log(tr!("Iniziato: {titolo}", "Started: {titolo}"));
             self.esito(id, |e| e.stato = "in corso");
             let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| f(self)))
                 .unwrap_or_else(|_| Err(anyhow!(tr!("Errore interno durante «{titolo}».", "Internal error during “{titolo}”."))));
@@ -547,6 +590,10 @@ impl App {
                     v.details = details(e);
                     v.n_errore += 1;
                 });
+            }
+            if fermato || r.is_ok() {
+                let s = since.elapsed().as_secs_f32();
+                self.log(if fermato { tr!("Fermato dopo {s:.1} s: {titolo}", "Stopped after {s:.1} s: {titolo}") } else { tr!("Finito in {s:.1} s: {titolo}", "Finished in {s:.1} s: {titolo}") });
             }
             self.esito(id, |e| {
                 e.stato = if fermato { "fermato" } else if r.is_err() { "errore" } else { "finito" };
@@ -568,6 +615,65 @@ impl App {
             f(e);
         }
         self.cambio.notify_all();
+    }
+
+    /// Whether the running job still has to make this: the user may have taken it out of the queue.
+    pub fn wanted(&self, key: &str) -> bool {
+        let id = self.corrente();
+        self.work.lock().unwrap().iter().any(|w| w.0 == id && w.1 == key)
+    }
+    /// The running job and those waiting, each with what it still has to make.
+    pub fn queue(&self) -> Vec<Value> {
+        let coda = self.coda.lock().unwrap();
+        let work = self.work.lock().unwrap();
+        let now = self.vista.lock().unwrap().titolo.clone();
+        let running = Some((self.corrente(), now, true)).filter(|x| !x.1.is_empty());
+        running.into_iter().chain(coda.iter().map(|c| (c.0, c.1.clone(), false)))
+            .map(|(id, title, on)| json!({"job": id.to_string(), "title": title, "running": on, "keys": work.iter().filter(|w| w.0 == id).map(|w| &w.1).collect::<Vec<_>>()})).collect()
+    }
+    /// Takes one thing out of the queue or, without a key, a whole job that has not started.
+    pub fn unqueue(&self, job: u64, key: Option<&str>) -> Result<()> {
+        let mut coda = self.coda.lock().unwrap();
+        let mut work = self.work.lock().unwrap();
+        let waiting = coda.iter().position(|c| c.0 == job);
+        if let Some(k) = key {
+            let mut left = work.iter().filter(|w| w.0 == job);
+            let first = left.next().is_some_and(|w| w.1 == k);
+            if waiting.is_none() && first {
+                bail!(tr!("È già in registrazione: per interromperla usa «Ferma».", "It is already being recorded: use “Stop” to interrupt it."));
+            }
+            let Some(i) = work.iter().position(|w| w.0 == job && w.1 == k) else {
+                bail!(tr!("Non è più in coda: è già stato registrato o tolto.", "It is no longer in the queue: it was already recorded or removed."));
+            };
+            work.remove(i);
+            if waiting.is_none() {
+                self.vedi(|v| v.totale = v.totale.saturating_sub(v.each));
+            }
+            let more = waiting.is_none() || work.iter().any(|w| w.0 == job);
+            if !more && let Some(i) = waiting {
+                coda.remove(i);
+            }
+            // The outcomes have a lock of their own, taken before the queue when an agent asks for lines.
+            drop((work, coda));
+            self.esito(job, |e| {
+                if let Some(id) = k.strip_prefix("agent/") {
+                    e.removed.push(id.to_string());
+                    e.totale = e.totale.saturating_sub(1);
+                }
+                if !more {
+                    e.stato = "fermato";
+                }
+            });
+            return Ok(());
+        }
+        let Some(i) = waiting else {
+            bail!(tr!("Questo lavoro è già iniziato o finito.", "This job has already started or finished."));
+        };
+        coda.remove(i);
+        work.retain(|w| w.0 != job);
+        drop((work, coda));
+        self.esito(job, |e| e.stato = "fermato");
+        Ok(())
     }
 
     pub fn ferma(&self) {
@@ -689,7 +795,7 @@ impl App {
                 }
             };
             let Some(j) = r.strip_prefix("@@").and_then(|j| serde_json::from_str::<Value>(j).ok()) else {
-                self.log(r.clone());
+                self.note("engine", r.clone());
                 ultime.push_back(r);
                 if ultime.len() > 8 {
                     ultime.pop_front();
@@ -1180,7 +1286,7 @@ impl App {
         let o = d.opzioni.clone().limita();
         let mut cx = self.contesto();
         let mut piano = Vec::new();
-        for r in d.righe.iter().filter(|r| ids.contains(&r.id) && !r.testo.trim().is_empty()) {
+        for r in d.righe.iter().filter(|r| ids.contains(&r.id) && !r.testo.trim().is_empty() && self.wanted(&format!("line/{p}/{}", r.id))) {
             let mut x = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &o, &mut cx);
             self.follow_tone(&mut x, &r.tono);
             if x.voce.is_none() {
@@ -1189,9 +1295,12 @@ impl App {
             x.allowed()?;
             piano.push((r.id.clone(), r.tono.clone(), x));
         }
-        self.vedi(|v| v.totale = piano.len() * o.take);
+        self.vedi(|v| (v.totale, v.each) = (piano.len() * o.take, o.take));
         let mut nuovi = Vec::new();
         for (id, tone, x) in &piano {
+            if !self.wanted(&format!("line/{p}/{id}")) {
+                continue;
+            }
             for k in 0..o.take {
                 if self.fermato() {
                     return Ok(());
