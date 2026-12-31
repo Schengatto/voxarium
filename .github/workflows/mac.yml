@@ -14,7 +14,7 @@ jobs:
         with: { persist-credentials: false }
       - run: rustup update stable --no-self-update && rustc --version && sw_vers
       - name: Build
-        run: cargo build --release 2>&1 | grep -v 'ld: warning' | tail -80; test -f target/release/voxarium
+        run: cargo build --release 2>&1 | grep -v 'was built for newer' | tail -80; test -f target/release/voxarium
       - name: Tests
         if: always()
         run: cargo test --release 2>&1 | grep -vE "^test .* ok$" | tail -60
