@@ -252,10 +252,11 @@ pub struct Acceso {
     ingresso: ChildStdin,
     righe: mpsc::Receiver<String>,
 }
-/// The engine may have started a server of its own. Windows and Linux end it together with the engine; macOS has nothing of the kind.
+/// The engine may have started a server of its own. Windows and Linux end it together with the engine; macOS has nothing of the kind, so there
+/// the engine leads a group of processes of its own, and the group ends as a whole. `pkill -P` could hang and hold everything.
 fn end_children(_pid: u32) {
     #[cfg(target_os = "macos")]
-    let _ = Command::new("/usr/bin/pkill").args(["-9", "-P", &_pid.to_string()]).output();
+    let _ = Command::new("/bin/kill").args(["-9", "--", &format!("-{_pid}")]).output();
 }
 impl Drop for Acceso {
     fn drop(&mut self) {
@@ -778,6 +779,8 @@ impl App {
         if !scheda.is_empty() {
             c.env("CUBECL_WGPU_DEFAULT_DEVICE", scheda);
         }
+        #[cfg(target_os = "macos")]
+        std::os::unix::process::CommandExt::process_group(&mut c, 0);
         let mut child = nascosto(&mut c).spawn().context(tr!("Non riesco ad avviare il motore", "Can't start the engine"))?;
         self.pid.store(child.id() as u64, Relaxed);
         let (tx, righe) = mpsc::channel();

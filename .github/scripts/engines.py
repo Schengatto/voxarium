@@ -30,9 +30,14 @@ def api(name, **body):
     return json.loads(ask("/api/" + name, body))
 
 
-def wait(errors):
+def wait(errors, most=1500):
+    end = time.time() + most
     while True:
         s = api("stato")
+        if time.time() > end:
+            print(json.dumps(s)[:1500], "\n".join(api("registro")["righe"][-30:]), sep="\n")
+            print(subprocess.run(["ps", "-Ao", "pid,ppid,stat,etime,command"], capture_output=True, text=True).stdout[-6000:])
+            sys.exit("::error::still busy after %d s" % most)
         if not s["titolo"] and not s["coda"]:
             if s["n_errore"] > errors:
                 print("\n".join(api("registro")["righe"][-30:]))
