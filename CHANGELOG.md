@@ -5,8 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-31
+
 ### Changed
 
+- **Agents never make a file again by surprise.** A line that already has its file stays as it is, even if you have changed the voice, a tone, the model or the dictionary since. The agent is
+  told, and makes it again only on request, with `regenerate`.
+- The notes of a new version are shown with their titles, lists and bold text, instead of the Markdown signs.
 - **The director's controls are heard more.** Each control was measured with the real VoxCPM2, almost 900 recordings, and now uses the words that moved the voice the most: energy, slower pace,
   low voice, smiling and understated acting. The page says which controls change the voice little.
 
@@ -201,7 +206,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.7.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.7.1...main
+[1.7.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.1
 [1.7.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.0
 [1.6.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.6.0
 [1.5.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.5.0

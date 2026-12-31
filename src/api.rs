@@ -49,6 +49,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/voices.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/voices.js")) }))
         .route("/words.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/words.js")) }))
         .route("/dictionary.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/dictionary.js")) }))
+        .route("/markdown.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/markdown.js")) }))
         .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
@@ -1263,6 +1264,16 @@ fn mcp_output(c: &Value) -> Result<Output> {
     Ok(o.checked())
 }
 
+/// The parameters of generate_voices that describe the file rather than the acting.
+const OUTPUT_FIELDS: [&str; 8] = ["output", "formato", "bitrate", "channels", "frequenza", "silence_before", "silence_after", "lufs"];
+/// A file made earlier for this very request, although the voice, its tone, the model or the dictionary have changed since.
+fn still_asked(made: &Value, now: &Value) -> bool {
+    match made["asked"].as_str() {
+        Some(a) => now["asked"] == a,
+        // Files made up to version 1.7.0, or exported from a variant, do not say what was asked: go by what they contain.
+        None => ["text", "voice", "tone", "language"].iter().all(|k| made[k] == now[k]),
+    }
+}
 fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let out = mcp_output(&c)?;
     let formato = out.format.extension();
@@ -1335,7 +1346,11 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             parts.as_array_mut().unwrap().push(g);
         }
         let firma = impronta(&parts.to_string());
-        piano.push((id, tono.clone(), x, f, firma, json!({"text": crate::phonetics::plain(s(b, "testo")), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
+        // What the agent asked for, in its own words: only a change here, or `regenerate`, makes a file again.
+        let either = |k: &str| if b[k].is_null() { &c[k] } else { &b[k] };
+        let (words, file) = (["voce", "tono", "lingua", "indicazione"].map(scelta), OUTPUT_FIELDS.map(|k| &c[k]));
+        let asked = impronta(&json!([s(b, "testo"), words, either("velocita"), either("altezza"), file, c["aderenza"], c["qualita"]]).to_string());
+        piano.push((id, tono.clone(), x, f, firma, json!({"asked": asked, "text": crate::phonetics::plain(s(b, "testo")), "voice": voce, "tone": tono_en(&tono).unwrap_or(&tono), "language": lingua_x, "ai_generated": true})));
     }
     if !unclear.is_empty() {
         bail!("Nothing was generated yet: some words can be said in two ways, and only the context tells which. Read each line, write the word as shown here, and call again. \
@@ -1361,6 +1376,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     // L'esito va registrato prima che il lavoro possa partire.
     let mut esiti = app.esiti.lock().unwrap();
     let exact = o.adherence.is_some() || o.steps.is_some();
+    let regenerate = c["regenerate"] == true;
     let id = app.accoda(titolo, move |app| {
         app.vedi(|v| v.totale = n);
         let mio = app.corrente();
@@ -1371,8 +1387,14 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             }
             let file = format!("{id}.{formato}");
             let dest = cartella.join(&file);
-            let gia = indice_nuovo.get(&id).filter(|v| v["hash"] == firma && dest.exists()).cloned();
-            let voce = if let Some(v) = gia {
+            let made = indice_nuovo.get(&id).filter(|v| v["file"].as_str().is_some_and(|f| f.rsplit_once('.').is_some_and(|(n, _)| nome_valido(n).is_ok()) && cartella.join(f).exists())).cloned();
+            let same = made.clone().filter(|v| v["hash"] == firma && dest.exists());
+            let mut outdated = false;
+            let voce = if let Some(mut v) = same {
+                v["asked"] = nota["asked"].clone();
+                v
+            } else if let Some(v) = made.filter(|v| !regenerate && still_asked(v, &nota)) {
+                outdated = v["hash"].is_string();
                 v
             } else {
                 app.vedi(|v| v.ora = id.clone());
@@ -1424,8 +1446,13 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
             scrivi(&cartella.join("voices.json"), serde_json::to_string_pretty(&indice_nuovo)?)?;
             let mut r = voce;
             r["id"] = json!(id);
-            r["file"] = json!(dest);
-            r.as_object_mut().unwrap().remove("hash");
+            r["file"] = json!(cartella.join(r["file"].as_str().unwrap_or(&file)));
+            if outdated {
+                r["kept"] = json!("Not made again: this file was made with other settings of the voice or tone, another model or another dictionary than the current ones. If the user wants the new sound, call again with these lines and regenerate: true");
+            }
+            for k in ["hash", "asked"] {
+                r.as_object_mut().unwrap().remove(k);
+            }
             app.vedi(|v| v.fatto += 1);
             app.esito(mio, |e| {
                 e.fatto += 1;

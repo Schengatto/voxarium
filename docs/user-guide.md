@@ -308,7 +308,10 @@ page and `voxarium status` show the right address.
 | `loudness` | from the profile | In LUFS |
 | `overwrite` | `false` | Allows replacing files that Voxarium did not create |
 
-Repeating a request regenerates only the lines that changed. New voices can be created only in the window.
+Every tone uses the settings and the recording you chose for it on the page of the voice; an agent changes them only by passing its own.
+
+Repeating a request makes only the lines that the agent changed. Files that exist stay as they are even if you have since changed the voice, a tone, the model or the
+dictionary: they come back marked as `kept`, and the agent makes them again only with `regenerate`: true. New voices can be created only in the window.
 
 ## Use it from the network
 

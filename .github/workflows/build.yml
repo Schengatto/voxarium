@@ -75,7 +75,7 @@ jobs:
       - name: Start the program
         run: .github/scripts/smoke.sh "./target/release/${{ matrix.exe }}"
       - name: Update from the published versions
-        run: python .github/scripts/update.py "./target/release/${{ matrix.exe }}" 1.0.0 1.2.0 1.3.0 1.4.0 1.5.0 1.6.0
+        run: python .github/scripts/update.py "./target/release/${{ matrix.exe }}" 1.0.0 1.2.0 1.3.0 1.4.0 1.5.0 1.6.0 1.7.0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { name: notices, path: notices }
       - name: Package

@@ -310,3 +310,7 @@ body #recita.fisso{position:relative;left:auto;bottom:auto;width:100%;height:440
 .people .initial{flex:none;width:2.4rem;height:2.4rem;border-radius:50%;display:grid;place-items:center;background:var(--tasto);color:var(--tasto-t);font-weight:700}
 @media(max-width:760px){.dictrow{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.dictword,.dictrow>.fila{grid-column:1/-1}}
 .size{transition:opacity .15s}.size.busy{opacity:.5}.size .change{color:var(--bene)}.listen .test .bordo{white-space:normal}
+/* Notes of a version */
+.release{max-height:40vh;overflow:auto;overflow-wrap:anywhere;padding-right:.8rem;line-height:1.5}.release h3{margin:1.1rem 0 .4rem;font-size:1.05rem}.release h3:first-child{margin-top:0}
+.release ul,.release ol{margin:0;padding-left:1.2rem;display:grid;gap:.5rem}.release li>ul,.release li>ol{margin-top:.4rem}.release p{margin:0 0 .6rem}
+.release code{font:.88em Consolas,"Cascadia Mono",monospace;background:var(--velo);border-radius:4px;padding:.1em .35em}
