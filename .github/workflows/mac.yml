@@ -1,0 +1,25 @@
+name: Mac trial
+on:
+  push:
+    branches: [mac-trial]
+permissions: { contents: read }
+jobs:
+  mac:
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy: { fail-fast: false, matrix: { runner: [macos-15, macos-15-intel] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: rustup update stable --no-self-update && rustc --version && sw_vers
+      - name: Build
+        run: cargo build --release 2>&1 | tail -80; test -f target/release/voxarium
+      - name: Tests
+        if: always()
+        run: cargo test --release 2>&1 | grep -vE "^test .* ok$" | tail -60
+      - name: Smoke
+        if: always()
+        run: mkdir -p ~/b && printf '#!/bin/sh\nshift\nexec "$@"\n' > ~/b/timeout && chmod +x ~/b/timeout && PATH=~/b:$PATH .github/scripts/smoke.sh ./target/release/voxarium
+      - name: Graphics
+        if: always()
+        run: system_profiler SPDisplaysDataType | head -30; otool -L target/release/voxarium | head -40; ls -l target/release/voxarium
