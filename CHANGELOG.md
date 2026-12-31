@@ -5,6 +5,13 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-31
+
+### Added
+
+- **Show me how.** When you direct a tone, record the line as you would say it, or use a file. Voxarium measures pace, pauses and intonation, sets the controls, and sorts the takes from the
+  closest to yours; the speed is brought near your pace, and holds for the whole tone. Your recording is only measured: it is neither given to the model, which would copy your voice, nor kept.
+
 ## [1.8.1] - 2026-12-31
 
 ### Added
@@ -236,7 +243,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.8.1...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.9.0...main
+[1.9.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.9.0
 [1.8.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.1
 [1.8.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.0
 [1.7.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.1

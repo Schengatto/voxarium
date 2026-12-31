@@ -27,6 +27,33 @@ const push = dials => Math.abs(dials.energy) === 2 || dials.melody === -2 || dia
 const notesText = (dials, words) => [...Object.entries(DIALS()).map(([k, d]) => dials[k] ? d.says[dials[k] + 2][1] : null), ...splitDirections(words).map(w => !EN && /^as if /i.test(w) && directionName(w) !== w ? 'come se ' + directionName(w) : directionName(w))].filter(Boolean).join(', ');
 const SOUND = Object.keys(NEUTRAL).filter(k => !ACTING.includes(k)), desks = {};
 
+/* The user says the line as it should sound. The recording stays in this page: the program measures it and forgets it. */
+let ownVoice = null;
+function showHow(v, d, { line, language, changed }) {
+  const box = el('div', { class: 'showhow' }), mic = !!navigator.mediaDevices?.getUserMedia, file = el('input', { type: 'file', accept: 'audio/*,video/*', hidden: true });
+  const learn = async blob => {
+    const text = line.value.trim(); if (!text) { line.focus(); throw Error(_('Prima scrivi la battuta da leggere.', 'First write the line to read.')) }
+    const x = await readRecording(blob, .6); if (x.length > 48000 * 30) throw Error(_('La registrazione è troppo lunga: basta la battuta, al massimo 30 secondi.', 'The recording is too long: the line is enough, 30 seconds at most.'));
+    const wav = pcmWav(x, 48000), r = await fetch('/perform?' + new URLSearchParams({ voce: v.nome, testo: text, lingua: language }), { method: 'POST', body: wav }), j = await r.json(); if (!r.ok) throw Error(j.errore);
+    if (d.mine) URL.revokeObjectURL(d.mine.url); d.mine = { id: Math.random(), text, performance: j.performance, shape: j.shape, dials: j.dials, url: URL.createObjectURL(wav), speed: null }; d.text = text; d.dials = { ...d.dials, ...j.dials }; d.near = false; d.count = Math.max(4, d.count); changed();
+  };
+  file.onchange = prova(async () => { const f = file.files[0]; file.value = ''; if (f) await learn(f) });
+  const rec = el('button', { type: 'button', class: 'bordo', hidden: !mic, onclick: prova(async () => {
+    if (ownVoice) return void ownVoice.stop(); if (!line.value.trim()) { line.focus(); throw Error(_('Prima scrivi la battuta da leggere.', 'First write the line to read.')) } zitto(); let m;
+    try { m = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: true, autoGainControl: false } }) } catch { throw Error(_('Microfono non disponibile. Consenti l’accesso e controlla le impostazioni di privacy del sistema.', 'Microphone not available. Allow access and check your system’s privacy settings.')) }
+    const parts = [], from = Date.now(), r = ownVoice = new MediaRecorder(m), tick = setInterval(() => { const s = (Date.now() - from) / 1000; rec.textContent = _(`Ferma (${Math.floor(s)} s)`, `Stop (${Math.floor(s)} s)`); if (s > 29 || !box.isConnected) r.state !== 'inactive' && r.stop() }, 200);
+    rec.textContent = _('Ferma (0 s)', 'Stop (0 s)'); rec.classList.add('live'); r.ondataavailable = e => parts.push(e.data);
+    r.onstop = prova(async () => { clearInterval(tick); m.getTracks().forEach(t => t.stop()); ownVoice = null; rec.classList.remove('live'); label(); if (box.isConnected) await learn(new Blob(parts, { type: r.mimeType })) }); r.start();
+  }) }), label = () => rec.textContent = d.mine ? _('Registrala di nuovo', 'Record it again') : _('Registra come la diresti tu', 'Record how you would say it'); label();
+  const heard = d.mine && notesText(d.mine.dials, ''), other = d.mine && d.mine.text !== line.value.trim();
+  box.append(el('b', {}, _('Fammi sentire come', 'Show me how')), ...(d.mine ? [el('div', { class: 'player' }, tratto(d.mine.shape, { w: 400, h: 48, suona: () => d.mine.url, etichetta: _('Ascolta la tua registrazione', 'Listen to your recording') })),
+    el('p', {}, heard ? [_('Rispetto a come parla di solito questa voce, la vuoi: ', 'Compared with how this voice usually speaks, you want it: '), el('b', {}, heard), _('. Ho regolato i comandi qui sotto.', '. The controls below are set.')] : _('Il tuo modo di dirla è vicino a quello della voce: i comandi restano come sono.', 'Your way of saying it is close to that of the voice: the controls stay as they are.')),
+    el('p', { class: 'aiuto' }, other ? _('Hai cambiato la battuta: per il confronto serve la stessa frase, quindi registrala di nuovo.', 'You changed the line: the comparison needs the same words, so record it again.') : d.mine.speed ? _(`Ho portato la velocità a ${num(d.mine.speed, 2)}×, per avvicinarla al tuo ritmo. Vale per tutto il tono e la trovi nei ritocchi al suono.`, `The speed is now ${num(d.mine.speed, 2)}×, to get closer to your pace. It holds for the whole tone, and you find it in the touches to the sound.`) : _('Le riprese arriveranno ordinate dalla più vicina alla tua.', 'The takes will be sorted from the closest to yours.'))]
+    : [el('p', { class: 'aiuto' }, _('Leggi la battuta come vorresti sentirla. Misuro ritmo, pause e intonazione, regolo i comandi e ti dico quale ripresa ti somiglia di più. La tua voce non viene copiata né conservata.', 'Read the line as you would like to hear it. Pace, pauses and intonation are measured, the controls are set, and you are told which take is the closest. Your voice is neither copied nor kept.'))]),
+    el('div', { class: 'fila' }, rec, el('button', { type: 'button', class: mic ? 'piano' : 'bordo', onclick: () => file.click() }, _('Usa un file', 'Use a file')), file, d.mine ? el('button', { type: 'button', class: 'piano', onclick: () => { zitto(); URL.revokeObjectURL(d.mine.url); if (d.mine.speed) d.sound.speed = (v.tones?.[toneKey] || v.tuning).speed ?? 1; for (const k of Object.keys(d.mine.dials)) if (d.dials[k] === d.mine.dials[k]) d.dials[k] = 0; d.mine = null; changed() } }, _('Togli', 'Remove')) : null));
+  return box;
+}
+
 function viewDirector() {
   const v = T.voci.find(x => x.nome === arg), tone = toneKey; if (!v || !tone) { vista = 'voci'; return vVoci() }
   const language = linguaP[v.nome] || v.lingua, key = `${v.nome}/${language}/${tone}`, own = v.tones?.[tone], saved = { ...NEUTRAL, ...(own || v.tuning) };
@@ -60,20 +87,29 @@ function viewDirector() {
     try {
       for (const id of jobs) for (;;) {
         await guarda(); const x = await api('esito_prova', { id });
-        if (x) { d.takes.unshift({ id, label, text, tuning: t, set, near: !!follow, segno: x.segno, n: d.last = (d.last || 0) + 1 }); d.takes.length = Math.min(12, d.takes.length); d.waiting = d.waiting.filter(i => i !== id); if (here()) disegna(); break }
+        if (x) { const take = { id, label, text, tuning: t, set, near: !!follow, segno: x.segno, n: d.last = (d.last || 0) + 1 }; await compare(take); d.takes.unshift(take); d.takes.length = Math.min(12, d.takes.length); d.waiting = d.waiting.filter(i => i !== id); if (here()) disegna(); break }
         if (!S.titolo && !S.coda) throw Error(S.errore || _('Registrazione interrotta.', 'Recording stopped.'));
         await new Promise(f => setTimeout(f, 350));
       }
+      sameSpeed(); if (here()) disegna();
     } finally { if (d.waiting.length) { d.waiting = []; if (here()) disegna() } }
   });
   draw(); tell();
+
+  /* ---------- the user shows how ---------- */
+  const mine = showHow(v, d, { line, language, changed: () => { if (here()) disegna() } });
+  const compare = async x => { if (!d.mine || d.mine.text !== x.text) return; const r = await api('compare_take', { id: x.id, text: x.text, mine: d.mine.performance }).catch(() => null); if (r) Object.assign(x, { like: r.distance, speed: r.speed, to: d.mine.id }) };
+  /* The nearest take gets the same speed as the recording: it is a touch to the sound, so it is saved with the tone and holds for every line. */
+  const sameSpeed = () => { const best = ranked()[0]; if (!best || best.to !== d.mine?.id) return; const s = Math.round(Math.max(.8, Math.min(1.25, best.speed)) * 20) / 20; d.mine.speed = Math.abs(best.speed - 1) > .07 ? s : null; d.sound.speed = d.mine.speed || saved.speed };
+  const likes = x => d.mine && x.to === d.mine.id, ranked = () => d.mine ? [...d.takes].sort((a, b) => likes(b) - likes(a) || (likes(a) ? a.like - b.like : 0)) : d.takes;
+  const likeness = x => !likes(x) ? null : el('em', { class: x.like < .85 ? 'near' : '' }, x === ranked()[0] ? _('La più vicina alla tua', 'The closest to yours') : '', x === ranked()[0] ? ': ' : '', x.like < .85 ? _('molto simile', 'very similar') : x.like < 1.25 ? _('abbastanza simile', 'fairly similar') : _('diversa', 'different'));
 
   /* ---------- the takes ---------- */
   const keep = x => prova(async () => { zitto(); await api('keep_take', { voce: v.nome, tono: tone, lingua: language, testo: x.text, id: x.id, tuning: heard(x.tuning) }); testiP[key] = x.text; delete desks[key]; await carica(); vai('voce', v.nome) });
   const from = x => () => { d.base = x.id; d.near = true; Object.assign(d, { dials: { ...x.set.dials }, words: x.set.words, adherence: x.set.adherence, text: x.text }); disegna(); $('.desk h2')?.scrollIntoView({ block: 'center', behavior: 'smooth' }) };
   const takes = el('section', { class: 'foglio reel' }, el('h2', {}, _('Le riprese', 'The takes')),
     ...d.waiting.map((id, i) => el('div', { class: 'shot' }, tratto(onda, { fermo: 1, w: 400, h: 56, punto: 0 }), el('p', { class: 'aiuto' }, i ? _('In attesa', 'Waiting') : _('Il doppiatore sta recitando…', 'The actor is performing…')))),
-    ...d.takes.map(x => el('div', { class: 'shot' + (x.id === d.base ? ' chosen' : '') }, el('div', { class: 'slate' }, el('b', {}, _('Ripresa ', 'Take ') + x.n), el('span', {}, x.label || _('senza note', 'no notes'), x.near ? _(', vicina a quella di partenza', ', close to where it started') : '')),
+    ...ranked().map(x => el('div', { class: 'shot' + (x.id === d.base ? ' chosen' : '') }, el('div', { class: 'slate' }, el('b', {}, _('Ripresa ', 'Take ') + x.n), el('span', {}, x.label || _('senza note', 'no notes'), x.near ? _(', vicina a quella di partenza', ', close to where it started') : ''), likeness(x)),
       player(x.segno, x.id, x.tuning, _('Ascolta la ripresa ', 'Listen to take ') + x.n),
       el('div', { class: 'fila' }, withIcon('star', 'tasto', _('Tieni questa', 'Keep this one'), keep(x)), el('button', { class: 'bordo', disabled: x.id === d.base, onclick: from(x) }, x.id === d.base ? _('Stai partendo da qui', 'Starting from here') : _('Riparti da questa', 'Start from this')), el('button', { class: 'bin', 'aria-label': _('Scarta la ripresa ', 'Discard take ') + x.n, title: _('Scarta', 'Discard'), onclick: () => { zitto(); d.takes = d.takes.filter(y => y !== x); disegna() } }, icon('bin'))))),
     !d.takes.length && !d.waiting.length ? el('p', { class: 'aiuto' }, _('Qui arrivano le riprese che registri. Ascoltale, tieni la migliore, oppure riparti da una per avvicinarti a quella che hai in mente.', 'The takes you record arrive here. Listen, keep the best one, or start again from one to get closer to what you have in mind.')) : null,
@@ -94,10 +130,10 @@ function viewDirector() {
     el('div', { class: 'desk', style: `--v:${inchiostro(v.nome)}` },
       el('section', { class: 'foglio console' }, el('div', { class: 'who' }, figura(v.personaggio), el('div', {}, el('h2', {}, _('Che cosa deve cambiare?', 'What should change?')), el('p', { class: 'aiuto' }, start))),
         el('label', { class: 'campo' }, el('b', {}, _('La battuta', 'The line')), line), wordHints(line, () => language),
-        follows ? el('div', { class: 'campo' }, el('b', {}, _('Note veloci', 'Quick notes')), notes) : null, follows ? dials : null, follows ? el('p', { class: 'aiuto' }, _('Ritmo, energia e voce bassa si sentono bene. Calore, intonazione mossa e voce forte cambiano poco: registra più riprese e riparti dalla più vicina a quella che vuoi.', 'Pace, energy and a low voice come out well. Warmth, a varied intonation and a loud voice change little: record more takes and start again from the closest one.')) : null,
+        mine, follows ? el('div', { class: 'campo' }, el('b', {}, _('Note veloci', 'Quick notes')), notes) : null, follows ? dials : null, follows ? el('p', { class: 'aiuto' }, _('Ritmo, energia e voce bassa si sentono bene. Calore, intonazione mossa e voce forte cambiano poco: registra più riprese e riparti dalla più vicina a quella che vuoi.', 'Pace, energy and a low voice come out well. Warmth, a varied intonation and a loud voice change little: record more takes and start again from the closest one.')) : null,
         follows ? el('div', { class: 'campo' }, el('b', {}, _('Con parole tue', 'In your own words')), words, el('p', { class: 'aiuto' }, _('Stati d’animo, modi di fare, situazioni: «come se raccontasse un segreto». Se scrivi tu, in inglese funziona meglio.', 'Moods, manners, situations: “as if telling a secret”. If you type your own, English works best.'))) : null,
         now || base ? el('label', { class: 'spunta near' }, near, el('span', {}, el('b', {}, _('Resta vicina alla ripresa di partenza', 'Stay close to the starting take')), el('small', {}, _('Accesa, ne imita il modo di parlare e cambia poco. Spenta, segue solo le tue note.', 'On, it follows the way that take speaks and changes little. Off, it follows only your notes.')))) : null,
-        el('div', { class: 'shoot' }, el('div', { class: 'campo' }, el('b', {}, _('Quante riprese', 'How many takes')), segments([1, 2, 3, 4].map(n => [n, String(n)]), d.count, n => { d.count = n; tell() }, _('Quante riprese', 'How many takes'))), el('div', { class: 'campo' }, el('b', {}, _('Pulizia', 'Polish')), segments(QUALITY(), QUALITY().map(q => q[0]).reduce((a, b) => Math.abs(b - d.steps) < Math.abs(a - d.steps) ? b : a), n => d.steps = n, _('Pulizia', 'Polish')))),
+        el('div', { class: 'shoot' }, el('div', { class: 'campo' }, el('b', {}, _('Quante riprese', 'How many takes')), segments([1, 2, 3, 4, 6].map(n => [n, String(n)]), d.count, n => { d.count = n; tell() }, _('Quante riprese', 'How many takes'))), el('div', { class: 'campo' }, el('b', {}, _('Pulizia', 'Polish')), segments(QUALITY(), QUALITY().map(q => q[0]).reduce((a, b) => Math.abs(b - d.steps) < Math.abs(a - d.steps) ? b : a), n => d.steps = n, _('Pulizia', 'Polish')))),
         said, record),
       el('div', { class: 'reels' }, takes, sound))];
 }

@@ -18,6 +18,7 @@ mod mcp;
 mod motore;
 mod network;
 mod orecchio;
+mod performance;
 mod output;
 mod personaggi;
 mod phonetics;

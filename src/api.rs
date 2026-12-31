@@ -64,6 +64,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
         .route("/clean", post(clean))
+        .route("/perform", post(perform))
         .route("/sample", post(new_sample))
         .route("/clona", post(clona))
         .route("/set", get(esporta_set))
@@ -172,7 +173,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 38] = ["credits", "dictionaries", "dictionary_find", "doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+const DALLA_RETE: [&str; 39] = ["compare_take", "credits", "dictionaries", "dictionary_find", "doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -502,6 +503,22 @@ async fn export_take(State((_, _, _)): A, P(id): P<String>, Query(q): Query<Hash
         Ok((format!("{}.{}", name.unwrap_or(id), o.format.extension()), o.format.mime(), o.encode(&x)?))
     });
     download(r.await)
+}
+
+/// How a line was said, from a recording of the user, and the controls that ask the voice for the same. The recording is not kept.
+async fn perform(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
+    esito(blocca(move || {
+        let (x, sr) = voxcpm_rs::audio::load_audio_bytes(&corpo).map_err(|e| anyhow!(tr!("Non riesco a leggere l'audio: {e}", "Can't read the audio: {e}")))?;
+        let get = |k: &str| q.get(k).map_or("", String::as_str);
+        let v = app.voce(get("voce"))?;
+        let mine = crate::performance::analyze(&audio::ricampiona(&x, sr, audio::SR)?, get("testo")).context(tr!("Non ho sentito nessuna voce: avvicinati al microfono e riprova.", "No voice was heard: get closer to the microphone and try again."))?;
+        if !(3.0..=32.0).contains(&mine.pace) {
+            bail!(tr!("La registrazione non corrisponde alla battuta: leggi proprio quelle parole, solo una volta.", "The recording doesn't match the line: read exactly those words, only once."));
+        }
+        let usual = audio::leggi(&app.cartella_voce(&v.nome)?.join("riferimento.wav")).ok().and_then(|x| crate::performance::analyze(&x, &v.testo));
+        let dials: Map<String, Value> = usual.map(|u| crate::performance::controls(&mine, &u).into_iter().map(|(k, n)| (k.to_string(), json!(n))).collect()).unwrap_or_default();
+        Ok(json!({"performance": mine, "dials": dials, "shape": audio::segno(&audio::ricampiona(&x, sr, audio::SR)?, PUNTI)}))
+    }).await)
 }
 
 /// A recording in, the same without its background out. The original stays with whoever sent it.
@@ -1069,6 +1086,16 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 Ok(())
             })?;
             ok
+        }
+        "compare_take" => {
+            // Before any touch to the sound, so that the speed found here is the one to set.
+            let f = dati().join("prove").join(format!("{}.raw.wav", nome_valido(s(&c, "id"))?));
+            let take = crate::performance::analyze(&audio::leggi(&f)?, s(&c, "text")).context(tr!("Questa ripresa è troppo corta per confrontarla.", "This take is too short to compare."))?;
+            let mine: crate::performance::Performance = tipo(&c["mine"])?;
+            if mine.melody.len() != take.melody.len() || mine.force.len() != take.force.len() {
+                bail!(tr!("Dati non validi", "Invalid data"));
+            }
+            Ok(json!({"distance": crate::performance::distance(&mine, &take), "speed": mine.pace / take.pace.max(1.0)}))
         }
         "esito_prova" => {
             let f = dati().join("prove").join(format!("{}.json", nome_valido(s(&c, "id"))?));

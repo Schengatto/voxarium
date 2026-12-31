@@ -87,6 +87,9 @@ In the page of a voice, every tone has a card:
 - **Direct** opens the director's desk for that tone:
   1. Say what should change. **Quick notes** and the six controls, energy, pace, acting, warmth, strength and intonation, tell the actor in plain words; add your own if you like.
      Pace, energy and a low voice come out well; warmth, a varied intonation and a loud voice change little, so record more takes and start again from the closest one.
+     **Show me how** does it with your voice: press **Record how you would say it** and read the line. Voxarium measures pace, pauses and intonation, sets those controls, and
+     sorts the takes from the closest to yours. It also brings the speed near your pace. What it cannot take from you are the finer shades of a feeling: choose the takes by ear.
+     Your recording is only measured. It is not given to the model, which would copy your voice, and it is not kept.
   2. Choose how many takes to record and press **Record**. The sentence above the button says what the actor will hear.
   3. Listen to the takes next to the one in use. **Keep this one** makes it the recording of the tone. **Start from this** brings back its notes, so that you can go one step
      further; with **Stay close to the starting take** the next ones resemble it.
