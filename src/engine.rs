@@ -150,6 +150,9 @@ pub fn card() -> Option<(String, f32)> {
 /// `permission`: for the voice of a real person, that they agreed to this too. A voice that reads anything, in the hands of whoever gets the
 /// app, is more than the recordings a person may have had in mind.
 pub fn start(app: &Arc<App>, voice: &str, lines: usize, permission: bool) -> Result<()> {
+    if cfg!(target_os = "macos") {
+        bail!(tr!("Per ora le voci istantanee si creano solo su Windows e Linux, con una scheda grafica NVIDIA.", "For now instant voices can be made only on Windows and Linux, with an NVIDIA graphics card."));
+    }
     let v = app.voce(voice)?;
     if v.lingua != "it" {
         bail!(tr!("Per ora le voci istantanee parlano solo italiano: la lingua di partenza di «{}» è un'altra.", "For now instant voices speak only Italian: the native language of “{}” is another.", v.nome));

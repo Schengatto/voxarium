@@ -1,4 +1,11 @@
 fn main() {
+    // LAME asks the processor what it can do through the runtime of clang, which Rust does not link by itself on Intel Macs.
+    if std::env::var("TARGET").is_ok_and(|t| t == "x86_64-apple-darwin")
+        && let Ok(o) = std::process::Command::new("clang").arg("--print-runtime-dir").output()
+    {
+        let dir = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        println!("cargo:rustc-link-arg={dir}/libclang_rt.osx.a");
+    }
     commit();
     println!("cargo:rerun-if-changed=risorse/icona.ico");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {

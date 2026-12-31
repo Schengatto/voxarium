@@ -1,0 +1,68 @@
+name: Mac trial
+# The app for Macs with Apple chips: built, opened on a real one, and tried with the real models. Nothing is published from here.
+on:
+  push:
+    branches: [mac-app]
+  workflow_dispatch:
+permissions: { contents: read }
+env: { MACOSX_DEPLOYMENT_TARGET: "12.0" }
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/bin/cargo-about
+            target
+          key: macos-15-${{ hashFiles('Cargo.lock', 'vendor/**') }}
+      - name: Build
+        run: cargo build --release --locked 2>&1 | grep -v "built for newer" | tail -60; test -f target/release/voxarium
+      - name: Test
+        run: set -o pipefail; cargo test --release --locked 2>&1 | grep -v "built for newer" | tail -30
+      - name: Start the program
+        run: |
+          mkdir -p ~/b && printf '#!/bin/sh\nshift\nexec "$@"\n' > ~/b/timeout && chmod +x ~/b/timeout
+          PATH=~/b:$PATH .github/scripts/smoke.sh ./target/release/voxarium
+      - name: Third-party licences
+        run: |
+          test -x ~/.cargo/bin/cargo-about || cargo install cargo-about --version 0.9.3 --locked --features cli
+          cargo about generate --locked --fail about.hbs -o THIRD-PARTY.txt
+      - name: Package
+        run: .github/scripts/package-mac.sh THIRD-PARTY.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { path: dist/voxarium-mac.dmg, archive: false, if-no-files-found: error }
+      - name: Open the app from its disk image
+        run: |
+          hdiutil attach dist/voxarium-mac.dmg -mountpoint /tmp/disk >/dev/null; ls -la /tmp/disk; cp -R /tmp/disk/Voxarium.app /Applications/
+          spctl --assess --verbose /Applications/Voxarium.app || true
+          export VOXARIUM_FINTO=1 VOXARIUM_DIR=/tmp/vox
+          /Applications/Voxarium.app/Contents/MacOS/voxarium > /tmp/out.txt 2>&1 & app=$!
+          sleep 20
+          kill -0 $app || { cat /tmp/out.txt; echo "::error::The window closed"; exit 1; }
+          osascript -e 'tell application "System Events" to get {name, title of windows} of (processes whose name contains "oxarium")' || true
+          screencapture -x /tmp/s.png && sips -Z 1100 -s format jpeg -s formatOptions 45 /tmp/s.png --out /tmp/s.jpg >/dev/null
+          echo "PICTURE $(base64 -i /tmp/s.jpg | tr -d '\n')"
+          kill $app; /Applications/Voxarium.app/Contents/MacOS/voxarium stop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: program, path: target/release/voxarium }
+
+  models:
+    needs: app
+    runs-on: macos-15
+    timeout-minutes: 120
+    strategy: { fail-fast: false, matrix: { model: [voxcpm2, voxcpm2-full, pocket-tts] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { name: program }
+      - run: chmod +x voxarium; df -h / | tail -1; python3 .github/scripts/engines.py ./voxarium out zonos3-mini ${{ matrix.model }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with: { name: "voices-${{ matrix.model }}", path: out }

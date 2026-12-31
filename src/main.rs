@@ -17,6 +17,8 @@ mod llama;
 mod mcp;
 mod motore;
 mod network;
+#[cfg(target_os = "macos")]
+mod mac;
 mod orecchio;
 mod output;
 mod personaggi;
@@ -198,6 +200,11 @@ fn apri() -> Result<()> {
         event_loop::{ControlFlow, EventLoopBuilder},
         window::WindowBuilder,
     };
+    #[cfg(target_os = "macos")]
+    if mac::out_of_place() {
+        mac::ask_to_move();
+        return Ok(());
+    }
     let url = demone::link(demone::assicura()?)?;
     let ev = EventLoopBuilder::<String>::with_user_event().build();
     let finestra = WindowBuilder::new()
@@ -206,9 +213,19 @@ fn apri() -> Result<()> {
         .with_min_inner_size(LogicalSize::new(760.0, 560.0))
         .with_window_icon(tao::window::Icon::from_rgba(include_bytes!("../risorse/icona64.rgba").to_vec(), 64, 64).ok())
         .build(&ev)?;
+    #[cfg(target_os = "macos")]
+    let _menu = mac::menu();
     let mut ctx = wry::WebContext::new(Some(app::dati().join("finestra")));
     let messaggi = ev.create_proxy();
-    let vista = wry::WebViewBuilder::new_with_web_context(&mut ctx)
+    let builder = wry::WebViewBuilder::new_with_web_context(&mut ctx);
+    // On macOS a page can save files only if the program says so. They go to the Downloads folder, which is then shown.
+    #[cfg(target_os = "macos")]
+    let builder = builder.with_download_started_handler(|_, _| true).with_download_completed_handler(|_, file, ok| {
+        if let (Some(f), true) = (file, ok) {
+            let _ = std::process::Command::new("/usr/bin/open").arg("-R").arg(f).spawn();
+        }
+    });
+    let vista = builder
         .with_url(&url)
         .with_background_color((240, 232, 216, 255))
         .with_ipc_handler(move |r| {

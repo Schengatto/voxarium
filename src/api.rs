@@ -1182,7 +1182,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             r["project"] = serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)?;
             Ok(r)
         }
-        "engine_card" => Ok(json!({"pace": &*app.pace.lock().unwrap(), "tools": crate::engine::ready_to_work(app), "ear": app.modello_orecchio().is_some(), "card": crate::engine::card().map(|(name, memory)| json!({"name": name, "memory": memory}))})),
+        "engine_card" => Ok(json!({"trains": !cfg!(target_os = "macos"), "pace": &*app.pace.lock().unwrap(), "tools": crate::engine::ready_to_work(app), "ear": app.modello_orecchio().is_some(), "card": crate::engine::card().map(|(name, memory)| json!({"name": name, "memory": memory}))})),
         "engine_start" => crate::engine::start(app, s(&c, "voce"), c["lines"].as_u64().unwrap_or(0) as usize, c["permission"] == true).map(|_| json!({})),
         "engine_stop" => {
             crate::engine::stop(app);
