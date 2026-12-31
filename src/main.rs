@@ -15,6 +15,7 @@ mod firewall;
 mod hardware;
 mod llama;
 mod mcp;
+mod memory;
 mod motore;
 mod network;
 mod orecchio;

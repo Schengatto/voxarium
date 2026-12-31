@@ -83,10 +83,14 @@ pub struct Impostazioni {
     pub model: String,
     /// Models that appeared in the list and the user has not seen yet.
     pub new_models: Vec<String>,
+    /// How long the graphics card rests after each recording, as a percentage of the time it worked. Zero: never.
+    pub rest: u32,
+    /// Above this temperature, in degrees Celsius, the work waits for the card to cool down. Zero: no limit.
+    pub hottest: u32,
 }
 impl Default for Impostazioni {
     fn default() -> Self {
-        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![] }
+        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![], rest: 0, hottest: 0 }
     }
 }
 
@@ -274,6 +278,9 @@ pub struct Vista {
     /// How much of `totale` one thing of the queue is worth: the takes of a line.
     #[serde(skip)]
     pub each: usize,
+    /// While the card rests: seconds left, and its temperature if it is known.
+    pub rest: f32,
+    pub heat: Option<u32>,
     /// Avanzamento del singolo audio, 0-1.
     pub parte: f32,
     /// Chi sta nascendo: id della riga, o numero della candidata.
@@ -311,6 +318,10 @@ fn without_colours(t: &str) -> String {
     out
 }
 
+/// The longest pause between two recordings, how much cooler the card must be to start again, and how long to wait for that.
+const LONGEST_REST: Duration = Duration::from_secs(60);
+const COOLER: u32 = 7;
+const HOTTEST_WAIT: Duration = Duration::from_secs(600);
 /// How long the engine may take to stop before it is closed.
 const STOP_WAIT: Duration = Duration::from_secs(8);
 
@@ -371,7 +382,10 @@ pub struct App {
     coda: Mutex<VecDeque<Compito>>,
     /// What each waiting or running job still has to make, in order: `line/project/id`, `tone/voice/language/tone`.
     work: Mutex<Vec<(u64, String)>>,
+    pub memory_lock: Mutex<()>,
     pub ban_lock: Mutex<()>,
+    /// The graphics card rests until then, if the user wants it to.
+    rest_until: Mutex<Option<Instant>>,
     sveglia: Condvar,
     ferma: AtomicBool,
     contatore: AtomicU64,
@@ -387,6 +401,8 @@ pub struct Pronta {
     pub voce: Option<Voce>,
     pub riferimento: PathBuf,
     pub guida: String,
+    /// What the line itself asks for, inside `guida`.
+    pub asked: String,
     pub detto: String,
     pub firma: String,
     pub lingua: String,
@@ -427,7 +443,9 @@ impl App {
             cambio: Condvar::new(),
             coda: Mutex::default(),
             work: Mutex::default(),
+            memory_lock: Mutex::default(),
             ban_lock: Mutex::default(),
+            rest_until: Mutex::default(),
             sveglia: Condvar::new(),
             ferma: AtomicBool::new(false),
             contatore: AtomicU64::new(1),
@@ -888,6 +906,10 @@ impl App {
         let modello = self.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
         self.can_say(&modello, &l.lingua)?;
         l.fedele &= modello.can.faithful;
+        self.cool();
+        if self.fermato() {
+            bail!(tr!("Interrotto.", "Stopped."));
+        }
         let mut slot = self.motore.lock().unwrap();
         if let Some(m) = slot.as_mut()
             && (m.child.try_wait()?.is_some() || m.chi != slot_key(&modello, &l.lingua))
@@ -910,6 +932,8 @@ impl App {
             .map_err(|_| anyhow!(tr!("Il motore si è chiuso.", "The engine closed.")))
             .and_then(|_| self.attendi(m, stima));
         self.vedi(|v| v.parte = 1.0);
+        let rest = self.impostazioni.lock().unwrap().rest;
+        *self.rest_until.lock().unwrap() = (rest > 0).then(|| Instant::now() + since.elapsed().mul_f32(rest as f32 / 100.0).min(LONGEST_REST));
         if r.is_ok() && let Ok(x) = audio::leggi(&l.uscita) && x.len() > audio::SR as usize {
             let each = since.elapsed().as_secs_f32() / (x.len() as f32 / audio::SR as f32);
             self.learn_pace(|p| &mut p.voice, each);
@@ -923,6 +947,35 @@ impl App {
             self.vedi(|v| v.pronto = false);
         }
         r
+    }
+
+    /// Waits, when the user chose to spare the graphics card: a pause after each recording, longer if the card is hot.
+    fn cool(&self) {
+        let limits = || { let i = self.impostazioni.lock().unwrap(); (i.rest, i.hottest) };
+        let (from, mut heat, mut read, mut hot) = (Instant::now(), None, None::<Instant>, false);
+        loop {
+            // Read again at every turn: the settings can change while it waits.
+            let (rest, hottest) = limits();
+            if rest == 0 && hottest == 0 || self.fermato() || self.workshop.stopping() {
+                break;
+            }
+            let left = if rest == 0 { Duration::ZERO } else { self.rest_until.lock().unwrap().map_or(Duration::ZERO, |t| t.saturating_duration_since(Instant::now())) };
+            if hottest > 0 && read.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+                (heat, read) = (crate::hardware::temperature(), Some(Instant::now()));
+                // It starts again only when it is clearly cooler, or it would stop at every line.
+                hot = heat.is_some_and(|h| h > if hot { hottest.saturating_sub(COOLER) } else { hottest });
+            }
+            if hot && from.elapsed() > HOTTEST_WAIT {
+                self.log(tr!("La scheda grafica resta calda: continuo lo stesso. Forse la soglia è troppo bassa, o la sta usando un altro programma.", "The graphics card stays hot: the work goes on anyway. The limit may be too low, or another program is using the card."));
+                break;
+            }
+            if left.is_zero() && !hot {
+                break;
+            }
+            self.vedi(|v| (v.fase, v.rest, v.heat) = ("riposo", left.as_secs_f32(), heat.filter(|_| hot)));
+            std::thread::sleep(Duration::from_millis(150));
+        }
+        self.vedi(|v| if v.fase == "riposo" { (v.fase, v.rest, v.heat) = ("", 0.0, None) });
     }
 
     pub fn trascrivi(&self, x: &[f32], lingua: &str) -> Result<String> {
@@ -1178,6 +1231,7 @@ impl App {
         let d = self.cartella_voce(voce)?.join("provini");
         let lingua = testo::lingua_valida(lingua);
         self.set_tone_tuning(voce, tono, Some(t.clone()))?;
+        self.settle(voce, tono)?;
         std::fs::create_dir_all(&d)?;
         std::fs::copy(raw, d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))?;
         self.registra_provino(voce, tono, &lingua, testo, (seme, t.adherence, t.steps), &t)?;
@@ -1282,7 +1336,7 @@ impl App {
             parts.as_array_mut().unwrap().push(json!(m));
         }
         let firma = impronta(&parts.to_string());
-        Pronta { voce: v, riferimento: rif, guida, detto, firma, phonemes: lingua == "en" && cx.model.as_deref().is_none_or(|m| m.starts_with("voxcpm2")), lingua, cfg, passi, tuning: t }
+        Pronta { voce: v, riferimento: rif, guida, asked: indicazione.trim().to_string(), detto, firma, phonemes: lingua == "en" && cx.model.as_deref().is_none_or(|m| m.starts_with("voxcpm2")), lingua, cfg, passi, tuning: t }
     }
     pub fn contesto(&self) -> Contesto {
         let model = Some(self.impostazioni.lock().unwrap().model.clone()).filter(|m| !m.is_empty() && m != FULL);
@@ -1538,6 +1592,7 @@ impl Pronta {
         Lavoro {
             testo: crate::phonetics::spoken(&self.detto, self.phonemes),
             guida: self.guida.clone(),
+            asked: self.asked.clone(),
             riferimento: Some(self.riferimento.clone()),
             riferimento_testo: self.voce.as_ref().map(|v| v.testo.clone()).unwrap_or_default(),
             fedele: self.tuning.faithful,

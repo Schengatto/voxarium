@@ -178,6 +178,24 @@ and press Enter. The same field is on the page of each voice.
 tone adherence and more polish, so they are slightly less theatrical and take slightly longer. The other tones do not change. **Undo** is right there, and
 **Banned takes** on the page of the voice lists them all, to listen again or to lift the ban. Up to 200 bans are kept for each voice.
 
+### Voices that remember
+
+A voice learns from its corrections, so that you do not have to repeat them. After **Sounds bad**, say what was wrong:
+
+| Reason | What changes from the next recordings on |
+|---|---|
+| Croaky or robotic | Those settings are avoided for that tone |
+| Too theatrical, too flat | More natural, or more expressive |
+| Too fast, too slow | Slower, or faster, also when the tone already asked for it |
+| Not like the voice | Closer to the sample, with less acting |
+| Wrong words | Nothing in the acting: use **Help the pronunciation** or the pronunciations |
+
+**What it learned**, on the page of the voice, lists the corrections. There you can add one, for one tone or for all, and write notes in your own words, such as "say the names of places calmly".
+Voxarium does not interpret the notes: the agents that direct the voice read them and follow those that fit. Agents add corrections too, when you correct them, and the list says so.
+
+Some rules keep the memory from doing harm: what is already recorded never changes; what a single line asks for counts more than the corrections; opposite corrections cancel out, and more than
+three of a kind do not push further; when you choose by ear a take for a tone, its earlier corrections are considered settled. The memory stays on your computer and is not part of the voices you share.
+
 ### Write the script elsewhere, or let an AI assistant write it
 
 **Export script** gives a text file. The lines at the top that start with `#` explain the format and list your voices and tones, so:
@@ -237,6 +255,16 @@ The README in the folder lists every option. An agent connected to Voxarium does
 This feature is experimental: its sound is still being judged, and the training has not been tried on a real NVIDIA card yet.
 
 An instant voice speaks one language, Italian for now, and has one tone, the neutral one of the voice it learned from.
+
+### Spare the graphics card
+
+Long jobs can keep the card hot for hours. In **Settings**, **Models**, **Let the graphics card breathe** has two controls, also useful together:
+
+- **Pauses between recordings**: short ones take half of the time the card has worked, long ones as much. The work takes one and a half times, or twice, as long.
+- **Wait when the card is too hot**: above the temperature you choose, the work waits until the card is 7 degrees cooler, for ten minutes at most. The temperature can be read on NVIDIA cards,
+  and on AMD ones on Linux.
+
+They hold for every recording and for the training of instant voices, and you can change them while the work goes on. The pauses come between one recording and the next, not inside one.
 
 ## Output tracks
 
@@ -303,6 +331,8 @@ page and `voxarium status` show the right address.
 | `try_variants` | Up to 6 readings of a short text with different settings, each one measured: pace, pitch, liveliness, right words. `from` starts from an earlier variant |
 | `keep_variant` | Makes a variant the model of a tone: its settings and its recording guide the new lines |
 | `export_variant` | Puts that very recording in the project |
+| `remember_correction` | Saves in the memory of a voice what the user corrected |
+| `forget_correction` | Removes a correction |
 | `reject_variant` | Discards a variant that sounds bad, and keeps the voice away from its settings |
 | `set_voice_settings` | Saves settings for a voice or one of its tones |
 | `export_instant_voice` | Copies an instant voice into a folder of an app, with the instructions to use it |

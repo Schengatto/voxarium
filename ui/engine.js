@@ -7,7 +7,7 @@ function engineTime(lines) {
   const voice = pace.voice ? near(pace.voice) : card ? (m > 11 ? [.3, 1] : [.6, 2]) : [3, 12], listen = !ear ? [0, 0] : pace.ear ? near(pace.ear) : [4, 15];
   const speed = pace.learn ? near(pace.learn) : card ? (m > 15 ? [3, 9] : m > 7 ? [1.5, 5] : [.7, 3]) : [.1, .3];
   /* A sentence lasts four seconds and a half on average; one in ten is read twice. */
-  const read = [0, 1].map(i => lines * 1.1 * (4.5 * voice[i] + listen[i])), learn = [steps / speed[1], steps / speed[0]];
+  const slower = 1 + (T.impostazioni?.rest || 0) / 100, read = [0, 1].map(i => lines * 1.1 * (4.5 * voice[i] * slower + listen[i])), learn = [steps / speed[1] * slower, steps / speed[0] * slower];
   return { read, learn, all: [read[0] + learn[0], read[1] + learn[1]], known: { read: !!pace.voice && (!ear || !!pace.ear), learn: !!pace.learn } };
 }
 function timeRange([a, b]) {
@@ -38,6 +38,7 @@ function engineProgress() {
     read: _(`La voce legge le frasi da cui imparare: ${n.done} di ${n.total}`, `The voice reads the sentences to learn from: ${n.done} of ${n.total}`),
     learn: _(`La voce istantanea impara: passo ${n.done} di ${n.total}`, `The instant voice is learning: step ${n.done} of ${n.total}`) }[n.phase] || _('Mi fermo…', 'Stopping…');
   return [el('ol', { class: 'stages' }, steps.map(([k, t], i) => el('li', { 'aria-current': i === at ? 'step' : null, class: i < at ? 'done' : null }, t))), el('progress', { max: 1, value: share, 'aria-label': what }),
+    S.fase === 'riposo' || n.heat ? el('p', { class: 'aiuto' }, restingLine(n.heat ? { heat: n.heat } : S)) : null,
     el('p', {}, what, left ? el('span', { class: 'aiuto' }, _(`, ancora circa ${longTime(left)}`, `, about ${longTime(left)} left`)) : null)];
 }
 /* Reads with the engine of this moment, through the very files an app would use. */

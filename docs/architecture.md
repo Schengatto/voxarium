@@ -42,6 +42,7 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/tuning.rs` | Shaping of a voice: tone, pace, room and the other effects |
 | `src/dictionary.rs` | Sounds of the words of every language: the ones included, the user's changes, the text file to edit |
 | `src/performance.rs` | How a line was said by the user, the controls that ask for the same, and how close each take is |
+| `src/memory.rs` | What each voice learned from its corrections, and how it changes the direction |
 | `src/output.rs` | Output profiles and encoders, notes in the files, check of a file |
 | `src/watermark.rs` | The mark inside the sound, and its detection |
 | `src/testo.rs` | Sentence splitting, Italian numbers, comparison with the transcription |

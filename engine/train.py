@@ -14,6 +14,7 @@ import math
 import os
 import random
 import signal
+import subprocess
 import sys
 import time
 import warnings
@@ -135,6 +136,53 @@ def halve(path):
     onnx.save(m, path)
 
 
+class Rest:
+    """Pauses that spare the card. DIR/rest holds two numbers: the pause as a percentage of the work, and the highest temperature (0: none)."""
+
+    def __init__(self, folder):
+        self.path, self.stop, self.since, self.read, self.hot = os.path.join(folder, "rest"), os.path.join(folder, "stop"), time.time(), 0, None
+
+    @staticmethod
+    def heat():
+        try:
+            if os.environ.get("VOXARIUM_TEMPERATURE"):
+                return int(open(os.environ["VOXARIUM_TEMPERATURE"]).read())
+            r = subprocess.run(["nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=10,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            return max(int(x) for x in r.stdout.split())
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+    def wait(self, seconds):
+        end = time.time() + seconds
+        while time.time() < end and not stopping and not os.path.exists(self.stop):
+            time.sleep(min(0.2, max(0.0, end - time.time())))
+
+    def turn(self):
+        """After each step: every two seconds of work, a pause."""
+        worked = time.time() - self.since
+        if worked < 2:
+            return
+        try:
+            share, top = (int(x) for x in open(self.path).read().split())
+        except (OSError, ValueError):
+            share, top = 0, 0
+        if share:
+            if torch.cuda.is_available():
+                torch.cuda.synchronize()
+            self.wait(worked * share / 100)
+        self.hot = None
+        if top and time.time() - self.read > 10:
+            began, h = time.time(), self.heat()
+            while h is not None and h > (top if self.hot is None else top - 7) and time.time() - began < 600 and not stopping and not os.path.exists(self.stop):
+                self.hot = h
+                say(hot=h)
+                self.wait(5)
+                h = self.heat()
+            self.read = time.time()
+        self.since = time.time()
+
+
 class Trainer:
     def __init__(self, a, symbols, device):
         self.a, self.device, self.step = a, device, 0
@@ -228,7 +276,7 @@ def main():
             load_base(a.base, t.g, t.d)
     say(phase="train", step=t.step, steps=a.steps, recordings=len(data.items), batch=a.batch)
     engine, mean, last, bad = os.path.join(a.out, "engine.onnx"), None, time.time(), 0
-    done = t.step
+    done, rest = t.step, Rest(a.out)
     while t.step < a.steps and not stopping:
         for batch in data.batches(a.batch):
             try:
@@ -246,6 +294,7 @@ def main():
                 if bad > 50:
                     raise SystemExit("The training does not converge.")
                 continue
+            rest.turn()
             mean = r if mean is None else {k: mean[k] * 0.97 + v * 0.03 for k, v in r.items()}
             now = time.time()
             if now - last > 1 or t.step == a.steps:
