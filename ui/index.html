@@ -400,7 +400,7 @@ function vVoce(){const v=T.voci.find(x=>x.nome===arg);if(!v){vista='voci';return
 
 /* ---------- parametri ---------- */
 function cursore(d,val,fatto){const f=d.formato||dec,o=el('output',{},f(+val)),i=el('input',{type:'range',min:d.min,max:d.max,step:d.passo,title:_('Doppio clic per il valore iniziale','Double-click to reset')});i.value=val;i.oninput=()=>{o.textContent=f(+i.value);fatto(+i.value)};i.ondblclick=()=>{i.value=d.base;i.oninput()};return el('label',{class:'cursore'},el('span',{},d.etichetta,o),i,d.aiuto?el('p',{class:'aiuto'},d.aiuto):null)}
-const motore=(o,f)=>[cursore({etichetta:_('Aderenza al tono','Tone adherence'),min:1,max:4,passo:.1,base:2,aiuto:_('Più alta recita di più, ma può suonare forzata.','Higher acts more, but can sound forced.')},o.adherence,v=>{o.adherence=v;f()}),cursore({etichetta:_('Rifinitura','Polish'),min:4,max:40,passo:1,base:10,aiuto:_('Più passi, suono più pulito e tempi più lunghi.','More steps, cleaner sound, longer waits.')},o.steps,v=>{o.steps=v;f()})];
+const motore=(o,f)=>[cursore({etichetta:_('Aderenza al tono','Tone adherence'),min:1,max:4,passo:.1,base:2,aiuto:_('Più alta recita di più, ma può suonare forzata.','Higher acts more, but can sound forced.')},o.adherence,v=>{o.adherence=v;f()}),cursore({etichetta:_('Rifinitura','Polish'),min:4,max:40,passo:1,base:10,aiuto:_('Sotto i 10 passi è più rapida ma meno precisa. Sopra ci mette di più, e nelle misure suona uguale.','Below 10 steps it is faster but less accurate. Above, it takes longer and measured the same.')},o.steps,v=>{o.steps=v;f()})];
 
 /* ---------- studio ---------- */
 function salva(){sporco=true;clearTimeout(timer);timer=setTimeout(prova(invia),450)}

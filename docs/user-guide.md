@@ -72,7 +72,7 @@ recording, so you hear it immediately and can always go back; auditions, Studio 
 |---|---|---|
 | Direction | free text | Added to every line of this voice, such as "slight smile, never in a hurry" |
 | Tone adherence | 1 to 5 | How closely to follow directions. High values can sound forced |
-| Polish | 4 to 50 steps | More steps give a cleaner sound and take longer |
+| Polish | 4 to 50 steps | Fewer than 10 steps are faster and less accurate. More take longer, and measured the same |
 | Maximum likeness to the sample | on or off | Also copies the way the sample speaks. Only for lines without a tone or direction |
 | Seed | number | The same number gives the same performance again |
 
@@ -264,8 +264,20 @@ Each output profile, in **Output**, says how much work goes into a recording. Th
 |---|---|
 | Draft | 4 steps, one take for each line, and the words are not checked |
 | Quick | 6 steps at most |
-| As the voice | The polish chosen for each voice and tone. This is the usual one |
-| Best | 24 steps at least |
+| As the voice | The polish chosen for each voice and tone. 10 steps, unless you changed it. This is the usual one |
+
+What fewer steps cost, measured with VoxCPM2 on ten recordings for each of two voices (a woman and a man), on a processor:
+
+| Steps | Time, against 10 steps | Words wrong | Likeness to the sample (0-1) | Overall sound (DNSMOS, 1-5) |
+|---|---|---|---|---|
+| 4 | 69-78% | 14.4% and 0.7% | 0.75 and 0.86 | 2.68 and 3.06 |
+| 6 | 79-85% | 3.8% and 0.0% | 0.84 and 0.89 | 3.12 and 3.19 |
+| 10 | 100% | 0.0% and 0.7% | 0.87 and 0.89 | 3.18 and 3.28 |
+| 18 | 133-144% | 0.0% and 0.0% | 0.87 and 0.88 | 3.17 and 3.29 |
+| 32 | 182-223% | 0.9% and 0.0% | 0.88 and 0.88 | 3.13 and 3.29 |
+
+So fewer steps save less time than one would think, because part of the work does not depend on them, and more than 10 steps gave nothing that could be measured. In the Studio, recording one take
+for each line instead of two saves much more: it halves the time, and costs only the choice between the two.
 
 The time shown is for a 30-second track, with the model already loaded. It is measured on your computer while it works; until a level has been used here it is worked out from the others, and
 says "about". **Compare here** records one sentence at every level with the same reading, so you hear the difference and get the real times. Recordings that exist do not change. Steps matter only

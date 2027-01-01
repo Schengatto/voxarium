@@ -49,7 +49,6 @@ pub enum Production {
     /// What each voice and tone is set to.
     #[default]
     Voice,
-    Best,
 }
 impl Production {
     pub fn parse(s: &str) -> Option<Self> {
@@ -61,7 +60,6 @@ impl Production {
             Self::Draft => own.min(4),
             Self::Quick => own.min(6),
             Self::Voice => own,
-            Self::Best => own.max(24),
         }
     }
 }

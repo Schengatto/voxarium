@@ -1335,7 +1335,7 @@ fn mcp_output(c: &Value) -> Result<Output> {
             .with_context(|| tr!("Frequenza non prevista. Valori: {}.", "Unsupported sample rate. Values: {}.", SAMPLE_RATES.map(|r| r.to_string()).join(", ")))?;
     }
     if let Some(p) = c["production"].as_str() {
-        o.production = Production::parse(p).context("Unknown production. Use draft, quick, voice or best.")?;
+        o.production = Production::parse(p).context("Unknown production. Use draft, quick or voice.")?;
     }
     let number = |k: &str, v: &mut f64| if let Some(n) = c[k].as_f64() { *v = n };
     number("lufs", &mut o.loudness);

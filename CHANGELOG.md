@@ -5,10 +5,12 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2027-01-01
+
 ### Added
 
-- **Production speed**, in each output profile: Draft, Quick, As the voice, Best. Every level shows how long a 30-second track takes on this computer, and what it does to the cleanliness of
-  the sound and the likeness to the voice. **Compare here** records the same sentence at every level with your voice, to choose by ear. For agents it is `production` in `generate_voices`.
+- **Production speed**, in each output profile: Draft, Quick, As the voice. Every level shows how long a 30-second track takes on this computer, and how clean the sound is, how
+  true to the voice and how many words are right, as measured with the real model. **Compare here** records the same sentence at every level with your voice, to choose by ear. For agents it is `production` in `generate_voices`.
 
 ### Changed
 
@@ -273,7 +275,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.10.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.11.0...main
+[1.11.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.11.0
 [1.10.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.10.0
 [1.9.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.9.1
 [1.9.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.9.0

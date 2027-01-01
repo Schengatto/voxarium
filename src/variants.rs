@@ -48,7 +48,7 @@ fn load(id: &str) -> Result<Variant> {
 pub fn ranges() -> Value {
     json!({
         "adherence": "1 to 5, default 2. How strongly the tone and direction are acted. Higher: more theatrical, but above 3 it can sound forced or croaky. Lower: more natural",
-        "quality": "4 to 50, default 10. Steps of the model: more is cleaner and slower",
+        "quality": "4 to 50, default 10. Steps of the model: 10 is full quality, fewer are faster and less accurate, more only take longer",
         "seed": "Whole number. The same seed and settings give the same reading; another seed gives another reading of the same line",
         "direction": "Acting direction in a few English words: pace, mood, manner. For example 'slow, tired, almost whispering'",
         "close_to_sample": "true or false. Continues from the sample: closest to it, but directions are ignored. Only with the full VoxCPM2",
