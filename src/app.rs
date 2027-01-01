@@ -119,9 +119,9 @@ pub struct Voce {
     /// Settings of single tones. A tone that is not here follows those of the voice.
     #[serde(default)]
     pub tones: BTreeMap<String, Tuning>,
-    /// Tones whose recording must not be the model for the new ones.
+    /// Tones whose recording is the model for the new ones, in place of the sample of the voice.
     #[serde(default)]
-    pub unguided: Vec<String>,
+    pub guided: Vec<String>,
     /// The names it had before. Agents that still use one of them reach this voice.
     #[serde(default)]
     pub former: Vec<String>,
@@ -1170,7 +1170,7 @@ impl App {
         scrivi(&d.join("riferimento.wav"), audio::wav(&x, audio::SR)?)?;
         scrivi_json(
             &d.join("voce.json"),
-            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new(), unguided: vec![], former: vec![] },
+            &Voce { nome: nome_valido(nome)?, testo: testo.into(), descrizione: descrizione.into(), segno: audio::segno(&x, PUNTI), colore, personaggio, lingua: testo::lingua_valida(lingua), tuning: Tuning::default(), tones: BTreeMap::new(), guided: vec![], former: vec![] },
         )?;
         if self.impostazioni.lock().unwrap().voce.is_empty() {
             let n = nome_valido(nome)?;
@@ -1292,12 +1292,13 @@ impl App {
             "segno": audio::segno(&y, 80), "quando": crate::ora_ms(), "seed": seme, "adherence": cfg, "steps": passi, "mark": format!("{:08x}", fastrand::u32(..))});
         scrivi_json(&d.join("indice.json"), &i)
     }
-    /// The recording of a tone is the model for what is said next in that tone: it takes the place of the plain sample of the voice, so that the
-    /// delivery the user chose is heard again and not only asked for in words. Same language only, and never for the neutral tone, which is the sample.
-    /// The auditions themselves always start from the sample: copies of copies would drift away from the voice.
-    pub fn follow_tone(&self, x: &mut Pronta, tono: &str) {
+    /// Where the user turned it on, or with `ask`, the recording of a tone takes the place of the plain sample of the voice as the model for what is
+    /// said next in that tone. Not otherwise: it was made by the model itself, and a copy of a copy drifts away from the voice. Measured on 16 lines
+    /// with a speaker recogniser, the likeness was 0.49 after the recordings of the tones and 0.63 after the sample.
+    /// Same language only, and never for the neutral tone, which is the sample.
+    pub fn follow_tone(&self, x: &mut Pronta, tono: &str, ask: bool) {
         let tono = tono.trim().to_lowercase();
-        let Some(v) = x.voce.as_mut().filter(|v| tono != "neutro" && !v.unguided.contains(&tono)) else { return };
+        let Some(v) = x.voce.as_mut().filter(|v| tono != "neutro" && (ask || v.guided.contains(&tono))) else { return };
         let k = impronta(&format!("{tono}/{}", x.lingua));
         let Ok(d) = self.cartella_voce(&v.nome) else { return };
         let (f, p) = (d.join("provini").join(format!("{k}.raw.wav")), &self.provini(&v.nome)[&k]);
@@ -1319,9 +1320,9 @@ impl App {
         if !self.toni().contains_key(&tono) {
             bail!(tr!("Questo tono non esiste.", "There is no such tone."));
         }
-        v.unguided.retain(|t| *t != tono);
-        if !on {
-            v.unguided.push(tono);
+        v.guided.retain(|t| *t != tono);
+        if on {
+            v.guided.push(tono);
         }
         scrivi_json(&self.cartella_voce(&v.nome)?.join("voce.json"), &v)?;
         self.cambiato();
@@ -1346,8 +1347,6 @@ impl App {
         std::fs::create_dir_all(&d)?;
         std::fs::copy(raw, d.join(format!("{}.raw.wav", impronta(&format!("{tono}/{lingua}")))))?;
         self.registra_provino(voce, tono, &lingua, testo, (seme, t.adherence, t.steps), &t)?;
-        // Chosen by ear, or by measure: this is how the tone must sound from now on.
-        self.guide_tone(voce, tono, true)?;
         self.cambiato();
         Ok(())
     }
@@ -1541,7 +1540,7 @@ impl App {
         let mut piano = Vec::new();
         for r in d.righe.iter().filter(|r| ids.contains(&r.id) && !r.testo.trim().is_empty() && self.wanted(&format!("line/{p}/{}", r.id))) {
             let mut x = self.prepara(&r.voce, &r.tono, &r.indicazione, &r.testo, &r.lingua, &o, &mut cx);
-            self.follow_tone(&mut x, &r.tono);
+            self.follow_tone(&mut x, &r.tono, false);
             if x.voce.is_none() {
                 bail!(tr!("Scegli una voce per la battuta «{}».", "Choose a voice for the line “{}”.", r.testo.chars().take(40).collect::<String>()));
             }

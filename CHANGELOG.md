@@ -7,6 +7,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **New lines sound more like the voice.** They always start from its sample. Until now they started from the recording of the tone, a copy made by the model, and the voice drifted away. On the page of
+  the voice, **Model for this tone** brings the recording back for one tone: the delivery repeats more closely, but the voice is less alike. It is off for every tone, also where it was on.
 - **The full VoxCPM2 records several lines at once**: up to eight, depending on the memory of the graphics card. On an RTX 5090 Laptop, a second of voice takes 0.8 seconds of work instead of 4.6, when the card works alone. It also uses
   numbers of half the size, where the card knows them, and so half the memory. Lines with a fixed seed, and those that continue from the sample, are still recorded one by one.
 - **Fewer recordings for the same quality.** In the Studio the number of takes is now automatic: one for each line, and another only if its words come out wrong, up to three. New projects start like

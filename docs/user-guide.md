@@ -95,8 +95,9 @@ In the page of a voice, every tone has a card:
      further; with **Stay close to the starting take** the next ones resemble it.
   4. **Touches to the sound**, below the takes, change pitch, colour, speed and place without recording again.
 
-The recording of a tone is the **model** for the new ones: whatever the voice says next in that tone, in the same language, follows its delivery and uses its
-settings. So record a tone again until you like it. To use only the settings, clear **Model for this tone** on its card.
+New lines in a tone use its settings and start from the sample of the voice, so that the voice stays alike. Its recording is there for you to listen to.
+Turn on **Model for this tone** to start from that recording instead: the delivery repeats more closely, but the voice is less alike, because the recording is itself
+a copy made by the model. It works for lines in the same language.
 
 A tone with its own settings says so on its card, and uses them in the Studio and for agents too. It no longer follows changes to the voice, until
 you press **Use the settings of the voice**.
@@ -356,7 +357,7 @@ page and `voxarium status` show the right address.
 | `check_pronunciation` | How to write ambiguous, rare or misread words so that they are said right, in Italian and English |
 | `get_voice` | Settings of a voice, tone by tone, with what each setting does |
 | `try_variants` | Up to 6 readings of a short text with different settings, each one measured: pace, pitch, liveliness, right words. `from` starts from an earlier variant |
-| `keep_variant` | Makes a variant the model of a tone: its settings and its recording guide the new lines |
+| `keep_variant` | Keeps a variant for a tone: the new lines use its settings |
 | `export_variant` | Puts that very recording in the project |
 | `remember_correction` | Saves in the memory of a voice what the user corrected |
 | `forget_correction` | Removes a correction |
@@ -384,7 +385,7 @@ page and `voxarium status` show the right address.
 | `loudness` | from the profile | In LUFS |
 | `overwrite` | `false` | Allows replacing files that Voxarium did not create |
 
-Every tone uses the settings and the recording you chose for it on the page of the voice; an agent changes them only by passing its own.
+Every tone uses the settings you chose for it on the page of the voice; an agent changes them only by passing its own.
 
 Repeating a request makes only the lines that the agent changed. Files that exist stay as they are even if you have since changed the voice, a tone, the model or the
 dictionary: they come back marked as `kept`, and the agent makes them again only with `regenerate`: true. New voices can be created only in the window.

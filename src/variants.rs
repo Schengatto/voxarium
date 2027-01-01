@@ -52,7 +52,7 @@ pub fn ranges() -> Value {
         "seed": "Whole number. The same seed and settings give the same reading; another seed gives another reading of the same line",
         "direction": "Acting direction in a few English words: pace, mood, manner. For example 'slow, tired, almost whispering'",
         "close_to_sample": "true or false. Continues from the sample: closest to it, but directions are ignored. Only with the full VoxCPM2",
-        "follow_tone": "true or false, default true. Starts from the recording kept for this tone, if there is one. Use false to look for a different way of doing the tone",
+        "follow_tone": "true or false. By default as the new lines of this tone, which start from the sample of the voice. With true it starts from the recording kept for this tone, if there is one: closer to that delivery, but less like the voice",
         "speed": "0.5 to 2, default 1", "pitch": "-8 to 8 semitones, default 0. Beyond 3 it sounds artificial", "volume": "-12 to 6 dB, default 0",
         "pauses": "0.3 to 2.5, default 1. Length of the silences inside the line",
         "warmth": "-10 to 10 dB, low frequencies", "presence": "-10 to 10 dB, clarity of the words", "brightness": "-10 to 10 dB, high frequencies",
@@ -144,7 +144,7 @@ pub fn attempt(app: &Arc<App>, c: &Value) -> Result<Value> {
     for a in asked {
         let mut a = a.as_object().cloned().context("Each variant is an object with the settings to change.")?;
         let direction = a.remove("direction").and_then(|d| d.as_str().map(str::to_string)).unwrap_or_else(|| or("direction", |v| &v.direction));
-        let follow_tone = a.remove("follow_tone").or_else(|| c.get("follow_tone").cloned()).and_then(|x| x.as_bool()).unwrap_or_else(|| from.as_ref().is_none_or(|f| f.follow_tone));
+        let follow_tone = a.remove("follow_tone").or_else(|| c.get("follow_tone").cloned()).and_then(|x| x.as_bool()).unwrap_or_else(|| from.as_ref().map_or_else(|| v.guided.contains(&tone), |f| f.follow_tone));
         let mut settings = merge(&base, &Value::Object(a))?;
         // Changing one thing of a variant must leave its reading as it is: the seed stays, unless another one is asked for.
         let seed = settings.seed.take().or_else(|| from.as_ref().filter(|_| !c["variants"].is_null()).map(|f| f.seed));
@@ -160,7 +160,7 @@ pub fn attempt(app: &Arc<App>, c: &Value) -> Result<Value> {
         cx.voci.insert(v.nome.clone(), Some(tuned));
         let mut x = app.prepara(&v.nome, &tone, &n.direction, &text, &language, &Opzioni::default(), &mut cx);
         if n.follow_tone {
-            app.follow_tone(&mut x, &tone);
+            app.follow_tone(&mut x, &tone, true);
         }
         x.allowed()?;
         let unclear = crate::phonetics::doubts(&text, &language);
@@ -231,7 +231,7 @@ fn forget(id: &str) {
     }
 }
 
-/// The variant becomes the way this voice does a tone: its settings, and its recording as the model for the next lines.
+/// The variant becomes the way this voice does a tone: its settings, and its recording as the example to listen to.
 pub fn keep(app: &App, c: &Value) -> Result<Value> {
     let v = load(c["variant"].as_str().unwrap_or(""))?;
     let tone = match c["tone"].as_str().unwrap_or("") { "" => v.tone.clone(), t => tone_of(app, t)? };
@@ -240,7 +240,7 @@ pub fn keep(app: &App, c: &Value) -> Result<Value> {
     t.direction = [t.direction.trim(), v.direction.trim()].iter().filter(|d| !d.is_empty()).copied().collect::<Vec<_>>().join(", ");
     app.keep_recording(&v.voice, &tone, &v.language, &v.text, &raw(&v.id), v.seed, t.checked())?;
     Ok(json!({"voice": v.voice, "tone": english(&tone), "settings": shown(app.voce(&v.voice)?.per_tono(&tone)),
-        "note": "Every new line of this voice in this tone now uses these settings, and follows this recording when it is in the same language. Files already generated stay as they are."}))
+        "note": "Every new line of this voice in this tone now uses these settings, and starts from the sample of the voice. To start from this recording instead, turn on 'recording_guides_new_lines' with set_voice_settings: the tone repeats more closely, but the voice is less alike. Files already generated stay as they are."}))
 }
 /// That very recording, in the format of the project.
 pub fn export(c: &Value, id: &str, to: &Path, out: &Output) -> Result<Value> {
@@ -291,7 +291,7 @@ pub fn describe(app: &App, name: &str) -> Result<Value> {
     let bans = app.bans(&v.nome);
     let tones: Map<String, Value> = app.toni().iter().map(|(t, d)| {
         let kept: Vec<Value> = samples.as_object().into_iter().flatten().filter(|(_, p)| p["tono"] == **t).map(|(_, p)| json!({"language": p["lingua"], "text": p["testo"], "seconds": p["durata"].as_f64().map(|s| (s * 10.0).round() / 10.0)})).collect();
-        let mut x = json!({"own_settings": v.tones.contains_key(t), "recorded": kept, "recording_guides_new_lines": t != "neutro" && !kept_empty(&samples, t) && !v.unguided.contains(t),
+        let mut x = json!({"own_settings": v.tones.contains_key(t), "recorded": kept, "recording_guides_new_lines": t != "neutro" && !kept_empty(&samples, t) && v.guided.contains(t),
             "rejected_takes": bans.iter().filter(|b| b.tone.eq_ignore_ascii_case(t)).count(), "direction": crate::access::plain(d.as_str().unwrap_or(""), 300)});
         if let Some(own) = v.tones.get(t) { x["settings"] = shown(own); }
         (english(t).to_string(), x)

@@ -40,6 +40,6 @@ function directionField(value, changed, max = 200) {
   show(); return box;
 }
 
-/* The recording of a tone is the model for the new ones, unless this is turned off. */
-const guideSwitch = (v, t) => { const c = el('input', { type: 'checkbox', checked: !v.unguided?.includes(t), onchange: prova(async () => { try { await api('guide_tone', { voce: v.nome, tono: t, on: c.checked }); T = await api('tutto') } catch (e) { c.checked = !c.checked; throw e } }) });
-  return el('label', { class: 'spunta guide', title: _('Le nuove battute in questo tono imitano questa registrazione, oltre a usarne i parametri', 'New lines in this tone follow this recording, besides using its settings') }, c, _('Modello per questo tono', 'Model for this tone')) };
+/* New lines start from the sample of the voice; from the recording of the tone only where this is on. */
+const guideSwitch = (v, t) => { const c = el('input', { type: 'checkbox', checked: !!v.guided?.includes(t), onchange: prova(async () => { try { await api('guide_tone', { voce: v.nome, tono: t, on: c.checked }); T = await api('tutto') } catch (e) { c.checked = !c.checked; throw e } }) });
+  return el('label', { class: 'spunta guide', title: _('Le nuove battute imitano questa registrazione invece del campione della voce: il tono si ripete più uguale, ma la voce somiglia meno', 'New lines follow this recording instead of the sample of the voice: the tone repeats more closely, but the voice is less alike') }, c, _('Modello per questo tono', 'Model for this tone')) };

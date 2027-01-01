@@ -1003,16 +1003,13 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let mut x = app.prepara(s(&c, "voce"), s(&c, "tono"), s(&c, "indicazione"), s(&c, "testo"), s(&c, "lingua"), &o, &mut cx);
             // While a tone is being shaped it must be free to change.
             if c["tuning"].is_null() {
-                app.follow_tone(&mut x, s(&c, "tono"));
+                app.follow_tone(&mut x, s(&c, "tono"), false);
             }
             // The director wants the next take close to one that exists: the recording in use, or a take of this session.
             match s(&c, "follow") {
                 "" => {}
                 "tone" => {
-                    if let Some(v) = &mut x.voce {
-                        v.unguided.clear();
-                    }
-                    app.follow_tone(&mut x, s(&c, "tono"));
+                    app.follow_tone(&mut x, s(&c, "tono"), true);
                 }
                 id => {
                     let f = dati().join("prove").join(format!("{}.raw.wav", nome_valido(id)?));
@@ -1410,7 +1407,7 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                 format!("line '{id}', \"{}\": {}", d["word"].as_str().unwrap_or(""), two.join(" or "))
             }));
         }
-        app.follow_tone(&mut x, &tono);
+        app.follow_tone(&mut x, &tono, false);
         if x.voce.is_none() {
             if app.voci().is_empty() {
                 bail!(tr!("Non c'è ancora nessuna voce salvata: aprire Voxarium e crearne una.", "There are no saved voices yet: open Voxarium and create one."));

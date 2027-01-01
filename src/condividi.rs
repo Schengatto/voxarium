@@ -33,7 +33,7 @@ pub fn esporta(app: &App, nomi: &[String]) -> Result<Vec<u8>> {
                 auditions.push(p);
             }
         }
-        voci.push(json!({"nome": v.nome, "testo": v.testo, "descrizione": v.descrizione, "lingua": v.lingua, "personaggio": v.personaggio, "tuning": v.tuning, "tones": v.tones, "unguided": v.unguided, "auditions": auditions, "file": file}));
+        voci.push(json!({"nome": v.nome, "testo": v.testo, "descrizione": v.descrizione, "lingua": v.lingua, "personaggio": v.personaggio, "tuning": v.tuning, "tones": v.tones, "guided": v.guided, "auditions": auditions, "file": file}));
     }
     z.start_file(INDICE, opz)?;
     z.write_all(serde_json::to_string_pretty(&json!({"formato": 1, "voci": voci}))?.as_bytes())?;
@@ -76,12 +76,12 @@ pub fn importa(app: &App, b: &[u8]) -> Result<Value> {
                 auditions.push((said("tono"), said("lingua"), said("testo"), y, (p["seed"].as_u64().unwrap_or(1), p["adherence"].as_f64().unwrap_or(2.0) as f32, p["steps"].as_u64().unwrap_or(10) as usize)));
             }
         }
-        let unguided: Vec<String> = serde_json::from_value(v["unguided"].clone()).unwrap_or_default();
+        let guided: Vec<String> = serde_json::from_value(v["guided"].clone()).unwrap_or_default();
         nuove.push((nome, x, t("testo", 2000), t("descrizione", 1000), t("lingua", 5), v["personaggio"].as_u64().filter(|n| crate::personaggi::esiste(*n)).unwrap_or(0) as u8, serde_json::from_value::<crate::tuning::Tuning>(v["tuning"].clone()).unwrap_or_default().checked(),
-            serde_json::from_value::<std::collections::BTreeMap<String, crate::tuning::Tuning>>(v["tones"].clone()).unwrap_or_default(), auditions, unguided));
+            serde_json::from_value::<std::collections::BTreeMap<String, crate::tuning::Tuning>>(v["tones"].clone()).unwrap_or_default(), auditions, guided));
     }
     let (mut aggiunte, mut presenti) = (Vec::new(), Vec::new());
-    for (nome, x, testo, descrizione, lingua, personaggio, tuning, tones, auditions, unguided) in nuove {
+    for (nome, x, testo, descrizione, lingua, personaggio, tuning, tones, auditions, guided) in nuove {
         let uguale = |v: &Voce| v.testo == testo && v.descrizione == descrizione && v.nome.starts_with(&nome);
         if app.voci().iter().any(uguale) {
             presenti.push(nome);
@@ -100,8 +100,8 @@ pub fn importa(app: &App, b: &[u8]) -> Result<Value> {
                 app.add_audition(&libero, &tono, &lingua, &testo, &y, used)?;
             }
         }
-        for t in unguided {
-            let _ = app.guide_tone(&libero, &t, false);
+        for t in guided {
+            let _ = app.guide_tone(&libero, &t, true);
         }
         aggiunte.push(libero);
     }
