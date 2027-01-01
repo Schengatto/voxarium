@@ -1531,7 +1531,7 @@ impl Files {
     }
 }
 impl crate::crew::Script for Files {
-    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(crate::motore::Lavoro, String)>> {
+    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(crate::motore::Lavoro, String, String)>> {
         let (id, tone, x, _, firma, nota) = &self.plan[line];
         if !app.wanted(&format!("agent/{id}")) {
             return Ok(None);
@@ -1561,7 +1561,7 @@ impl crate::crew::Script for Files {
         if self.steps.is_none() {
             l.passi = self.output.production.steps(l.passi);
         }
-        Ok(Some((l, x.lingua.clone())))
+        Ok(Some((l, x.lingua.clone(), x.detto.clone())))
     }
     fn recorded(&mut self, _: &App, line: usize, _: usize, file: &std::path::Path) -> Result<()> {
         let x = audio::leggi(file)?;

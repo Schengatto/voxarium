@@ -16,8 +16,8 @@ const WAITING: usize = 6;
 pub const MOST: usize = 3;
 
 pub trait Script {
-    /// The next recording, and its language. None: nobody wants the line any more, or there is nothing to do.
-    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(Lavoro, String)>>;
+    /// The next recording, its language, and the words it has to say. None: nobody wants the line any more, or there is nothing to do.
+    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(Lavoro, String, String)>>;
     fn recorded(&mut self, app: &App, line: usize, attempt: usize, file: &std::path::Path) -> Result<()>;
     /// What was heard in a take. Returns whether its words are right.
     fn heard(&mut self, app: &App, line: usize, attempt: usize, words: &str) -> Result<bool>;
@@ -77,7 +77,7 @@ impl App {
                 std::thread::sleep(Duration::from_millis(60));
                 continue;
             };
-            let Some((l, language)) = s.job(self, line, attempt)? else {
+            let Some((l, language, said)) = s.job(self, line, attempt)? else {
                 left[line] -= 1;
                 continue;
             };
@@ -90,7 +90,7 @@ impl App {
             if check {
                 waiting.push((line, attempt, match fake_ear() {
                     Some(wait) => pretend(wait, &text, attempt),
-                    None => self.listen(&x, &language)?,
+                    None => self.listen(&x, &language, Some(said))?,
                 }));
             } else {
                 left[line] -= 1;

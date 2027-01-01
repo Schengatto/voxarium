@@ -9,7 +9,9 @@ use tokenizers::Tokenizer;
 const R: usize = 16_000;
 const FFT: usize = 400;
 const PASSO: usize = 160;
-const SHORTEST: usize = 1000;
+/// Measured on 44 lines: 7 s each instead of 23, with 12 good or doubtful lines rejected instead of 7. Below 10 seconds it starts repeating itself.
+pub const SHORTEST: usize = 1000;
+pub const FULL: usize = 3000;
 
 pub struct Orecchio {
     m: Whisper,

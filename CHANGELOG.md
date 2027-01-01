@@ -9,8 +9,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 - **Fewer recordings for the same quality.** In the Studio the number of takes is now automatic: one for each line, and another only if its words come out wrong, up to three. New projects start like
   this; the ones you have keep their number, and you can still ask for more takes to choose from.
-- **The word check no longer holds up the graphics card**: it listens to a take while the next one is being recorded, also for agents. It listens only as long as the line lasts, instead of 30
-  seconds every time.
+- **The word check no longer holds up the graphics card**: it listens to a take while the next one is being recorded, also for agents. It listens to ten
+  seconds instead of thirty, and to all thirty only to confirm that a take is wrong.
 - A difference in spelling, such as "se n'è" for "se ne è", no longer counts as a wrong word.
 
 ### Fixed

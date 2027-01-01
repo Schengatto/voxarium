@@ -988,7 +988,7 @@ impl App {
         if finto() {
             return Ok(String::new());
         }
-        let rx = self.listen(x, lingua)?;
+        let rx = self.listen(x, lingua, None)?;
         self.vedi(|v| v.fase = "ascolto");
         loop {
             match rx.recv_timeout(Duration::from_millis(100)) {
@@ -1004,7 +1004,8 @@ impl App {
         }
     }
     /// Listens on the processor, in a thread: it takes seconds and cannot be interrupted, so nobody has to wait for it. The answer has the seconds it took.
-    pub fn listen(&self, x: &[f32], lingua: &str) -> Result<mpsc::Receiver<Result<(String, f32)>>> {
+    /// With the words that were to be said it listens to a short stretch, and only if they seem wrong to the full one: on short lines the quick listening makes more mistakes.
+    pub fn listen(&self, x: &[f32], lingua: &str, said: Option<String>) -> Result<mpsc::Receiver<Result<(String, f32)>>> {
         let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
         let (ear, x, lingua, (tx, rx)) = (self.orecchio.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
         std::thread::spawn(move || {
@@ -1014,7 +1015,22 @@ impl App {
                     *o = Some(Orecchio::apri(&d)?);
                 }
                 let since = Instant::now();
-                Ok((o.as_mut().unwrap().trascrivi(&x, audio::SR, &lingua)?, since.elapsed().as_secs_f32()))
+                let o = o.as_mut().unwrap();
+                let Some(said) = &said else {
+                    o.shortest = crate::orecchio::FULL;
+                    return Ok((o.trascrivi(&x, audio::SR, &lingua)?, since.elapsed().as_secs_f32()));
+                };
+                o.shortest = crate::orecchio::SHORTEST;
+                let mut words = o.trascrivi(&x, audio::SR, &lingua)?;
+                let wrong = testo::errore(said, &words, &lingua);
+                if !crate::crew::right(wrong, said) {
+                    o.shortest = crate::orecchio::FULL;
+                    let again = o.trascrivi(&x, audio::SR, &lingua)?;
+                    if testo::errore(said, &again, &lingua) <= wrong {
+                        words = again;
+                    }
+                }
+                Ok((words, since.elapsed().as_secs_f32()))
             };
             let _ = tx.send(hear());
         });
@@ -1618,7 +1634,7 @@ struct Lines<'a> {
     making: Option<Take>,
 }
 impl crate::crew::Script for Lines<'_> {
-    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(Lavoro, String)>> {
+    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(Lavoro, String, String)>> {
         let (id, tone, x) = &self.plan[line];
         if !app.wanted(&format!("line/{}/{id}", self.project)) {
             return Ok(None);
@@ -1635,7 +1651,7 @@ impl crate::crew::Script for Lines<'_> {
         let t = Take { file: file.clone(), firma: x.firma.clone(), seme: l.seme, cfg: l.cfg, passi: l.passi, durata: 0.0, segno: audio::segno(&[], 64), errore: None, sentito: String::new(), attuale: true };
         self.takes[line].push(file);
         self.making = Some(t);
-        Ok(Some((l, x.lingua.clone())))
+        Ok(Some((l, x.lingua.clone(), x.detto.clone())))
     }
     fn recorded(&mut self, app: &App, line: usize, _: usize, file: &Path) -> Result<()> {
         let a = audio::rifila(&audio::leggi(file)?);
