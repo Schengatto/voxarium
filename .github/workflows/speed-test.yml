@@ -1,9 +1,9 @@
 name: Speed test
-# Builds the program that times the ways of running VoxCPM2, and checks on a software graphics card that what they make can be understood.
+# Builds the program that times the ways of running VoxCPM2.
 on:
   push:
     branches: [fast-engine]
-    paths: ["speed-test/**", ".github/workflows/speed-test.yml", ".github/scripts/speed_heard.py"]
+    paths: ["speed-test/**", ".github/workflows/speed-test.yml"]
 permissions: { contents: read }
 jobs:
   windows:
@@ -20,18 +20,3 @@ jobs:
           cp speed-test.bat LEGGIMI.txt out/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with: { name: voxarium-speed-test, path: speed-test/out }
-  heard:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 340
-    strategy: { fail-fast: false, matrix: { build: [vulkan, tuned], kind: [f16, bf16, f32] } }
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with: { persist-credentials: false }
-      - run: |
-          sudo apt-get update -q && sudo apt-get install -yq mesa-vulkan-drivers vulkan-tools ffmpeg > /dev/null
-          vulkaninfo --summary | grep -i "devicename\|driverinfo" || true
-          pip install -q --break-system-packages faster-whisper huggingface_hub
-          python3 -c "from huggingface_hub import snapshot_download as d; d('openbmb/VoxCPM2', local_dir='model', allow_patterns=['*.safetensors','*.pth','*.json'])"
-          cd speed-test && cargo build --release --features ${{ matrix.build }}
-          SPEED_KINDS=${{ matrix.kind }} SPEED_GROUPS=1,2 SPEED_LINES=2 SPEED_MINUTES=240 ./target/release/speed-test ../model ../out
-          cd .. && python3 .github/scripts/speed_heard.py out

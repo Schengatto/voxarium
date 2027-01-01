@@ -9,6 +9,7 @@ use tokenizers::Tokenizer;
 const R: usize = 16_000;
 const FFT: usize = 400;
 const PASSO: usize = 160;
+const SHORTEST: usize = 1000;
 
 pub struct Orecchio {
     m: Whisper,
@@ -17,6 +18,9 @@ pub struct Orecchio {
     inizio: Vec<u32>,
     fine: u32,
     vietati: Vec<u32>,
+    /// The shortest stretch to listen to, in hundredths of a second. The model was made for 30 seconds, and a short line filled up with
+    /// silence to that length costs as much as a long one.
+    pub shortest: usize,
 }
 
 /// Banco di filtri mel "slaney", lo stesso usato da OpenAI.
@@ -75,7 +79,7 @@ impl Orecchio {
         let id = |t: &str| tok.token_to_id(t).with_context(|| format!("token {t} assente"));
         let inizio = ["<|startoftranscript|>", "<|transcribe|>", "<|notimestamps|>"].map(id).into_iter().collect::<Result<_>>()?;
         let fine = id("<|endoftext|>")?;
-        Ok(Self { filtri: filtri_mel(cfg.num_mel_bins), vietati: cfg.suppress_tokens.clone(), m: Whisper::load(&vb, cfg)?, tok, inizio, fine })
+        Ok(Self { filtri: filtri_mel(cfg.num_mel_bins), vietati: cfg.suppress_tokens.clone(), m: Whisper::load(&vb, cfg)?, tok, inizio, fine, shortest: SHORTEST })
     }
 
     pub fn trascrivi(&mut self, audio: &[f32], sr: u32, lingua: &str) -> Result<String> {
@@ -89,7 +93,10 @@ impl Orecchio {
         let x = crate::audio::ricampiona(audio, sr, R as u32)?;
         let frame = self.m.config.max_source_positions * 2;
         let mut out = Vec::new();
-        for pezzo in x.chunks(frame * PASSO) {
+        let most = frame;
+        for pezzo in x.chunks(most * PASSO) {
+            // A second and a half of silence at the end, and an even number of frames.
+            let frame = (pezzo.len() / PASSO + 150).max(self.shortest).next_multiple_of(2).min(most);
             let mel = Tensor::from_vec(log_mel(pezzo, &self.filtri, frame), (1, self.filtri.len(), frame), &Device::Cpu)?;
             self.m.reset_kv_cache();
             let enc = self.m.encoder.forward(&mel, true)?;
@@ -132,6 +139,7 @@ mod prove {
         let rif: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(d.join("atteso.json")).unwrap()).unwrap();
         let (x, sr) = voxcpm_rs::audio::load_audio(d.join("audio.wav")).unwrap();
         let mut o = Orecchio::apri(d).unwrap();
+        o.shortest = usize::MAX / 2;
         let m = log_mel(&x, &o.filtri, o.m.config.max_source_positions * 2);
         let atteso: Vec<f32> = serde_json::from_value(rif["mel"].clone()).unwrap();
         let diff = m.iter().zip(&atteso).fold(0f32, |a, (x, y)| a.max((x - y).abs()));
@@ -141,5 +149,29 @@ mod prove {
         let n = miei.len().min(ids.len());
         assert!(n > 8);
         assert_eq!(miei[..n], ids[..n]);
+    }
+    /// What the check hears, and how long it takes, when it listens to less than 30 seconds (VOXARIUM_EAR: the model, VOXARIUM_EAR_LINES: recordings named NN.wav with NN.txt).
+    #[test]
+    fn short_windows() {
+        let (Ok(m), Ok(d)) = (std::env::var("VOXARIUM_EAR"), std::env::var("VOXARIUM_EAR_LINES")) else { return };
+        let mut o = Orecchio::apri(Path::new(&m)).unwrap();
+        let mut f: Vec<_> = std::fs::read_dir(d).unwrap().filter_map(|e| Some(e.ok()?.path())).filter(|p| p.extension().is_some_and(|e| e == "wav")).collect();
+        f.sort();
+        for w in [3000, 1500, 1000, 700, 500] {
+            o.shortest = w;
+            let (since, mut wrong, mut total) = (std::time::Instant::now(), 0, 0.0);
+            for p in &f {
+                let text = std::fs::read_to_string(p.with_extension("txt")).unwrap();
+                let (x, sr) = voxcpm_rs::audio::load_audio(p).unwrap();
+                let heard = o.trascrivi(&x, sr, "it").unwrap();
+                let e = crate::testo::errore(&text, &heard, "it");
+                total += e;
+                if !crate::crew::right(e, &text) {
+                    wrong += 1;
+                    println!("  {w}: {e:.2} {} | {heard}", text.trim());
+                }
+            }
+            println!("WINDOW {:.0} s: {:.2} s a line, {wrong} of {} rejected, mean error {:.3}", w as f32 / 100.0, since.elapsed().as_secs_f32() / f.len() as f32, f.len(), total / f.len() as f32);
+        }
     }
 }

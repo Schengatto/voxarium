@@ -148,8 +148,8 @@ function composer() {
 const onStage = () => { const n = [...new Set(P.righe.map(r => r.voce))].filter(Boolean); return n.length ? el('p', { class: 'speaking' }, _('In scena: ', 'On stage: '), n.flatMap((x, i) => [i ? ', ' : '', el('b', { style: `--v:${inchiostro(x)}` }, bello(x))])) : null };
 /* How many takes each line gets, chosen before recording. */
 function takesPicker() {
-  const n = scelta(Array.from({ length: 8 }, (x, i) => [i + 1, i + 1]), P.opzioni.take, { class: 'breve', id: 'nTakes', onchange: () => { P.opzioni.take = +n.value; salva(); conta() } });
-  return el('label', { class: 'howmany' }, _('Versioni per battuta', 'Takes per line'), n);
+  const n = scelta([[0, _('Automatiche', 'Automatic')], ...Array.from({ length: 8 }, (x, i) => [i + 1, i + 1])], P.opzioni.take, { class: 'breve', id: 'nTakes', onchange: () => { P.opzioni.take = +n.value; salva(); conta() } });
+  return el('label', { class: 'howmany' }, _('Versioni per battuta', 'Takes per line'), n, el('small', { class: 'aiuto' }, P.opzioni.take ? '' : _('una, e un’altra solo se le parole non tornano', 'one, and another only if the words come out wrong')));
 }
 
 function projectPage() {

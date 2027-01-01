@@ -202,19 +202,20 @@ pub struct Opzioni {
     /// Vuote: valgono quelle della voce.
     pub adherence: Option<f32>,
     pub steps: Option<usize>,
+    /// How many takes for each line. Zero: one, and another only if its words come out wrong.
     pub take: usize,
     pub verifica: bool,
 }
 impl Default for Opzioni {
     fn default() -> Self {
-        Self { adherence: None, steps: None, take: 2, verifica: true }
+        Self { adherence: None, steps: None, take: 0, verifica: true }
     }
 }
 impl Opzioni {
     pub fn limita(mut self) -> Self {
         self.adherence = self.adherence.filter(|v| v.is_finite()).map(|v| v.clamp(1.0, 5.0));
         self.steps = self.steps.map(|v| v.clamp(4, 50));
-        self.take = self.take.clamp(1, 8);
+        self.take = self.take.min(8);
         self
     }
 }
@@ -987,21 +988,8 @@ impl App {
         if finto() {
             return Ok(String::new());
         }
-        let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
+        let rx = self.listen(x, lingua)?;
         self.vedi(|v| v.fase = "ascolto");
-        // It works on the processor for several seconds and cannot be interrupted: who presses Stop does not wait for it.
-        let (ear, x, lingua, (tx, rx)) = (self.orecchio.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
-        std::thread::spawn(move || {
-            let mut o = ear.lock().unwrap_or_else(|e| e.into_inner());
-            let mut hear = || -> Result<(String, f32)> {
-                if o.is_none() {
-                    *o = Some(Orecchio::apri(&d)?);
-                }
-                let since = Instant::now();
-                Ok((o.as_mut().unwrap().trascrivi(&x, audio::SR, &lingua)?, since.elapsed().as_secs_f32()))
-            };
-            let _ = tx.send(hear());
-        });
         loop {
             match rx.recv_timeout(Duration::from_millis(100)) {
                 Ok(r) => {
@@ -1014,6 +1002,23 @@ impl App {
                 Err(_) => bail!(tr!("Il controllo delle parole si è interrotto.", "The word check stopped.")),
             }
         }
+    }
+    /// Listens on the processor, in a thread: it takes seconds and cannot be interrupted, so nobody has to wait for it. The answer has the seconds it took.
+    pub fn listen(&self, x: &[f32], lingua: &str) -> Result<mpsc::Receiver<Result<(String, f32)>>> {
+        let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
+        let (ear, x, lingua, (tx, rx)) = (self.orecchio.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
+        std::thread::spawn(move || {
+            let mut o = ear.lock().unwrap_or_else(|e| e.into_inner());
+            let mut hear = || -> Result<(String, f32)> {
+                if o.is_none() {
+                    *o = Some(Orecchio::apri(&d)?);
+                }
+                let since = Instant::now();
+                Ok((o.as_mut().unwrap().trascrivi(&x, audio::SR, &lingua)?, since.elapsed().as_secs_f32()))
+            };
+            let _ = tx.send(hear());
+        });
+        Ok(rx)
     }
     /// Keeps a measure of this computer, giving more weight to the last ones. On disk only when it really changes.
     pub fn learn_pace(&self, which: impl Fn(&mut Pace) -> &mut f32, value: f32) {
@@ -1442,90 +1447,11 @@ impl App {
             x.allowed()?;
             piano.push((r.id.clone(), r.tono.clone(), x));
         }
-        self.vedi(|v| (v.totale, v.each) = (piano.len() * o.take, o.take));
-        let mut nuovi = Vec::new();
-        for (id, tone, x) in &piano {
-            if !self.wanted(&format!("line/{p}/{id}")) {
-                continue;
-            }
-            for k in 0..o.take {
-                if self.fermato() {
-                    return Ok(());
-                }
-                self.vedi(|v| v.ora = id.clone());
-                let file = format!("{id}_{:06x}.wav", fastrand::u32(..1 << 24));
-                let f = self.cartella_progetto(p)?.join("take").join(&file);
-                let mut l = x.lavoro(&f, k as u64);
-                if let Some(v) = &x.voce {
-                    self.avoid_bans(&v.nome, tone, false, &mut l);
-                }
-                if o.steps.is_none() {
-                    l.passi = production.steps(l.passi);
-                }
-                let (seme, cfg, passi) = (l.seme, l.cfg, l.passi);
-                self.recita(l)?;
-                let a = audio::rifila(&audio::leggi(&f)?);
-                let t = Take {
-                    file: file.clone(),
-                    firma: x.firma.clone(),
-                    seme,
-                    cfg,
-                    passi,
-                    durata: a.len() as f32 / audio::SR as f32,
-                    segno: audio::segno(&a, 64),
-                    errore: None,
-                    sentito: String::new(),
-                    attuale: true,
-                };
-                self.modifica(p, |d| {
-                    if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {
-                        let valido = r.scelto.as_ref().and_then(|s| r.takes.iter().find(|t| t.file == *s)).is_some_and(|t| t.firma == x.firma);
-                        if !valido {
-                            (r.scelto, r.manuale) = (Some(file.clone()), false);
-                        }
-                        r.takes.push(t);
-                    }
-                    Ok(())
-                })?;
-                nuovi.push((id, file, x));
-                self.vedi(|v| v.fatto += 1);
-                self.cambiato();
-            }
-            self.made(&format!("line/{p}/{id}"));
-        }
-        if !o.verifica || self.modello_orecchio().is_none() {
-            return Ok(());
-        }
-        self.vedi(|v| (v.fatto, v.ora) = (0, String::new()));
-        for (id, file, x) in nuovi {
-            if self.fermato() {
-                return Ok(());
-            }
-            // A take deleted while the others were being recorded has nothing left to check.
-            let f = self.cartella_progetto(p)?.join("take").join(&file);
-            if !f.exists() {
-                continue;
-            }
-            let a = audio::leggi(&f)?;
-            let sentito = self.trascrivi(&a, &x.lingua).context(tr!("Gli audio sono pronti, ma il controllo delle parole non è riuscito", "The audio is ready, but the word check failed"))?;
-            let err = testo::errore(&x.detto, &sentito, &x.lingua);
-            self.modifica(p, |d| {
-                if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {
-                    if let Some(t) = r.takes.iter_mut().find(|t| t.file == file) {
-                        (t.errore, t.sentito) = (Some(err), sentito);
-                    }
-                    if !r.manuale {
-                        let migliore = r.takes.iter().filter(|t| t.firma == x.firma && t.errore.is_some());
-                        if let Some(t) = migliore.min_by(|a, b| a.errore.unwrap().total_cmp(&b.errore.unwrap())) {
-                            r.scelto = Some(t.file.clone());
-                        }
-                    }
-                }
-                Ok(())
-            })?;
-            self.vedi(|v| v.fatto += 1);
-            self.cambiato();
-        }
+        self.vedi(|v| (v.totale, v.each) = (piano.len() * o.take.max(1), o.take.max(1)));
+        let (first, most) = if o.take == 0 { (1, crate::crew::MOST) } else { (o.take, o.take) };
+        let n = piano.len();
+        let mut s = Lines { project: p, steps: o.steps, production, takes: vec![Vec::new(); n], making: None, plan: piano };
+        self.perform(&mut s, n, first, most, o.verifica)?;
         Ok(())
     }
 
@@ -1678,5 +1604,79 @@ mod log_tests {
         assert_eq!(level("CUDA out of memory."), "error");
         assert_eq!(level("WARN: slow shader"), "warn");
         assert_eq!(without_colours("\u{1b}[31mred\u{1b}[0m text\r"), "red text");
+    }
+}
+
+/// The lines of a project, as they are recorded.
+struct Lines<'a> {
+    project: &'a str,
+    steps: Option<usize>,
+    production: Production,
+    plan: Vec<(String, String, Pronta)>,
+    /// The file of each take, by line.
+    takes: Vec<Vec<String>>,
+    making: Option<Take>,
+}
+impl crate::crew::Script for Lines<'_> {
+    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(Lavoro, String)>> {
+        let (id, tone, x) = &self.plan[line];
+        if !app.wanted(&format!("line/{}/{id}", self.project)) {
+            return Ok(None);
+        }
+        app.vedi(|v| v.ora = id.clone());
+        let file = format!("{id}_{:06x}.wav", fastrand::u32(..1 << 24));
+        let mut l = x.lavoro(&app.cartella_progetto(self.project)?.join("take").join(&file), attempt as u64);
+        if let Some(v) = &x.voce {
+            app.avoid_bans(&v.nome, tone, false, &mut l);
+        }
+        if self.steps.is_none() {
+            l.passi = self.production.steps(l.passi);
+        }
+        let t = Take { file: file.clone(), firma: x.firma.clone(), seme: l.seme, cfg: l.cfg, passi: l.passi, durata: 0.0, segno: audio::segno(&[], 64), errore: None, sentito: String::new(), attuale: true };
+        self.takes[line].push(file);
+        self.making = Some(t);
+        Ok(Some((l, x.lingua.clone())))
+    }
+    fn recorded(&mut self, app: &App, line: usize, _: usize, file: &Path) -> Result<()> {
+        let a = audio::rifila(&audio::leggi(file)?);
+        let t = Take { durata: a.len() as f32 / audio::SR as f32, segno: audio::segno(&a, 64), ..self.making.take().unwrap() };
+        let (id, _, x) = &self.plan[line];
+        app.modifica(self.project, |d| {
+            if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {
+                let valido = r.scelto.as_ref().and_then(|s| r.takes.iter().find(|t| t.file == *s)).is_some_and(|t| t.firma == x.firma);
+                if !valido {
+                    (r.scelto, r.manuale) = (Some(t.file.clone()), false);
+                }
+                r.takes.push(t);
+            }
+            Ok(())
+        })?;
+        app.cambiato();
+        Ok(())
+    }
+    fn heard(&mut self, app: &App, line: usize, attempt: usize, words: &str) -> Result<bool> {
+        let (id, _, x) = &self.plan[line];
+        let (file, err) = (&self.takes[line][attempt], testo::errore(&x.detto, words, &x.lingua));
+        app.modifica(self.project, |d| {
+            if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {
+                // A take deleted in the meantime has nothing left to note.
+                if let Some(t) = r.takes.iter_mut().find(|t| t.file == *file) {
+                    (t.errore, t.sentito) = (Some(err), words.to_string());
+                }
+                if !r.manuale {
+                    let migliore = r.takes.iter().filter(|t| t.firma == x.firma && t.errore.is_some());
+                    if let Some(t) = migliore.min_by(|a, b| a.errore.unwrap().total_cmp(&b.errore.unwrap())) {
+                        r.scelto = Some(t.file.clone());
+                    }
+                }
+            }
+            Ok(())
+        })?;
+        app.cambiato();
+        Ok(crate::crew::right(err, &x.detto))
+    }
+    fn finished(&mut self, app: &App, line: usize) -> Result<()> {
+        app.made(&format!("line/{}/{}", self.project, self.plan[line].0));
+        Ok(())
     }
 }

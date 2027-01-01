@@ -8,6 +8,7 @@ mod bans;
 mod catalog;
 mod clean;
 mod condividi;
+mod crew;
 mod demone;
 mod dictionary;
 mod engine;

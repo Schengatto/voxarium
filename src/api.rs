@@ -1468,92 +1468,10 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let id = app.accoda_per(titolo, keys, move |app| {
         app.vedi(|v| v.totale = piano.iter().filter(|p| app.wanted(&format!("agent/{}", p.0))).count());
         let mio = app.corrente();
-        let mut indice_nuovo = vecchio;
-        for (id, tone, mut x, f, firma, mut nota) in piano {
-            if app.fermato() {
-                bail!(tr!("Interrotto.", "Stopped."));
-            }
-            let key = format!("agent/{id}");
-            if !app.wanted(&key) {
-                continue;
-            }
-            let file = format!("{id}.{formato}");
-            let dest = cartella.join(&file);
-            let made = indice_nuovo.get(&id).filter(|v| v["file"].as_str().is_some_and(|f| f.rsplit_once('.').is_some_and(|(n, _)| nome_valido(n).is_ok()) && cartella.join(f).exists())).cloned();
-            let same = made.clone().filter(|v| v["hash"] == firma && dest.exists());
-            let mut outdated = false;
-            let voce = if let Some(mut v) = same {
-                v["asked"] = nota["asked"].clone();
-                v
-            } else if let Some(v) = made.filter(|v| !regenerate && still_asked(v, &nota)) {
-                outdated = v["hash"].is_string();
-                v
-            } else {
-                app.vedi(|v| v.ora = id.clone());
-                let base = u64::from_str_radix(&x.firma[..12], 16).unwrap_or(1);
-                let mut migliore: Option<(f32, String, Vec<f32>)> = None;
-                for k in 0..o.take as u64 {
-                    let tmp = dati().join("prove").join(format!("m{:08x}.wav", fastrand::u32(..)));
-                    let mut l = x.lavoro(&tmp, k);
-                    if x.tuning.seed.is_none() {
-                        l.seme = base + k;
-                    }
-                    app.avoid_bans(&x.voce.as_ref().unwrap().nome, &tone, exact, &mut l);
-                    if o.steps.is_none() {
-                        l.passi = production.steps(l.passi);
-                    }
-                    app.recita(l)?;
-                    let grezzo = audio::leggi(&tmp)?;
-                    let _ = std::fs::remove_file(&tmp);
-                    let (e, sentito) = if production != Production::Draft && app.modello_orecchio().is_some() {
-                        let t = app.trascrivi(&grezzo, &x.lingua)?;
-                        (errore(&x.detto, &t, &x.lingua), t)
-                    } else {
-                        (0.0, String::new())
-                    };
-                    if migliore.as_ref().is_none_or(|m| e < m.0) {
-                        migliore = Some((e, sentito, grezzo));
-                    }
-                    if e < 0.03 {
-                        break; // parole giuste: inutile spendere altri tentativi
-                    }
-                    // The next attempt gets a sign on the words that came out wrong.
-                    let heard = &migliore.as_ref().unwrap().1;
-                    if !heard.is_empty() {
-                        x.detto = crate::phonetics::correct(&x.detto, heard, &x.lingua);
-                    }
-                }
-                let (e, sentito, grezzo) = migliore.unwrap();
-                let tmp = dati().join("prove").join(format!("m{:08x}.wav", fastrand::u32(..)));
-                scrivi(&tmp, audio::wav(&grezzo, audio::SR)?)?;
-                let y = audio::rifinisci(&tmp, f)?;
-                let _ = std::fs::remove_file(&tmp);
-                scrivi(&dest, out.encode(&y)?)?;
-                nota["file"] = json!(file);
-                nota["duration"] = json!(((y.len() as f64 / audio::SR as f64 + out.silence_before + out.silence_after) * 100.0).round() / 100.0);
-                nota["hash"] = json!(firma);
-                if e > 0.08 {
-                    nota["check"] = json!(format!("Heard: {sentito}"));
-                }
-                nota
-            };
-            indice_nuovo.insert(id.clone(), voce.clone());
-            scrivi(&cartella.join("voices.json"), serde_json::to_string_pretty(&indice_nuovo)?)?;
-            let mut r = voce;
-            r["id"] = json!(id);
-            r["file"] = json!(cartella.join(r["file"].as_str().unwrap_or(&file)));
-            if outdated {
-                r["kept"] = json!("Not made again: this file was made with other settings of the voice or tone, another model or another dictionary than the current ones. If the user wants the new sound, call again with these lines and regenerate: true");
-            }
-            for k in ["hash", "asked"] {
-                r.as_object_mut().unwrap().remove(k);
-            }
-            app.made(&key);
-            app.vedi(|v| v.fatto += 1);
-            app.esito(mio, |e| {
-                e.fatto += 1;
-                e.file.push(r);
-            });
+        let n = piano.len();
+        let mut work = Files { plan: piano, best: (0..n).map(|_| None).collect(), index: vecchio, job: mio, folder: cartella, output: out, exact, regenerate, steps: o.steps };
+        if !app.perform(&mut work, n, 1, o.take.max(1), production != Production::Draft)? {
+            bail!(tr!("Interrotto.", "Stopped."));
         }
         Ok(())
     })?;
@@ -1566,4 +1484,126 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     esiti.insert(id, Esito { stato: "in coda", totale: n, ..Default::default() });
     drop(esiti);
     Ok(json!({"lavoro": id.to_string(), "indice": indice}))
+}
+
+/// Why a file was left as it is.
+const KEPT: &str = "Not made again: this file was made with other settings of the voice or tone, another model or another dictionary than the current ones. If the user wants the new sound, call again with these lines and regenerate: true";
+
+type Line = (String, String, crate::app::Pronta, audio::Finitura, String, Value);
+/// How wrong the words are, what was heard, the sound, and a later take still to be checked.
+type Best = (f32, String, Vec<f32>, Option<Vec<f32>>);
+/// The files of an agent, as they are recorded.
+struct Files {
+    plan: Vec<Line>,
+    /// The best take so far: how wrong its words are, what was heard, its sound.
+    best: Vec<Option<Best>>,
+    index: serde_json::Map<String, Value>,
+    job: u64,
+    folder: PathBuf,
+    output: Output,
+    exact: bool,
+    regenerate: bool,
+    steps: Option<usize>,
+}
+impl Files {
+    fn file(&self, line: usize) -> String {
+        format!("{}.{}", self.plan[line].0, self.output.format.extension())
+    }
+    /// Notes the file in the index and among the results.
+    fn report(&mut self, app: &App, line: usize, mut r: Value, outdated: bool) -> Result<()> {
+        let id = self.plan[line].0.clone();
+        self.index.insert(id.clone(), r.clone());
+        scrivi(&self.folder.join("voices.json"), serde_json::to_string_pretty(&self.index)?)?;
+        r["id"] = json!(id);
+        r["file"] = json!(self.folder.join(r["file"].as_str().unwrap_or(&self.file(line))));
+        if outdated {
+            r["kept"] = json!(KEPT);
+        }
+        for k in ["hash", "asked"] {
+            r.as_object_mut().unwrap().remove(k);
+        }
+        app.made(&format!("agent/{id}"));
+        app.esito(self.job, |e| {
+            e.fatto += 1;
+            e.file.push(r);
+        });
+        Ok(())
+    }
+}
+impl crate::crew::Script for Files {
+    fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(crate::motore::Lavoro, String)>> {
+        let (id, tone, x, _, firma, nota) = &self.plan[line];
+        if !app.wanted(&format!("agent/{id}")) {
+            return Ok(None);
+        }
+        if attempt == 0 {
+            let made = self.index.get(id).filter(|v| v["file"].as_str().is_some_and(|f| f.rsplit_once('.').is_some_and(|(n, _)| nome_valido(n).is_ok()) && self.folder.join(f).exists())).cloned();
+            if let Some(mut v) = made.clone().filter(|v| v["hash"] == *firma && self.folder.join(self.file(line)).exists()) {
+                v["asked"] = nota["asked"].clone();
+                self.report(app, line, v, false)?;
+                app.vedi(|v| v.fatto += 1);
+                return Ok(None);
+            }
+            if let Some(v) = made.filter(|v| !self.regenerate && still_asked(v, nota)) {
+                let outdated = v["hash"].is_string();
+                self.report(app, line, v, outdated)?;
+                app.vedi(|v| v.fatto += 1);
+                return Ok(None);
+            }
+        }
+        app.vedi(|v| v.ora = id.clone());
+        let tmp = dati().join("prove").join(format!("m{:08x}.wav", fastrand::u32(..)));
+        let mut l = x.lavoro(&tmp, attempt as u64);
+        if x.tuning.seed.is_none() {
+            l.seme = u64::from_str_radix(&x.firma[..12], 16).unwrap_or(1) + attempt as u64;
+        }
+        app.avoid_bans(&x.voce.as_ref().unwrap().nome, tone, self.exact, &mut l);
+        if self.steps.is_none() {
+            l.passi = self.output.production.steps(l.passi);
+        }
+        Ok(Some((l, x.lingua.clone())))
+    }
+    fn recorded(&mut self, _: &App, line: usize, _: usize, file: &std::path::Path) -> Result<()> {
+        let x = audio::leggi(file)?;
+        let _ = std::fs::remove_file(file);
+        // Until it is checked, a take counts only if there is no other.
+        match &mut self.best[line] {
+            Some(b) => b.3 = Some(x),
+            b => *b = Some((0.0, String::new(), x, None)),
+        }
+        Ok(())
+    }
+    fn heard(&mut self, _: &App, line: usize, attempt: usize, words: &str) -> Result<bool> {
+        let x = &mut self.plan[line].2;
+        let e = errore(&x.detto, words, &x.lingua);
+        let b = self.best[line].as_mut().unwrap();
+        if attempt == 0 {
+            (b.0, b.1) = (e, words.to_string());
+        } else if let Some(sound) = b.3.take().filter(|_| e < b.0) {
+            (b.0, b.1, b.2) = (e, words.to_string(), sound);
+        }
+        let ok = crate::crew::right(e, &x.detto);
+        // The next attempt gets a sign on the words that came out wrong.
+        if !ok && !b.1.is_empty() {
+            x.detto = crate::phonetics::correct(&x.detto, &b.1, &x.lingua);
+        }
+        Ok(ok)
+    }
+    fn finished(&mut self, app: &App, line: usize) -> Result<()> {
+        let (e, heard, sound, _) = self.best[line].take().unwrap();
+        let (file, tmp) = (self.file(line), dati().join("prove").join(format!("m{:08x}.wav", fastrand::u32(..))));
+        scrivi(&tmp, audio::wav(&sound, audio::SR)?)?;
+        let y = audio::rifinisci(&tmp, self.plan[line].3);
+        let _ = std::fs::remove_file(&tmp);
+        let y = y?;
+        scrivi(&self.folder.join(&file), self.output.encode(&y)?)?;
+        let mut r = self.plan[line].5.clone();
+        r["file"] = json!(file);
+        r["duration"] = json!(((y.len() as f64 / audio::SR as f64 + self.output.silence_before + self.output.silence_after) * 100.0).round() / 100.0);
+        r["hash"] = json!(self.plan[line].4);
+        if e > 0.08 {
+            r["check"] = json!(format!("Heard: {heard}"));
+        }
+        self.report(app, line, r, false)
+    }
 }

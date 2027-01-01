@@ -5,6 +5,14 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Fewer recordings for the same quality.** In the Studio the number of takes is now automatic: one for each line, and another only if its words come out wrong, up to three. New projects start like
+  this; the ones you have keep their number, and you can still ask for more takes to choose from.
+- **The word check no longer holds up the graphics card**: it listens to a take while the next one is being recorded, also for agents. It listens only as long as the line lasts, instead of 30
+  seconds every time.
+- A difference in spelling, such as "se n'è" for "se ne è", no longer counts as a wrong word.
+
 ### Fixed
 
 - In Settings the window could scroll past its own end, leaving an empty area under the column on the left.
