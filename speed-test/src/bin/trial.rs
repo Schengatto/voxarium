@@ -37,17 +37,69 @@ fn run(here: &Path, say: &mut dyn FnMut(String)) -> R<()> {
     let lines: Vec<Value> = project["righe"].as_array().ok_or("no lines")?.iter().take(most).map(|r| { let mut r = r.clone(); for k in ["takes", "scelto", "manuale"] { r.as_object_mut().unwrap().remove(k); } r }).collect();
     let ids: Vec<Value> = lines.iter().map(|r| r["id"].clone()).collect();
 
-    let exe = here.join(if cfg!(windows) { "voxarium.exe" } else { "voxarium" });
-    let mut child = Command::new(exe).arg("daemon").env("VOXARIUM_DIR", &data).stdout(Stdio::piped()).stderr(fs::File::create(here.join("errors.txt"))?).spawn()?;
-    let mut first = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut first)?;
-    let r = work(&first, &data, &project, lines, ids, say);
-    let _ = child.kill();
-    let _ = child.wait();
-    r
+    for (name, n, check, before) in [("New", 8, false, false), ("Before", 8, false, true), ("New, with the word check", 16, true, false)] {
+        say(format!("== {name}"));
+        let exe = here.join(if cfg!(windows) { "voxarium.exe" } else { "voxarium" });
+        let mut c = Command::new(exe);
+        c.arg("daemon").env("VOXARIUM_DIR", &data).stdout(Stdio::piped()).stderr(fs::File::create(here.join("errors.txt"))?);
+        if before { c.env("VOXARIUM_AS_BEFORE", "1"); }
+        let mut child = c.spawn()?;
+        let mut first = String::new();
+        BufReader::new(child.stdout.take().unwrap()).read_line(&mut first)?;
+        let n = n.min(lines.len());
+        let r = work(&first, &data, &project, name, &lines[..n], &ids[..n], check, say);
+        let _ = child.kill();
+        let _ = child.wait();
+        r?;
+        std::thread::sleep(Duration::from_secs(5));
+    }
+    Ok(())
 }
 
-fn work(first: &str, data: &Path, project: &Value, lines: Vec<Value>, ids: Vec<Value>, say: &mut dyn FnMut(String)) -> R<()> {
+/// The graphics card (clock, use, power, memory, why it slows down) and the use of the processor by everything on this computer.
+fn computer(stop: &std::sync::atomic::AtomicBool) -> String {
+    let (mut card, mut cpu, mut before) = (Vec::<Vec<String>>::new(), Vec::new(), busy());
+    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+        std::thread::sleep(Duration::from_secs(2));
+        let o = Command::new("nvidia-smi").args(["--query-gpu=clocks.sm,utilization.gpu,power.draw,memory.used,clocks_event_reasons.active,pstate,temperature.gpu", "--format=csv,noheader,nounits"]).output();
+        if let Ok(o) = o { card.push(String::from_utf8_lossy(&o.stdout).trim().split(", ").map(str::to_string).collect()) }
+        let now = busy();
+        if now.1 > before.1 { cpu.push((now.0 - before.0) as f64 * 100.0 / (now.1 - before.1) as f64) }
+        before = now;
+    }
+    let mean = |i: usize| { let v: Vec<f64> = card.iter().filter_map(|r| r.get(i)?.parse().ok()).collect(); v.iter().sum::<f64>() / v.len().max(1) as f64 };
+    let mut why: Vec<_> = card.iter().filter_map(|r| Some(format!("{} {}", r.get(4)?, r.get(5)?))).collect();
+    why.sort();
+    why.dedup();
+    // One moment in three, to tell the loading from the recording: clock, use, power, processor.
+    let line: Vec<_> = card.iter().zip(&cpu).step_by(3).map(|(r, c)| format!("{}/{}/{}/{c:.0}", r.first().map_or("", |x| x), r.get(1).map_or("", |x| x), r.get(2).map_or("", |x| x))).collect();
+    line.join(" ") + &format!("\ncard {:.0} MHz, use {:.0}%, {:.0} W, {:.0} MB, {:.0} degrees, {why:?}; processor {:.0}%, mains {}", mean(0), mean(1), mean(2), mean(3), mean(6), cpu.iter().sum::<f64>() / cpu.len().max(1) as f64, mains())
+}
+#[cfg(windows)]
+fn busy() -> (u64, u64) {
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn GetSystemTimes(idle: *mut u64, kernel: *mut u64, user: *mut u64) -> i32; }
+    let (mut i, mut k, mut u) = (0u64, 0u64, 0u64);
+    // SAFETY: three places of 64 bits, as FILETIME.
+    unsafe { GetSystemTimes(&mut i, &mut k, &mut u) };
+    (k + u - i, k + u)
+}
+#[cfg(not(windows))]
+fn busy() -> (u64, u64) { (0, 0) }
+#[cfg(windows)]
+fn mains() -> String {
+    #[link(name = "kernel32")]
+    unsafe extern "system" { fn GetSystemPowerStatus(s: *mut [u8; 12]) -> i32; }
+    let mut s = [0u8; 12];
+    // SAFETY: the structure takes 12 bytes.
+    unsafe { GetSystemPowerStatus(&mut s) };
+    format!("{}, battery {}%", s[0] == 1, s[2])
+}
+#[cfg(not(windows))]
+fn mains() -> String { "unknown".into() }
+
+#[allow(clippy::too_many_arguments)]
+fn work(first: &str, data: &Path, project: &Value, name: &str, lines: &[Value], ids: &[Value], check: bool, say: &mut dyn FnMut(String)) -> R<()> {
     let base = first.split_whitespace().last().ok_or("the service does not start")?.to_string();
     let key = fs::read_to_string(data.join("access.key"))?.trim().to_string();
     let http = ureq::Agent::new_with_config(ureq::Agent::config_builder().http_status_as_error(false).proxy(None).build());
@@ -55,27 +107,28 @@ fn work(first: &str, data: &Path, project: &Value, lines: Vec<Value>, ids: Vec<V
         let v: Value = http.post(format!("{base}/api/{name}")).header("Authorization", format!("Bearer {key}")).send_json(b)?.body_mut().read_json()?;
         match v["errore"].as_str().filter(|_| name != "stato") { Some(e) if !e.is_empty() => Err(format!("{name}: {e}").into()), _ => Ok(v) }
     };
-    // First some lines without the word check, to time the card alone, and with the plain sample of the voices, to compare the likeness.
-    // Then the whole script, as in real use.
-    for (name, n, check) in [("Card", 16, false), ("Trial", ids.len(), true)] {
-        guide(data, project, check)?;
-        record(&api, project, name, &lines[..n.min(lines.len())], &ids[..n.min(ids.len())], check, say)?;
-    }
+    guide(data, project, false)?;
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    let (r, seen) = std::thread::scope(|s| {
+        let c = s.spawn(|| computer(&stop));
+        let r = record(&api, project, name, lines, ids, check, say);
+        stop.store(true, std::sync::atomic::Ordering::Relaxed);
+        (r, c.join().unwrap_or_default())
+    });
+    say(seen);
     let log = api("registro", json!({}))?;
-    say("LOG".into());
     for l in log["righe"].as_array().unwrap_or(&vec![]) { say(l.as_str().map_or(l.to_string(), str::to_string)) }
-    Ok(())
+    r
 }
 
 fn record(api: &dyn Fn(&str, Value) -> R<Value>, project: &Value, name: &str, lines: &[Value], ids: &[Value], check: bool, say: &mut dyn FnMut(String)) -> R<()> {
-    say(format!("== {name}"));
-    api("crea_progetto", json!({"title": name, "cast": project["cast"]}))?;
-    let mut o = api("progetto", json!({"nome": name}))?["opzioni"].clone();
+    api("crea_progetto", json!({"title": name.replace(',', ""), "cast": project["cast"]}))?;
+    let mut o = api("progetto", json!({"nome": name.replace(',', "")}))?["opzioni"].clone();
     o["verifica"] = json!(check);
     say(format!("{} lines, options {o}", ids.len()));
-    api("salva_progetto", json!({"nome": name, "righe": lines, "opzioni": o, "title": name, "cast": project["cast"]}))?;
+    api("salva_progetto", json!({"nome": name.replace(',', ""), "righe": lines, "opzioni": o, "title": name.replace(',', ""), "cast": project["cast"]}))?;
     let t = Instant::now();
-    api("genera", json!({"nome": name, "righe": ids}))?;
+    api("genera", json!({"nome": name.replace(',', ""), "righe": ids}))?;
     let mut last = String::new();
     std::thread::sleep(Duration::from_millis(300));
     loop {
@@ -90,7 +143,7 @@ fn record(api: &dyn Fn(&str, Value) -> R<Value>, project: &Value, name: &str, li
         std::thread::sleep(Duration::from_millis(300));
     }
     say(format!("TOTAL {:.1} s", t.elapsed().as_secs_f32()));
-    for r in api("progetto", json!({"nome": name}))?["righe"].as_array().unwrap_or(&vec![]) {
+    for r in api("progetto", json!({"nome": name.replace(',', "")}))?["righe"].as_array().unwrap_or(&vec![]) {
         for k in r["takes"].as_array().unwrap_or(&vec![]) {
             say(format!("{} {} {} {} s error {} chosen {} | {} | {}", r["id"], r["voce"], r["tono"], k["durata"], k["errore"], k["file"] == r["scelto"], r["testo"], k["sentito"]));
         }

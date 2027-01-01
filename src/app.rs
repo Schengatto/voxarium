@@ -1631,9 +1631,9 @@ fn give_way() {
         fn GetCurrentThread() -> *mut std::ffi::c_void;
         fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
     }
-    const LOWEST: i32 = -2;
+    const BELOW_NORMAL: i32 = -1;
     // SAFETY: the handle of the current thread is always valid.
-    unsafe { SetThreadPriority(GetCurrentThread(), LOWEST) };
+    unsafe { SetThreadPriority(GetCurrentThread(), BELOW_NORMAL) };
 }
 #[cfg(not(windows))]
 fn give_way() {}

@@ -148,6 +148,42 @@ pub fn suggested(models: &[Model], h: &Hardware) -> String {
     well.or_else(|| own.min_by(|a, b| a.needs.memory_gb.total_cmp(&b.needs.memory_gb))).map(|m| m.id.clone()).unwrap_or_default()
 }
 
+
+/// Windows slows down the programs without a window in front, and the engine has none: the graphics card would wait for its orders.
+/// `first`: also before the other programs, for the engine alone.
+#[cfg(windows)]
+pub fn full_speed(first: bool) {
+    #[repr(C)]
+    struct Throttling {
+        version: u32,
+        control: u32,
+        state: u32,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentProcess() -> *mut std::ffi::c_void;
+        fn SetProcessInformation(process: *mut std::ffi::c_void, class: i32, info: *const Throttling, size: u32) -> i32;
+        fn SetPriorityClass(process: *mut std::ffi::c_void, class: u32) -> i32;
+    }
+    // Only the trials set this, to compare.
+    if std::env::var_os("VOXARIUM_AS_BEFORE").is_some() {
+        return;
+    }
+    const POWER_THROTTLING: i32 = 4;
+    const SPEED_AND_TIMERS: u32 = 1 | 4;
+    const ABOVE_NORMAL: u32 = 0x8000;
+    let t = Throttling { version: 1, control: SPEED_AND_TIMERS, state: 0 };
+    // SAFETY: the handle of the current process is always valid, and the structure is the one Windows documents for this class.
+    unsafe {
+        SetProcessInformation(GetCurrentProcess(), POWER_THROTTLING, &t, size_of::<Throttling>() as u32);
+        if first {
+            SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL);
+        }
+    }
+}
+#[cfg(not(windows))]
+pub fn full_speed(_first: bool) {}
+
 #[cfg(test)]
 mod tests {
     use super::*;

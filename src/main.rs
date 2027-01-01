@@ -67,6 +67,7 @@ pub fn ora_ms() -> u64 {
 }
 fn main() {
     let a: Vec<String> = std::env::args().skip(1).collect();
+    hardware::full_speed(a.first().is_some_and(|x| x.starts_with("--motore")));
     let r = match a.first().map(String::as_str) {
         Some("--motore") => motore::avvia(&PathBuf::from(a.get(1).cloned().unwrap_or_default())),
         Some("--motore-llama") => llama::run(),
