@@ -55,8 +55,10 @@ fn work(first: &str, data: &Path, project: &Value, lines: Vec<Value>, ids: Vec<V
         let v: Value = http.post(format!("{base}/api/{name}")).header("Authorization", format!("Bearer {key}")).send_json(b)?.body_mut().read_json()?;
         match v["errore"].as_str().filter(|_| name != "stato") { Some(e) if !e.is_empty() => Err(format!("{name}: {e}").into()), _ => Ok(v) }
     };
-    // First some lines without the word check, to time the card alone. Then the whole script, as in real use.
+    // First some lines without the word check, to time the card alone, and with the plain sample of the voices, to compare the likeness.
+    // Then the whole script, as in real use.
     for (name, n, check) in [("Card", 16, false), ("Trial", ids.len(), true)] {
+        guide(data, project, check)?;
         record(&api, project, name, &lines[..n.min(lines.len())], &ids[..n.min(ids.len())], check, say)?;
     }
     let log = api("registro", json!({}))?;
@@ -95,3 +97,17 @@ fn record(api: &dyn Fn(&str, Value) -> R<Value>, project: &Value, name: &str, li
     }
     Ok(())
 }
+
+/// Whether the recordings of the tones guide the new ones, for all the voices of the script.
+fn guide(data: &Path, project: &Value, on: bool) -> R<()> {
+    for v in project["cast"].as_array().unwrap_or(&vec![]) {
+        let p = data.join("voci").join(v.as_str().unwrap_or("")).join("voce.json");
+        let keep = p.with_extension("first");
+        if !keep.exists() { fs::copy(&p, &keep)?; }
+        let mut x = read(&keep)?;
+        if !on { x["unguided"] = json!(read(&data.join("toni.json")).ok().and_then(|t| Some(t.as_object()?.keys().cloned().collect::<Vec<_>>())).unwrap_or_default().into_iter().chain(TONES.iter().map(|t| t.to_string())).collect::<Vec<_>>()) }
+        fs::write(&p, x.to_string())?;
+    }
+    Ok(())
+}
+const TONES: [&str; 11] = ["allegro", "arrabbiato", "ironico", "entusiasta", "caldo", "sussurrato", "narratore", "triste", "solenne", "spaventato", "professionale"];
