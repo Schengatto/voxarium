@@ -1,0 +1,76 @@
+name: Word check, ONNX
+# Compares what the word check hears when it listens to shorter stretches, with the real Whisper and lines read by an instant voice.
+on:
+  push:
+    branches: [fast-engine]
+    paths: [".github/workflows/ear-onnx.yml"]
+permissions: { contents: read }
+jobs:
+  ear:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: |
+          pip install -q --break-system-packages huggingface_hub piper-tts sherpa-onnx soundfile
+          python3 - <<'P'
+          import subprocess, wave
+          from huggingface_hub import hf_hub_download as h
+          from piper import PiperVoice
+          import os; os.makedirs("lines", exist_ok=True)
+          L = """Come me!
+          E i sogni?
+          Macinava i perché.
+          E a che cosa serviva?
+          Sì.
+          Davvero?
+          Non ci credo.
+          Papà! Papà! Mi racconti una storia?
+          Perché se n'è andato?
+          Come fai tu quando lavori al computer.
+          Ecco, sì. Proprio così.
+          I perché non si possono macinare, papà!
+          Quella porta è rimasta aperta per tutta la notte.
+          Il treno parte tra dieci minuti, e io non ho ancora fatto il biglietto.
+          Ho trovato una lettera nel cassetto, e indovina da chi arrivava!
+          Non so se tornerà mai più, ma io lo aspetto lo stesso.
+          C'era una volta, in fondo al bosco, una casa con le finestre sempre accese.
+          Finché arrivò una bambina di nome Nina. Era piccola, testarda, e con le scarpe sempre slacciate.
+          Mia nonna raccontava sempre la stessa storia, ma ogni volta era diversa.
+          Domani mattina andiamo al mercato a comprare il pane, le mele, il formaggio e un mazzo di fiori per la zia.
+          Se guardi bene dietro la collina, quando il cielo è limpido e non c'è vento, puoi vedere il mare che brilla in lontananza come uno specchio.
+          Il vecchio mugnaio si alzava prima dell'alba, accendeva la lanterna, apriva la finestra e salutava il fiume, che ogni mattina gli rispondeva con lo stesso rumore di sempre.""".split("\n")
+          k = 0
+          for who in ("paola/medium/it_IT-paola-medium", "riccardo/x_low/it_IT-riccardo-x_low"):
+              f = h("rhasspy/piper-voices", f"it/it_IT/{who}.onnx"); h("rhasspy/piper-voices", f"it/it_IT/{who}.onnx.json")
+              v = PiperVoice.load(f)
+              for t in L:
+                  k += 1
+                  with wave.open(f"lines/{k:02}.wav", "wb") as w: v.synthesize_wav(t.strip(), w)
+                  open(f"lines/{k:02}.txt", "w").write(t.strip())
+          P
+      - run: |
+          curl -sL https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-whisper-turbo.tar.bz2 | tar xj
+          nproc
+          python3 - <<'P'
+          import glob, re, time, unicodedata, soundfile, sherpa_onnx
+          d = "sherpa-onnx-whisper-turbo/turbo-"
+          n = lambda s: re.sub(r"[^a-z0-9]", "", unicodedata.normalize("NFD", s.lower()).encode("ascii", "ignore").decode())
+          def far(a, b):
+              p = list(range(len(b) + 1))
+              for i, x in enumerate(a, 1):
+                  q = [i]
+                  for j, y in enumerate(b, 1): q.append(min(p[j] + 1, q[-1] + 1, p[j - 1] + (x != y)))
+                  p = q
+              return p[-1]
+          for threads in (4, 1):
+              r = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=d + "encoder.int8.onnx", decoder=d + "decoder.int8.onnx", tokens=d + "tokens.txt", language="it", task="transcribe", num_threads=threads)
+              F, t, wrong, tot = sorted(glob.glob("lines/*.wav")), time.time(), 0, 0
+              for f in F:
+                  x, sr = soundfile.read(f, dtype="float32"); q = r.create_stream(); q.accept_waveform(sr, x); r.decode_stream(q)
+                  a, b = n(open(f[:-3] + "txt").read()), n(q.result.text); e = far(a, b); tot += e / len(a)
+                  if e / len(a) >= .05 and e > 1:
+                      wrong += 1; print("  WRONG", f, f"{e / len(a):.2f}", q.result.text)
+              print(f"ONNX {threads} threads: {(time.time() - t) / len(F):.2f} s a line, {wrong} of {len(F)} rejected, mean error {tot / len(F):.3f}")
+          P
