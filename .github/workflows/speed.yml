@@ -1,21 +1,21 @@
-name: Trial of a tone shown by voice
+name: Trial of speed and quality
 on:
   push:
-    branches: [tone-guide]
+    branches: [speed-trial]
 permissions: { contents: read }
 jobs:
   listen:
     runs-on: ubuntu-24.04
     timeout-minutes: 340
-    strategy: { fail-fast: false, matrix: { tone: [angry, whisper, sad, excited] } }
+    strategy: { fail-fast: false, matrix: { voice: [woman, man] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - run: |
           sudo apt-get update -q && sudo apt-get install -yq ffmpeg > /dev/null
           pip install -q --break-system-packages torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu
-          pip install -q --break-system-packages voxcpm==2.0.3 faster-whisper resemblyzer librosa soundfile "setuptools<81"
-          python3 .github/scripts/guide.py ${{ matrix.tone }} samples
+          pip install -q --break-system-packages voxcpm==2.0.3 faster-whisper resemblyzer librosa soundfile speechmos onnxruntime "setuptools<81"
+          python3 .github/scripts/speed.py ${{ matrix.voice }} samples
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: always()
-        with: { name: "samples-${{ matrix.tone }}", path: samples, retention-days: 14 }
+        with: { name: "samples-${{ matrix.voice }}", path: samples, retention-days: 14 }
