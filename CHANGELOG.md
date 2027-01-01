@@ -5,6 +5,10 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- In Settings the window could scroll past its own end, leaving an empty area under the column on the left.
+
 ## [1.11.0] - 2027-01-01
 
 ### Added

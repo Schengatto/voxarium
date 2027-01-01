@@ -7,7 +7,7 @@
 :root{--nebbia:#f0e8d8;--foglio:#fffcf4;--ink:#2b1613;--tenue:#725a4c;--riga:#dccfb8;--velo:#f8f0de;--evid:#f7d774;--male:#a31621;--bene:#1f6b4a;--oro:#b98d38;--rail:#4d0d1b;--rail-t:#fbeedb;--rail-v:#7a2233;--tasto:#8f1726;--tasto-t:#fff8ea;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--nebbia:#1d1110;--foglio:#2b1b18;--ink:#f8ecd9;--tenue:#c3a993;--riga:#51382f;--velo:#38241f;--evid:#7d5a10;--male:#ff9a94;--bene:#86d3ae;--oro:#d9ae52;--rail:#35070f;--rail-v:#651827;--tasto:#d9ae52;--tasto-t:#2b1613;color-scheme:dark}}
 *{box-sizing:border-box}[hidden]{display:none!important}
-html,body{height:100%}
+html,body{height:100%;overflow:hidden}
 body{margin:0;background:var(--nebbia);color:var(--ink);font:400 15px/1.5 Titoli,"Segoe UI",sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 h1{font-family:Copione,Georgia,serif}h1,h2,h3{margin:0;font-weight:700;line-height:1.1;letter-spacing:-.015em}h1{font-size:1.65rem;font-weight:650}h2{font-size:1.12rem;font-weight:650;letter-spacing:-.005em}h3{font-size:1rem;letter-spacing:0}
@@ -35,7 +35,7 @@ input[type=range]{width:100%;accent-color:var(--ink);margin:.2rem 0}input[type=c
 #gpu{margin-top:auto;font-size:.88rem;line-height:1.35;padding:.6rem .7rem 0;display:grid;gap:.45rem}#gpu button{box-shadow:inset 0 0 0 1.5px #c79a4a99;padding:.35rem .6rem;justify-self:start}
 #nuova{margin:.6rem .7rem 0;font-size:.9rem;text-align:left}#gpu button:hover{background:var(--rail-v)}
 #ver{font-size:.85rem;text-align:left;padding:.45rem .7rem;margin-top:.5rem;background:none;box-shadow:none;color:inherit;opacity:.85;border-radius:.35rem}#ver:not(:disabled):hover{background:var(--rail-v);opacity:1}#ver span{display:block;text-decoration:underline;text-underline-offset:.2em}
-#palco{overflow:auto;padding:1.9rem 2.4rem 7.5rem;scroll-behavior:smooth}
+#palco{position:relative;overflow:auto;padding:1.9rem 2.4rem 7.5rem;scroll-behavior:smooth}
 .vista{max-width:1240px;margin:0 auto;display:grid;gap:1.6rem}
 .testata{display:flex;align-items:end;gap:1rem;flex-wrap:wrap}.testata>:first-child{flex:1;min-width:14rem}
 .foglio{background:var(--foglio);border-radius:10px;padding:1.4rem 1.6rem}
