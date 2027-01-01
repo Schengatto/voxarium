@@ -22,7 +22,7 @@ getrandom = "0.4"
 qrcode = { version = "0.15", default-features = false, features = ["svg"] }
 ebur128 = "0.1"
 regex = "1"
-sha2 = "0.10"
+sha2 = "0.11"
 log = "0.4"
 voice-text = { path = "voice-text" }
 voxcpm-rs = { path = "vendor/voxcpm-rs", default-features = false, features = ["wgpu"] }
