@@ -1,9 +1,6 @@
 name: Speed test
 # Builds the program that times the ways of running VoxCPM2.
-on:
-  push:
-    branches: [fast-engine]
-    paths: ["speed-test/**", ".github/workflows/speed-test.yml"]
+on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   windows:

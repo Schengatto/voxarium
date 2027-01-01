@@ -1,6 +1,7 @@
 //! Il processo che tiene il modello nella GPU. Vive separato: se va in errore l'app resta in piedi,
 //! e chiuderlo libera davvero la memoria video. Un comando JSON per riga, risposte su righe "@@".
 use anyhow::{Result, anyhow};
+use burn::prelude::Backend;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -9,7 +10,9 @@ use std::sync::{Mutex, mpsc};
 use std::time::Duration;
 use voxcpm_rs::{CancelToken, Error, GenerateOptions, Prompt, VoxCPM};
 
-type B = burn::backend::Wgpu<f32, i32>;
+/// The ways of running the model, the fastest first. The half-size numbers take half the memory too, but old cards and drivers lack them.
+pub const KINDS: &[&str] = if cfg!(target_os = "macos") { &["f32"] } else { &["bf16", "f16", "f32"] };
+pub const KIND: &str = "VOXARIUM_ENGINE_KIND";
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -31,6 +34,9 @@ pub struct Lavoro {
     pub lingua: String,
     /// One of the ready-made voices of the model, instead of a sample.
     pub pronta: String,
+    /// To be recorded by itself: its seed is meant to give the same result again, or the model cannot do it together with others.
+    #[serde(skip)]
+    pub alone: bool,
     /// The voice of a real person, cloned from a recording.
     #[serde(skip)]
     pub person: bool,
@@ -83,11 +89,21 @@ pub fn avvia(modello: &Path) -> Result<()> {
     }
     let _ = log::set_logger(&Registro);
     log::set_max_level(log::LevelFilter::Info);
-    let (tx, rx) = mpsc::channel::<Lavoro>();
+    match std::env::var(KIND).as_deref() {
+        #[cfg(not(target_os = "macos"))]
+        Ok("bf16") => serve::<burn::backend::Vulkan<half::bf16, i32>>(modello),
+        #[cfg(not(target_os = "macos"))]
+        Ok("f16") => serve::<burn::backend::Vulkan<half::f16, i32>>(modello),
+        _ => serve::<burn::backend::Wgpu<f32, i32>>(modello),
+    }
+}
+
+fn serve<B: Backend>(modello: &Path) -> Result<()> {
+    let (tx, rx) = mpsc::channel::<Vec<Lavoro>>();
     std::thread::spawn(move || ascolta(tx));
 
     di(json!({"fase": "carico"}));
-    let dev = Default::default();
+    let dev = B::Device::default();
     let m: VoxCPM<B> = match VoxCPM::from_local(modello, &dev) {
         Ok(m) => m,
         Err(e) => {
@@ -97,10 +113,14 @@ pub fn avvia(modello: &Path) -> Result<()> {
     };
     // Il primo giro compila i programmi della GPU: meglio qui che durante la prima battuta.
     di(json!({"fase": "scaldo"}));
-    m.generate("Ciao.", GenerateOptions::builder().min_len(2).max_len(4).build()).map_err(|e| anyhow!("{e}"))?;
+    let first = m.generate("Ciao.", GenerateOptions::builder().min_len(2).max_len(4).build()).map_err(|e| anyhow!("{e}"))?;
+    if first.is_empty() || first.iter().any(|v| !v.is_finite()) {
+        return Err(anyhow!("the graphics card gives numbers that make no sense"));
+    }
     di(json!({"pronto": true}));
-    for l in rx {
-        match genera(&m, &dev, &l) {
+    for group in rx {
+        let made = if let [l] = &group[..] { genera(&m, &dev, l) } else { together(&m, &dev, &group) };
+        match made {
             Ok(()) => di(json!({"ok": true})),
             Err(Error::Cancelled) => di(json!({"annullato": true})),
             Err(e) => di(json!({"errore": e.to_string()})),
@@ -109,13 +129,14 @@ pub fn avvia(modello: &Path) -> Result<()> {
     Ok(())
 }
 
-fn ascolta(tx: mpsc::Sender<Lavoro>) {
+/// A line is one recording, or a list of recordings to make together.
+fn ascolta(tx: mpsc::Sender<Vec<Lavoro>>) {
     for r in std::io::stdin().lock().lines().map_while(Result::ok) {
         if r.trim() == "annulla" {
             if let Some(c) = &*IN_CORSO.lock().unwrap() {
                 c.cancel();
             }
-        } else if let Ok(l) = serde_json::from_str(&r) {
+        } else if let Ok(l) = if r.starts_with('[') { serde_json::from_str(&r) } else { serde_json::from_str(&r).map(|l| vec![l]) } {
             let _ = tx.send(l);
         }
     }
@@ -123,9 +144,41 @@ fn ascolta(tx: mpsc::Sender<Lavoro>) {
     std::process::exit(0);
 }
 
-fn genera(m: &VoxCPM<B>, dev: &burn::backend::wgpu::WgpuDevice, l: &Lavoro) -> Result<(), Error> {
-    use burn::prelude::Backend;
-    let testo = if l.guida.is_empty() { l.testo.clone() } else { format!("({}){}", l.guida, l.testo) };
+fn text(l: &Lavoro) -> String {
+    if l.guida.is_empty() { l.testo.clone() } else { format!("({}){}", l.guida, l.testo) }
+}
+/// As in the official code: a sound too long for its text is a take gone wrong.
+fn longest<B: Backend>(m: &VoxCPM<B>, l: &Lavoro) -> Result<usize, Error> {
+    Ok((m.tokenizer.encode(&text(l))?.len() * 6 + 10).min(2000))
+}
+
+/// Tells how far the model is while it works.
+fn watched<T>(c: &CancelToken, work: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
+    *IN_CORSO.lock().unwrap() = Some(c.clone());
+    let fine = std::sync::atomic::AtomicBool::new(false);
+    let r = std::thread::scope(|s| {
+        s.spawn(|| {
+            while !fine.load(std::sync::atomic::Ordering::Relaxed) {
+                di(json!({"passo": c.steps()}));
+                std::thread::sleep(Duration::from_millis(120));
+            }
+        });
+        // Also when the model panics: otherwise this would wait for the thread above forever.
+        struct End<'a>(&'a std::sync::atomic::AtomicBool);
+        impl Drop for End<'_> {
+            fn drop(&mut self) {
+                self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+        }
+        let _end = End(&fine);
+        work()
+    });
+    *IN_CORSO.lock().unwrap() = None;
+    r
+}
+
+fn genera<B: Backend>(m: &VoxCPM<B>, dev: &B::Device, l: &Lavoro) -> Result<(), Error> {
+    let testo = text(l);
     let prompt = match &l.riferimento {
         None => Prompt::None,
         Some(r) if l.fedele && l.guida.is_empty() && !l.riferimento_testo.is_empty() => Prompt::Combined {
@@ -135,13 +188,11 @@ fn genera(m: &VoxCPM<B>, dev: &burn::backend::wgpu::WgpuDevice, l: &Lavoro) -> R
         },
         Some(r) => Prompt::Reference { audio: r.clone().into() },
     };
-    // Come nel codice ufficiale: un audio troppo lungo per il testo e' un take riuscito male.
-    let max = (m.tokenizer.encode(&testo)?.len() * 6 + 10).min(2000);
+    let max = longest(m, l)?;
     let mut fatto = Vec::new();
     for prova in 0..3 {
         B::seed(dev, l.seme.wrapping_add(prova * 7919));
         let c = CancelToken::new();
-        *IN_CORSO.lock().unwrap() = Some(c.clone());
         let opt = GenerateOptions {
             cfg_value: l.cfg,
             inference_timesteps: l.passi,
@@ -150,32 +201,49 @@ fn genera(m: &VoxCPM<B>, dev: &burn::backend::wgpu::WgpuDevice, l: &Lavoro) -> R
             cancel: Some(c.clone()),
             ..Default::default()
         };
-        let fine = std::sync::atomic::AtomicBool::new(false);
-        let r = std::thread::scope(|s| {
-            s.spawn(|| {
-                while !fine.load(std::sync::atomic::Ordering::Relaxed) {
-                    di(json!({"passo": c.steps()}));
-                    std::thread::sleep(Duration::from_millis(120));
-                }
-            });
-            // Also when the model panics: otherwise this would wait for the thread above forever.
-            struct End<'a>(&'a std::sync::atomic::AtomicBool);
-            impl Drop for End<'_> {
-                fn drop(&mut self) {
-                    self.0.store(true, std::sync::atomic::Ordering::Relaxed);
-                }
-            }
-            let _end = End(&fine);
-            m.generate(&testo, opt)
-        });
-        *IN_CORSO.lock().unwrap() = None;
-        fatto = r?;
+        fatto = watched(&c, || m.generate(&testo, opt))?;
         if c.steps() < max {
             break;
         }
         println!("Take troppo lungo per il testo ({} passi): riprovo.", c.steps());
     }
     scrivi(&l.uscita, &fatto, m.sample_rate())
+}
+
+/// Several lines at once: the card takes almost the same time as for one. They share the seed and the number of steps, not the strength of the guide.
+fn together<B: Backend>(m: &VoxCPM<B>, dev: &B::Device, group: &[Lavoro]) -> Result<(), Error> {
+    let longest = group.iter().map(|l| longest(m, l)).collect::<Result<Vec<_>, _>>()?;
+    let mut left: Vec<usize> = (0..group.len()).collect();
+    for attempt in 0..3 {
+        B::seed(dev, group[left[0]].seme.wrapping_add(attempt * 7919));
+        let c = CancelToken::new();
+        let opt = GenerateOptions {
+            inference_timesteps: group[0].passi,
+            max_len: left.iter().map(|i| longest[*i]).max().unwrap(),
+            cancel: Some(c.clone()),
+            ..Default::default()
+        };
+        let mut b = m.batch();
+        for l in left.iter().map(|i| &group[*i]) {
+            b = b.add(text(l), l.riferimento.as_ref().map_or(Prompt::None, |r| Prompt::Reference { audio: r.clone().into() }));
+        }
+        let rows: Vec<_> = left.iter().map(|i| (group[*i].cfg, longest[*i])).collect();
+        let (made, steps) = watched(&c, || b.run_rows(opt, rows))?;
+        let mut again = Vec::new();
+        for ((i, x), n) in left.iter().zip(&made).zip(steps) {
+            if n >= longest[*i] && attempt < 2 {
+                again.push(*i);
+            } else {
+                scrivi(&group[*i].uscita, x, m.sample_rate())?;
+            }
+        }
+        if again.is_empty() {
+            break;
+        }
+        println!("{} lines too long for their text: recorded again.", again.len());
+        left = again;
+    }
+    Ok(())
 }
 
 pub fn scrivi(p: &Path, x: &[f32], sr: u32) -> Result<(), Error> {
@@ -190,20 +258,25 @@ pub fn scrivi(p: &Path, x: &[f32], sr: u32) -> Result<(), Error> {
 
 /// Motore di prova per lo sviluppo dell'interfaccia: nessun modello, nessuna GPU.
 fn finto() -> Result<()> {
-    let (tx, rx) = mpsc::channel::<Lavoro>();
+    let (tx, rx) = mpsc::channel::<Vec<Lavoro>>();
     std::thread::spawn(move || ascolta(tx));
     di(json!({"gpu": "Test engine"}));
     di(json!({"fase": "carico"}));
     std::thread::sleep(Duration::from_millis(1500));
-    if std::env::var("VOXARIUM_FINTO").is_ok_and(|v| v == "dies") {
+    // "dies": it never starts; "old": only with the numbers every card knows.
+    let (how, kind) = (std::env::var("VOXARIUM_FINTO").unwrap_or_default(), std::env::var(KIND).unwrap_or_default());
+    if how == "dies" || how == "old" && kind != "f32" {
         println!("panicked: the graphics card said no");
         std::process::exit(3);
     }
     di(json!({"fase": "scaldo"}));
     std::thread::sleep(Duration::from_millis(500));
     di(json!({"pronto": true}));
-    for l in rx {
-        if l.testo.contains("ROMPI") {
+    for group in rx {
+        println!("{} together", group.len());
+        let (mut stopped, last) = (false, group.len() - 1);
+        for (n, l) in group.into_iter().enumerate() {
+        if l.testo.contains("ROMPI") || l.testo.contains("TROPPI") && last > 1 {
             println!("panicked: Out of memory");
             std::process::exit(3);
         }
@@ -232,18 +305,21 @@ fn finto() -> Result<()> {
         }
         let passi = (x.len() / 7680).max(1);
         for p in 0..passi {
-            di(json!({"passo": p}));
-            std::thread::sleep(Duration::from_millis(30));
+            if n == last {
+                di(json!({"passo": p}));
+                std::thread::sleep(Duration::from_millis(30));
+            }
             if c.is_cancelled() {
                 break;
             }
         }
         if c.is_cancelled() {
-            di(json!({"annullato": true}));
-        } else {
-            scrivi(&l.uscita, &x, 48_000).map_err(|e| anyhow!("{e}"))?;
-            di(json!({"ok": true}));
+            stopped = true;
+            break;
         }
+        scrivi(&l.uscita, &x, 48_000).map_err(|e| anyhow!("{e}"))?;
+        }
+        di(if stopped { json!({"annullato": true}) } else { json!({"ok": true}) });
     }
     Ok(())
 }

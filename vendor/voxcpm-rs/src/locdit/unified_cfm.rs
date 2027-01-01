@@ -41,6 +41,8 @@ impl<B: Backend> UnifiedCfm<B> {
         cfg_value: f64,
         sway_sampling_coef: f64,
         use_cfg_zero_star: bool,
+        // voci-locali: one guidance strength per row, `[B, 1, 1]`, instead of `cfg_value`.
+        cfg_rows: Option<Tensor<B, 3>>,
     ) -> Tensor<B, 3> {
         let [b, _] = mu.dims();
         let device = mu.device();
@@ -66,7 +68,7 @@ impl<B: Backend> UnifiedCfm<B> {
             *t = transformed as f32;
         }
 
-        self.solve_euler(z, &t_vec, mu, cond, cfg_value, use_cfg_zero_star)
+        self.solve_euler(z, &t_vec, mu, cond, cfg_value, use_cfg_zero_star, cfg_rows)
     }
 
     fn solve_euler(
@@ -77,6 +79,8 @@ impl<B: Backend> UnifiedCfm<B> {
         cond: Tensor<B, 3>,
         cfg_value: f64,
         use_cfg_zero_star: bool,
+        // voci-locali: one guidance strength per row, `[B, 1, 1]`, instead of `cfg_value`.
+        cfg_rows: Option<Tensor<B, 3>>,
     ) -> Tensor<B, 3> {
         let device = x.device();
         let mut t = t_span[0] as f64;
@@ -145,8 +149,13 @@ impl<B: Backend> UnifiedCfm<B> {
                     // Saves one elementwise kernel per step (1 mul, 1 sub avoided
                     // in favour of a fused mul_scalar). At ~10 timesteps * ~25 AR
                     // steps that's ~250 fewer kernel launches per generation.
+                    if let Some(c) = &cfg_rows {
+                        let scaled_st = st_b * (c.clone().neg().add_scalar(1.0));
+                        neg * scaled_st + pos * c.clone()
+                    } else {
                     let scaled_st = st_b.mul_scalar(1.0 - cfg_value);
                     neg * scaled_st + pos.mul_scalar(cfg_value)
+                    }
                 } else {
                     neg.clone() + (pos - neg).mul_scalar(cfg_value)
                 }

@@ -5,13 +5,12 @@ use crate::app::App;
 use crate::motore::Lavoro;
 use crate::{audio, tr};
 use anyhow::{Result, bail};
-use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::collections::{HashMap, VecDeque};
 use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 
 /// How many takes can wait for the check before the recording waits too.
-const WAITING: usize = 6;
+const WAITING: usize = 80;
 /// With the automatic number of takes, a line is recorded at most this many times.
 pub const MOST: usize = 3;
 
@@ -30,6 +29,11 @@ pub fn right(error: f32, said: &str) -> bool {
     error < 0.05 || error * said.chars().filter(|c| c.is_alphanumeric()).count() as f32 <= 1.01
 }
 
+/// Whether two recordings can be made at once.
+fn goes_with(a: &Lavoro, b: &Lavoro) -> bool {
+    !a.alone && !b.alone && a.passi == b.passi && a.lingua == b.lingua
+}
+
 impl App {
     /// `first` takes for each line, then others up to `most` while the words are wrong. False: it was stopped.
     pub fn perform(&self, s: &mut dyn Script, lines: usize, first: usize, most: usize, check: bool) -> Result<bool> {
@@ -37,6 +41,8 @@ impl App {
         let mut queue: VecDeque<(usize, usize)> = (0..lines).flat_map(|l| (0..first).map(move |a| (l, a))).collect();
         let mut waiting: Vec<(usize, usize, Receiver<Result<(String, f32)>>)> = Vec::new();
         let mut left = vec![first; lines];
+        // Prepared, but waiting for others like them.
+        let mut held = HashMap::<(usize, usize), (Lavoro, String, String)>::new();
         loop {
             if self.fermato() {
                 return Ok(false);
@@ -68,34 +74,59 @@ impl App {
                     self.vedi(|v| v.totale += 1);
                 }
             }
-            let next = if waiting.len() < WAITING { queue.pop_front() } else { None };
-            let Some((line, attempt)) = next else {
+            // As many as the card makes at once, with the same steps and language.
+            let (most_together, mut group) = (self.together(), Vec::<(usize, usize, Lavoro, String, String)>::new());
+            let mut others = Vec::new();
+            let room = WAITING.saturating_sub(waiting.len());
+            while group.len() < most_together.min(room) && others.len() < WAITING {
+                let Some((line, attempt)) = queue.pop_front() else { break };
+                if let Some((l, language, said)) = held.remove(&(line, attempt)) {
+                    if group.first().is_none_or(|g| goes_with(&g.2, &l)) {
+                        group.push((line, attempt, l, language, said));
+                    } else {
+                        held.insert((line, attempt), (l, language, said));
+                        others.push((line, attempt));
+                    }
+                    continue;
+                }
+                match s.job(self, line, attempt)? {
+                    None => left[line] -= 1,
+                    Some((l, language, said)) if group.first().is_none_or(|g| goes_with(&g.2, &l)) => group.push((line, attempt, l, language, said)),
+                    Some(x) => {
+                        held.insert((line, attempt), x);
+                        others.push((line, attempt));
+                    }
+                }
+            }
+            for x in others.into_iter().rev() {
+                queue.push_front(x);
+            }
+            if group.is_empty() {
                 if waiting.is_empty() && queue.is_empty() {
                     return Ok(true);
                 }
-                self.vedi(|v| v.fase = "ascolto");
-                std::thread::sleep(Duration::from_millis(60));
+                if !waiting.is_empty() {
+                    self.vedi(|v| v.fase = "ascolto");
+                    std::thread::sleep(Duration::from_millis(60));
+                }
                 continue;
-            };
-            let Some((l, language, said)) = s.job(self, line, attempt)? else {
-                left[line] -= 1;
-                continue;
-            };
-            let (file, text) = (PathBuf::from(&l.uscita), l.testo.clone());
-            self.recita(l)?;
-            self.vedi(|v| v.fatto += 1);
-            // Read first: who receives the file may move it away.
-            let x = if check { audio::leggi(&file)? } else { Vec::new() };
-            s.recorded(self, line, attempt, &file)?;
-            if check {
-                waiting.push((line, attempt, match fake_ear() {
-                    Some(wait) => pretend(wait, &text, attempt),
-                    None => self.listen(&x, &language, Some(said))?,
-                }));
-            } else {
-                left[line] -= 1;
-                if left[line] == 0 {
-                    s.finished(self, line)?;
+            }
+            self.recite(group.iter().map(|g| g.2.clone()).collect())?;
+            self.vedi(|v| (v.fatto, v.parte) = (v.fatto + group.len(), 0.0));
+            for (line, attempt, l, language, said) in group {
+                // Read first: who receives the file may move it away.
+                let x = if check { audio::leggi(&l.uscita)? } else { Vec::new() };
+                s.recorded(self, line, attempt, &l.uscita)?;
+                if check {
+                    waiting.push((line, attempt, match fake_ear() {
+                        Some(wait) => pretend(wait, &l.testo, attempt),
+                        None => self.listen(&x, &language, Some(said))?,
+                    }));
+                } else {
+                    left[line] -= 1;
+                    if left[line] == 0 {
+                        s.finished(self, line)?;
+                    }
                 }
             }
         }

@@ -13,6 +13,7 @@ const PASSO: usize = 160;
 pub const SHORTEST: usize = 1000;
 pub const FULL: usize = 3000;
 
+#[derive(Clone)]
 pub struct Orecchio {
     m: Whisper,
     tok: Tokenizer,

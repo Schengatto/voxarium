@@ -574,6 +574,15 @@ impl<B: Backend> VoxCPM<B> {
         text: &str,
         prompt: &Prompt,
     ) -> crate::Result<InferenceInputs<B>> {
+        self.build_inference_inputs_known(text, prompt, &mut Vec::new())
+    }
+
+    fn build_inference_inputs_known(
+        &self,
+        text: &str,
+        prompt: &Prompt,
+        known: &mut Vec<(std::path::PathBuf, Tensor<B, 3>)>,
+    ) -> crate::Result<InferenceInputs<B>> {
         // Decompose the prompt into the (optional) reference + continuation
         // pieces the sequence builder consumes.
         let (ref_audio, prompt_audio, prompt_text) = match prompt {
@@ -606,6 +615,14 @@ impl<B: Backend> VoxCPM<B> {
 
         // 2) Encode optional prompt audios.
         let ref_feat_opt = match ref_audio {
+            Some(PromptAudio::File(f)) => Some(match known.iter().find(|k| k.0 == *f) {
+                Some(k) => k.1.clone(),
+                None => {
+                    let x = self.encode_prompt_audio(&PromptAudio::File(f.clone()), PadMode::Right)?;
+                    known.push((f.clone(), x.clone()));
+                    x
+                }
+            }),
             Some(audio) => Some(self.encode_prompt_audio(audio, PadMode::Right)?),
             None => None,
         };
@@ -853,7 +870,8 @@ impl<B: Backend> VoxCPM<B> {
         &self,
         items: Vec<(String, Prompt)>,
         opts: GenerateOptions,
-    ) -> crate::Result<Vec<Vec<f32>>> {
+        row_opts: Option<Vec<(f32, usize)>>,
+    ) -> crate::Result<(Vec<Vec<f32>>, Vec<usize>)> {
         let device = &self.device;
         let p = self.model.patch_size();
         let d = self.model.latent_dim();
@@ -861,8 +879,10 @@ impl<B: Backend> VoxCPM<B> {
         // 1) Build per-item B=1 inputs reusing the existing single-item path.
         let mut rows: Vec<InferenceInputs<B>> = Vec::with_capacity(items.len());
         let mut lens: Vec<usize> = Vec::with_capacity(items.len());
+        // voci-locali: lines of the same voice share the sample, which is encoded once.
+        let mut known: Vec<(std::path::PathBuf, Tensor<B, 3>)> = Vec::new();
         for (text, prompt) in &items {
-            let inp = self.build_inference_inputs(text, prompt)?;
+            let inp = self.build_inference_inputs_known(text, prompt, &mut known)?;
             lens.push(inp.text_token.dims()[1]);
             rows.push(inp);
         }
@@ -904,7 +924,10 @@ impl<B: Backend> VoxCPM<B> {
         // 3) Run batched inference.
         let cancel_fn: Option<Box<dyn Fn() -> bool>> = opts.cancel.as_ref().map(|c| {
             let c = c.clone();
-            Box::new(move || c.is_cancelled()) as Box<dyn Fn() -> bool>
+            Box::new(move || {
+                c.1.fetch_add(1, Ordering::Relaxed);
+                c.is_cancelled()
+            }) as Box<dyn Fn() -> bool>
         });
         let (latent, stops) = self.model.inference_with_lengths(
             text_token,
@@ -917,6 +940,7 @@ impl<B: Backend> VoxCPM<B> {
             opts.cfg_value as f64,
             cancel_fn.as_deref(),
             Some(lens),
+            row_opts,
         )?;
 
         // 4) Decode each row independently using its own stop_step.
@@ -933,7 +957,7 @@ impl<B: Backend> VoxCPM<B> {
             let pcm = decode_latent_to_samples(&self.model.audio_vae, lat_i)?;
             out.push(pcm);
         }
-        Ok(out)
+        Ok((out, stops))
     }
 
     fn generate_parallel(
@@ -993,6 +1017,7 @@ impl<B: Backend> VoxCPM<B> {
                 opts.cfg_value as f64,
                 cancel_fn.as_deref(),
                 Some(lens),
+                None,
             )?;
             let dims = latent.dims();
             let p = self.model.patch_size();
@@ -1093,7 +1118,12 @@ impl<'a, B: Backend> BatchBuilder<'a, B> {
                 .generate_one_with_prompt(&text, &prompt, &opts, cancel_fn.as_deref())?;
             return Ok(vec![pcm]);
         }
-        self.voxcpm.run_batch(self.items, opts)
+        self.voxcpm.run_batch(self.items, opts, None).map(|x| x.0)
+    }
+
+    /// voci-locali: like [`Self::run`], with the guidance strength and the most steps of each item. Returns the steps too.
+    pub fn run_rows(self, opts: GenerateOptions, rows: Vec<(f32, usize)>) -> crate::Result<(Vec<Vec<f32>>, Vec<usize>)> {
+        self.voxcpm.run_batch(self.items, opts, Some(rows))
     }
 }
 

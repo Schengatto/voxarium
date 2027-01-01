@@ -7,6 +7,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **The full VoxCPM2 records several lines at once**: up to eight, depending on the memory of the graphics card. On an RTX 5090 Laptop, a second of voice takes 0.8 seconds of work instead of 4.6. It also uses
+  numbers of half the size, where the card knows them, and so half the memory. Lines with a fixed seed, and those that continue from the sample, are still recorded one by one.
 - **Fewer recordings for the same quality.** In the Studio the number of takes is now automatic: one for each line, and another only if its words come out wrong, up to three. New projects start like
   this; the ones you have keep their number, and you can still ask for more takes to choose from.
 - **The word check no longer holds up the graphics card**: it listens to a take while the next one is being recorded, also for agents. It listens to ten

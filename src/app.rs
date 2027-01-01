@@ -4,7 +4,7 @@ use crate::tr;
 use crate::audio::{self, Finitura, Segno};
 use crate::output::Output;
 use crate::tuning::Tuning;
-use crate::motore::{Lavoro, SECONDI_A_PASSO};
+use crate::motore::{KINDS, Lavoro, SECONDI_A_PASSO};
 use crate::orecchio::Orecchio;
 use crate::catalog::{self, FULL, Model};
 use crate::scarica::{Cosa, ORECCHIO, Scaricatore, VOCE};
@@ -88,10 +88,12 @@ pub struct Impostazioni {
     pub rest: u32,
     /// Above this temperature, in degrees Celsius, the work waits for the card to cool down. Zero: no limit.
     pub hottest: u32,
+    /// How the full model runs on this card, with this version: see motore::KINDS. Empty: to be tried.
+    pub engine_kind: String,
 }
 impl Default for Impostazioni {
     fn default() -> Self {
-        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![], rest: 0, hottest: 0 }
+        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![], rest: 0, hottest: 0, engine_kind: String::new() }
     }
 }
 
@@ -285,6 +287,8 @@ pub struct Vista {
     pub heat: Option<u32>,
     /// Avanzamento del singolo audio, 0-1.
     pub parte: f32,
+    /// How many recordings are being made at once.
+    pub together: usize,
     /// Chi sta nascendo: id della riga, o numero della candidata.
     pub ora: String,
     pub da_ms: u64,
@@ -395,6 +399,9 @@ pub struct App {
     contatore: AtomicU64,
     corrente: AtomicU64,
     pub motore: Mutex<Option<Acceso>>,
+    /// The most recordings the card can make at once, after it ran out of memory. Zero: it never did.
+    most_together: AtomicU64,
+    listeners: Arc<(Mutex<usize>, Condvar)>,
     pid: AtomicU64,
     pub orecchio: Arc<Mutex<Option<Orecchio>>>,
     disco: Mutex<()>,
@@ -455,6 +462,8 @@ impl App {
             contatore: AtomicU64::new(1),
             corrente: AtomicU64::new(0),
             motore: Mutex::new(None),
+            most_together: AtomicU64::new(0),
+            listeners: Arc::default(),
             pid: AtomicU64::new(0),
             orecchio: Arc::default(),
             pace: Mutex::new(leggi_json(&dati().join("pace.json")).unwrap_or_default()),
@@ -772,14 +781,51 @@ impl App {
         Ok(())
     }
 
+    /// Starts the model the fastest way this card can. Cards without the half-size numbers get the plain ones.
     fn accendi(&self, m: &Model, lingua: &str) -> Result<Acceso> {
+        if m.id != FULL {
+            return self.start(m, lingua, "");
+        }
+        let (scheda, known) = { let i = self.impostazioni.lock().unwrap(); (i.scheda.clone(), i.engine_kind.clone()) };
+        // Another card or another version may do better.
+        let about = format!("{} {scheda}", env!("CARGO_PKG_VERSION"));
+        let known = known.split_once(' ').filter(|k| k.1 == about).and_then(|k| KINDS.iter().position(|x| *x == k.0));
+        let first = known.unwrap_or(if scheda == "Cpu" { KINDS.len() - 1 } else { 0 });
+        for (i, kind) in KINDS.iter().enumerate().skip(first) {
+            match self.start(m, lingua, kind) {
+                Ok(x) => {
+                    if known != Some(i) {
+                        self.salva_impostazioni(|s| s.engine_kind = format!("{kind} {about}"))?;
+                    }
+                    return Ok(x);
+                }
+                // Without memory, or stopped by the user: another way would not help.
+                Err(e) if i + 1 == KINDS.len() || self.fermato() || format!("{e}").starts_with(&no_memory()) => return Err(e),
+                Err(e) => self.note("engine", format!("The model does not start with {kind} numbers, trying {}: {e}", KINDS[i + 1])),
+            }
+        }
+        unreachable!()
+    }
+
+    /// How many recordings to make at once. On a graphics card eight take little longer than one.
+    pub fn together(&self) -> usize {
+        if self.modello().is_none_or(|m| m.id != FULL) || cfg!(target_os = "macos") {
+            return 1;
+        }
+        let (cpu, plain) = { let i = self.impostazioni.lock().unwrap(); (i.scheda == "Cpu", i.engine_kind.starts_with("f32")) };
+        let memory = if finto() { 24.0 } else if cpu || self.vista.lock().unwrap().lenta { 0.0 } else { crate::hardware::hardware().vram_gb } / if plain { 2.0 } else { 1.0 };
+        let n = match memory { 14.0.. => 8, 10.0.. => 4, 7.0.. => 2, _ => 1 };
+        match self.most_together.load(Relaxed) { 0 => n, most => n.min(most as usize) }
+    }
+
+    fn start(&self, m: &Model, lingua: &str, kind: &str) -> Result<Acceso> {
         let inizio = Instant::now();
         self.vedi(|v| (v.fase, v.pronto, v.da_ms) = ("carico", false, crate::ora_ms()));
         let mut c = Command::new(crate::update::exe()?);
         let (scheda, base) = { let i = self.impostazioni.lock().unwrap(); (i.scheda.clone(), i.modelli.clone()) };
         if m.id == FULL {
             let d = if finto() { PathBuf::new() } else { VOCE.trova(&base).context(tr!("Il modello non è installato.", "The model isn't installed."))? };
-            c.arg("--motore").arg(d);
+            c.arg("--motore").arg(d).env(crate::motore::KIND, kind);
         } else {
             let file = |role| m.files_for(lingua).into_iter().find(|f| f.role == role).map(|f| m.folder(&base).join(f.name()));
             let spec = crate::llama::Spec {
@@ -852,9 +898,7 @@ impl App {
                     let t = ultime.into_iter().collect::<Vec<_>>().join("\n");
                     let b = t.to_lowercase();
                     if b.contains("out of memory") || b.contains("outofmemory") {
-                        bail!(tr!("Memoria della GPU esaurita: chiudi altri programmi che la usano \
-                             (Ollama, Chatterbox, giochi) e riprova, oppure scegli un modello più piccolo.", "Out of GPU memory: close other programs that use it (Ollama, Chatterbox, games) and try again, or choose a smaller model."
-                        ));
+                        bail!("{}", tr!("{}: chiudi altri programmi che la usano (Ollama, Chatterbox, giochi) e riprova, oppure scegli un modello più piccolo.", "{}: close other programs that use it (Ollama, Chatterbox, games) and try again, or choose a smaller model.", no_memory()));
                     }
                     if b.contains("no possible adapter") || b.contains("no adapter") {
                         bail!(tr!("Non trovo una GPU compatibile con Vulkan. Aggiorna i driver della scheda video e riprova.\n{t}", "No Vulkan-capable GPU found. Update your graphics driver and try again.\n{t}"));
@@ -899,48 +943,71 @@ impl App {
         }
         Ok(())
     }
-    pub fn recita(&self, mut l: Lavoro) -> Result<()> {
+    pub fn recita(&self, l: Lavoro) -> Result<()> {
+        self.recite(vec![l])
+    }
+    /// Makes several recordings at once. They must have the same number of steps and the same language.
+    pub fn recite(&self, group: Vec<Lavoro>) -> Result<()> {
+        let n = group.len();
+        let r = self.recite_once(group.clone());
+        // Too many for the memory of the card: fewer at once, from now on.
+        if n > 1 && r.is_err() && !self.fermato() && self.motore.lock().unwrap().is_none() {
+            self.most_together.store((n / 2) as u64, Relaxed);
+            self.note("engine", format!("{n} recordings at once are too many for this card: trying {}", n / 2));
+            for g in group.chunks(n / 2) {
+                self.recite(g.to_vec())?;
+            }
+            return Ok(());
+        }
+        r
+    }
+    fn recite_once(&self, mut group: Vec<Lavoro>) -> Result<()> {
         // Every sound made by a model goes through here.
-        allowed(&format!("{}\n{}", l.testo, l.guida), l.person)?;
+        for l in &group {
+            allowed(&format!("{}\n{}", l.testo, l.guida), l.person)?;
+        }
         if self.fermato() {
             bail!(tr!("Interrotto.", "Stopped."));
         }
-        l.passi = l.passi.clamp(4, 50);
-        l.cfg = l.cfg.clamp(1.0, 5.0);
         let modello = self.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
-        self.can_say(&modello, &l.lingua)?;
-        l.fedele &= modello.can.faithful;
-        let passi = l.passi;
+        for l in &mut group {
+            l.passi = l.passi.clamp(4, 50);
+            l.cfg = l.cfg.clamp(1.0, 5.0);
+            self.can_say(&modello, &l.lingua)?;
+            l.fedele &= modello.can.faithful;
+        }
+        let (passi, lingua) = (group[0].passi, group[0].lingua.clone());
         self.cool();
         if self.fermato() {
             bail!(tr!("Interrotto.", "Stopped."));
         }
         let mut slot = self.motore.lock().unwrap();
         if let Some(m) = slot.as_mut()
-            && (m.child.try_wait()?.is_some() || m.chi != slot_key(&modello, &l.lingua))
+            && (m.child.try_wait()?.is_some() || m.chi != slot_key(&modello, &lingua))
         {
             *slot = None;
         }
         if slot.is_none() {
-            *slot = Some(self.accendi(&modello, &l.lingua)?);
+            *slot = Some(self.accendi(&modello, &lingua)?);
         }
         let m = slot.as_mut().unwrap();
         // Circa 14 lettere o 5 ideogrammi al secondo: serve solo a disegnare l'avanzamento.
-        let peso: f32 = l.testo.chars().map(|c| if ('\u{3040}'..'\u{d7b0}').contains(&c) { 1.0 / 5.0 } else { 1.0 / 14.0 }).sum();
-        let stima = (peso / SECONDI_A_PASSO).ceil().max(4.0) as usize;
-        self.vedi(|v| (v.fase, v.parte) = ("recito", 0.0));
+        let peso = |l: &Lavoro| l.testo.chars().map(|c| if ('\u{3040}'..'\u{d7b0}').contains(&c) { 1.0 / 5.0 } else { 1.0 / 14.0 }).sum::<f32>();
+        let stima = (group.iter().map(peso).fold(0.0, f32::max) / SECONDI_A_PASSO).ceil().max(4.0) as usize;
+        self.vedi(|v| (v.fase, v.parte, v.together) = ("recito", 0.0, group.len()));
         let since = Instant::now();
         let r = m
             .ingresso
-            .write_all(format!("{}\n", serde_json::to_string(&l)?).as_bytes())
+            .write_all(format!("{}\n", if let [l] = &group[..] { serde_json::to_string(l)? } else { serde_json::to_string(&group)? }).as_bytes())
             .and_then(|_| m.ingresso.flush())
             .map_err(|_| anyhow!(tr!("Il motore si è chiuso.", "The engine closed.")))
             .and_then(|_| self.attendi(m, stima));
         self.vedi(|v| v.parte = 1.0);
         let rest = self.impostazioni.lock().unwrap().rest;
         *self.rest_until.lock().unwrap() = (rest > 0).then(|| Instant::now() + since.elapsed().mul_f32(rest as f32 / 100.0).min(LONGEST_REST));
-        if r.is_ok() && let Ok(x) = audio::leggi(&l.uscita) && x.len() > audio::SR as usize {
-            let each = since.elapsed().as_secs_f32() / (x.len() as f32 / audio::SR as f32);
+        let seconds = group.iter().filter_map(|l| audio::leggi(&l.uscita).ok()).map(|x| x.len() as f32 / audio::SR as f32).sum::<f32>();
+        if r.is_ok() && seconds > 1.0 {
+            let each = since.elapsed().as_secs_f32() / seconds;
             self.learn_pace(|p| &mut p.voice, each);
             self.learn_pace(|p| p.steps.entry(modello.id.clone()).or_default().entry(passi).or_default(), each);
         }
@@ -1007,18 +1074,36 @@ impl App {
     /// With the words that were to be said it listens to a short stretch, and only if they seem wrong to the full one: on short lines the quick listening makes more mistakes.
     pub fn listen(&self, x: &[f32], lingua: &str, said: Option<String>) -> Result<mpsc::Receiver<Result<(String, f32)>>> {
         let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
-        let (ear, x, lingua, (tx, rx)) = (self.orecchio.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
+        let (ear, listeners, x, lingua, (tx, rx)) = (self.orecchio.clone(), self.listeners.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
         std::thread::spawn(move || {
-            let mut o = ear.lock().unwrap_or_else(|e| e.into_inner());
-            let mut hear = || -> Result<(String, f32)> {
-                if o.is_none() {
-                    *o = Some(Orecchio::apri(&d)?);
+            // Several lines at once: one alone does not keep a large processor busy.
+            let most = (crate::hardware::hardware().cores / 6).clamp(1, 4);
+            let mut busy = listeners.1.wait_while(listeners.0.lock().unwrap_or_else(|e| e.into_inner()), |n| *n >= most).unwrap_or_else(|e| e.into_inner());
+            *busy += 1;
+            let now = *busy;
+            drop(busy);
+            struct Done(Arc<(Mutex<usize>, Condvar)>);
+            impl Drop for Done {
+                fn drop(&mut self) {
+                    *self.0.0.lock().unwrap_or_else(|e| e.into_inner()) -= 1;
+                    self.0.1.notify_one();
                 }
+            }
+            let _done = Done(listeners);
+            let hear = || -> Result<(String, f32)> {
+                // The copy shares the weights with the original.
+                let mut o = {
+                    let mut o = ear.lock().unwrap_or_else(|e| e.into_inner());
+                    if o.is_none() {
+                        *o = Some(Orecchio::apri(&d)?);
+                    }
+                    o.as_ref().unwrap().clone()
+                };
                 let since = Instant::now();
-                let o = o.as_mut().unwrap();
+                let took = || since.elapsed().as_secs_f32() / now as f32;
                 let Some(said) = &said else {
                     o.shortest = crate::orecchio::FULL;
-                    return Ok((o.trascrivi(&x, audio::SR, &lingua)?, since.elapsed().as_secs_f32()));
+                    return Ok((o.trascrivi(&x, audio::SR, &lingua)?, took()));
                 };
                 o.shortest = crate::orecchio::SHORTEST;
                 let mut words = o.trascrivi(&x, audio::SR, &lingua)?;
@@ -1030,7 +1115,7 @@ impl App {
                         words = again;
                     }
                 }
-                Ok((words, since.elapsed().as_secs_f32()))
+                Ok((words, took()))
             };
             let _ = tx.send(hear());
         });
@@ -1466,7 +1551,7 @@ impl App {
         self.vedi(|v| (v.totale, v.each) = (piano.len() * o.take.max(1), o.take.max(1)));
         let (first, most) = if o.take == 0 { (1, crate::crew::MOST) } else { (o.take, o.take) };
         let n = piano.len();
-        let mut s = Lines { project: p, steps: o.steps, production, takes: vec![Vec::new(); n], making: None, plan: piano };
+        let mut s = Lines { project: p, steps: o.steps, production, takes: vec![Vec::new(); n], making: HashMap::new(), plan: piano };
         self.perform(&mut s, n, first, most, o.verifica)?;
         Ok(())
     }
@@ -1530,6 +1615,9 @@ pub struct Contesto {
     pub own: HashMap<String, crate::dictionary::Own>,
     pub model: Option<String>,
 }
+fn no_memory() -> String {
+    tr!("Memoria della GPU esaurita", "Out of GPU memory")
+}
 fn slot_key(m: &Model, language: &str) -> String {
     if m.separate() { format!("{}/{language}", m.id) } else { m.id.clone() }
 }
@@ -1555,6 +1643,7 @@ impl Pronta {
             lingua: self.lingua.clone(),
             pronta: String::new(),
             person: self.voce.as_ref().is_some_and(Voce::is_person),
+            alone: self.tuning.faithful || self.tuning.seed.is_some(),
             seme: self.tuning.seed.map_or_else(|| fastrand::u64(1..1 << 31), |s| s.wrapping_add(k)),
             uscita: uscita.into(),
         }
@@ -1631,7 +1720,7 @@ struct Lines<'a> {
     plan: Vec<(String, String, Pronta)>,
     /// The file of each take, by line.
     takes: Vec<Vec<String>>,
-    making: Option<Take>,
+    making: HashMap<(usize, usize), Take>,
 }
 impl crate::crew::Script for Lines<'_> {
     fn job(&mut self, app: &App, line: usize, attempt: usize) -> Result<Option<(Lavoro, String, String)>> {
@@ -1650,12 +1739,12 @@ impl crate::crew::Script for Lines<'_> {
         }
         let t = Take { file: file.clone(), firma: x.firma.clone(), seme: l.seme, cfg: l.cfg, passi: l.passi, durata: 0.0, segno: audio::segno(&[], 64), errore: None, sentito: String::new(), attuale: true };
         self.takes[line].push(file);
-        self.making = Some(t);
+        self.making.insert((line, attempt), t);
         Ok(Some((l, x.lingua.clone(), x.detto.clone())))
     }
-    fn recorded(&mut self, app: &App, line: usize, _: usize, file: &Path) -> Result<()> {
+    fn recorded(&mut self, app: &App, line: usize, attempt: usize, file: &Path) -> Result<()> {
         let a = audio::rifila(&audio::leggi(file)?);
-        let t = Take { durata: a.len() as f32 / audio::SR as f32, segno: audio::segno(&a, 64), ..self.making.take().unwrap() };
+        let t = Take { durata: a.len() as f32 / audio::SR as f32, segno: audio::segno(&a, 64), ..self.making.remove(&(line, attempt)).unwrap() };
         let (id, _, x) = &self.plan[line];
         app.modifica(self.project, |d| {
             if let Some(r) = d.righe.iter_mut().find(|r| r.id == *id) {

@@ -58,6 +58,10 @@ tar = { version = "0.4", default-features = false }
 [dev-dependencies]
 burn-store = { version = "0.20.1", default-features = false, features = ["std", "pytorch"] }
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+burn = { version = "0.20.1", default-features = false, features = ["vulkan"] }
+half = "2"
+
 [build-dependencies]
 winresource = "0.1"
 
@@ -72,3 +76,6 @@ panic = "unwind"
 burn-store = { path = "vendor/burn-store" }
 # Never compiled: see its Cargo.toml.
 burn-candle = { path = "vendor/burn-candle" }
+# Half-size numbers (bf16) on Vulkan, by the author of voxcpm-rs.
+burn-cubecl = { git = "https://github.com/mii-nipah/voxcpm-rs", rev = "4d0ee01692f7a3ed37b5d317531f2b0a6ea4e9f7" }
+cubecl-spirv = { git = "https://github.com/mii-nipah/voxcpm-rs", rev = "4d0ee01692f7a3ed37b5d317531f2b0a6ea4e9f7" }

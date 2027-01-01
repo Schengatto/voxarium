@@ -192,7 +192,8 @@ impl<B: Backend> VoxCpm2Model<B> {
         let s_ctx = lm_hidden_prefill.dims()[1];
         let batch = lm_hidden_prefill.dims()[0];
         let lm_config = self.config.0.lm_config.clone();
-        let max_ctx = self.config.0.max_length.max(s_ctx + max_len);
+        // voci-locali: only as long as needed (upstream always takes the 8192 positions of the model, gigabytes for a batch).
+        let max_ctx = (s_ctx + max_len).next_multiple_of(512);
         let mut base_cache = crate::minicpm4::StaticKvCache::new(
             lm_config.num_hidden_layers,
             lm_config.num_key_value_heads,
@@ -279,6 +280,7 @@ impl<B: Backend> VoxCpm2Model<B> {
             res_cache,
             steps_taken: 0,
             key_padding_mask,
+            cfg_rows: None,
         }
     }
 
@@ -311,6 +313,7 @@ impl<B: Backend> VoxCpm2Model<B> {
             cfg_value,
             1.0,
             true,
+            state.cfg_rows.clone(),
         );
         let pred_feat = pred.swap_dims(1, 2);
         let pred4: Tensor<B, 4> = pred_feat.clone().unsqueeze_dim(1);
@@ -404,7 +407,7 @@ impl<B: Backend> VoxCpm2Model<B> {
     ) -> crate::Result<(Tensor<B, 3>, Vec<usize>)> {
         self.inference_with_lengths(
             text_token, text_mask, feat, feat_mask,
-            min_len, max_len, inference_timesteps, cfg_value, cancel, None,
+            min_len, max_len, inference_timesteps, cfg_value, cancel, None, None,
         )
     }
 
@@ -423,11 +426,17 @@ impl<B: Backend> VoxCpm2Model<B> {
         cfg_value: f64,
         cancel: Option<&dyn Fn() -> bool>,
         prefill_lengths: Option<Vec<usize>>,
+        // voci-locali: for each row, its guidance strength and the most steps it may take.
+        rows: Option<Vec<(f32, usize)>>,
     ) -> crate::Result<(Tensor<B, 3>, Vec<usize>)> {
         let batch = text_token.dims()[0];
         let mut state = self.prefill_with_lengths(
             text_token, text_mask, feat, feat_mask, max_len, prefill_lengths,
         );
+        if let Some(r) = &rows {
+            let c: Vec<f32> = r.iter().map(|x| x.0).collect();
+            state.cfg_rows = Some(Tensor::<B, 1>::from_data(burn::tensor::TensorData::new(c, [batch]), &state.lm_hidden.device()).reshape([batch, 1, 1]));
+        }
         let mut pred_feats: Vec<Tensor<B, 4>> = Vec::new();
         let mut stopped = vec![false; batch];
         let mut stop_steps = vec![max_len; batch];
@@ -467,6 +476,15 @@ impl<B: Backend> VoxCpm2Model<B> {
                     if s && !stopped[b] {
                         stopped[b] = true;
                         stop_steps[b] = i + 1; // include the stop-firing patch
+                    }
+                }
+                all_done = stopped.iter().all(|s| *s);
+            }
+            if let Some(r) = &rows {
+                for (b, x) in r.iter().enumerate() {
+                    if !stopped[b] && i + 1 >= x.1 {
+                        stopped[b] = true;
+                        stop_steps[b] = i + 1;
                     }
                 }
                 all_done = stopped.iter().all(|s| *s);
@@ -538,6 +556,8 @@ pub struct InferenceState<B: Backend> {
     /// `[B, max_ctx]` bool mask: `true` = position is padding from a
     /// batched prefill and must be excluded from attention. `None` for
     /// the unbatched/serial path.
+    /// voci-locali: guidance strength of each row, `[B, 1, 1]`.
+    pub cfg_rows: Option<Tensor<B, 3>>,
     pub key_padding_mask: Option<Tensor<B, 2, burn::tensor::Bool>>,
 }
 

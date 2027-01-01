@@ -12,6 +12,12 @@ today = ["burn/wgpu"]
 vulkan = ["burn/wgpu", "burn/vulkan"]
 # The same, joining operations and choosing the fastest kernels by trying them.
 tuned = ["vulkan", "burn/fusion", "burn/autotune"]
+# Without a graphics card, to check that lines recorded together are right: see src/bin/rows.rs.
+cpu = ["voxcpm-rs/cpu"]
+
+[[bin]]
+name = "rows"
+required-features = ["cpu"]
 
 [dependencies]
 burn = { version = "0.20.1", default-features = false, features = ["std"] }
