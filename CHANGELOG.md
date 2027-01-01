@@ -5,6 +5,15 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Production speed**, in each output profile: Draft, Quick, As the voice, Best. Every level shows how long a 30-second track takes on this computer, and what it does to the cleanliness of
+  the sound and the likeness to the voice. **Compare here** records the same sentence at every level with your voice, to choose by ear. For agents it is `production` in `generate_voices`.
+
+### Changed
+
+- The choice between mono and stereo explains why stereo is not heavier, except for WAV.
+
 ## [1.10.0] - 2026-12-31
 
 ### Added

@@ -1,4 +1,5 @@
 //! Stato dell'applicazione: cartelle, voci, progetti, coda dei lavori, motore.
+use crate::output::Production;
 use crate::tr;
 use crate::audio::{self, Finitura, Segno};
 use crate::output::Output;
@@ -326,7 +327,7 @@ const HOTTEST_WAIT: Duration = Duration::from_secs(600);
 const STOP_WAIT: Duration = Duration::from_secs(8);
 
 /// How fast this computer is, measured while it works. Zero: not known yet.
-#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Pace {
     /// Seconds of work for each second of voice.
@@ -335,6 +336,8 @@ pub struct Pace {
     pub ear: f32,
     /// Training steps of an instant voice in a second.
     pub learn: f32,
+    /// The same as `voice`, for each model and number of steps.
+    pub steps: BTreeMap<String, BTreeMap<usize, f32>>,
 }
 
 /// A line of the technical log.
@@ -906,6 +909,7 @@ impl App {
         let modello = self.modello().context(tr!("Il modello non è installato.", "The model isn't installed."))?;
         self.can_say(&modello, &l.lingua)?;
         l.fedele &= modello.can.faithful;
+        let passi = l.passi;
         self.cool();
         if self.fermato() {
             bail!(tr!("Interrotto.", "Stopped."));
@@ -937,6 +941,7 @@ impl App {
         if r.is_ok() && let Ok(x) = audio::leggi(&l.uscita) && x.len() > audio::SR as usize {
             let each = since.elapsed().as_secs_f32() / (x.len() as f32 / audio::SR as f32);
             self.learn_pace(|p| &mut p.voice, each);
+            self.learn_pace(|p| p.steps.entry(modello.id.clone()).or_default().entry(passi).or_default(), each);
         }
         if r.is_err() {
             // Se il processo e' morto lo si vede entro un attimo: la prossima richiesta ne avvia uno nuovo.
@@ -1421,7 +1426,11 @@ impl App {
 
     pub fn genera_righe(&self, p: &str, ids: &[String]) -> Result<()> {
         let d = self.progetto(p)?;
-        let o = d.opzioni.clone().limita();
+        let mut o = d.opzioni.clone().limita();
+        let production = crate::output::Profiles::load().get(&d.output).map(|o| o.production).unwrap_or_default();
+        if production == Production::Draft {
+            (o.take, o.verifica) = (1, false);
+        }
         let mut cx = self.contesto();
         let mut piano = Vec::new();
         for r in d.righe.iter().filter(|r| ids.contains(&r.id) && !r.testo.trim().is_empty() && self.wanted(&format!("line/{p}/{}", r.id))) {
@@ -1449,6 +1458,9 @@ impl App {
                 let mut l = x.lavoro(&f, k as u64);
                 if let Some(v) = &x.voce {
                     self.avoid_bans(&v.nome, tone, false, &mut l);
+                }
+                if o.steps.is_none() {
+                    l.passi = production.steps(l.passi);
                 }
                 let (seme, cfg, passi) = (l.seme, l.cfg, l.passi);
                 self.recita(l)?;

@@ -256,6 +256,21 @@ This feature is experimental: its sound is still being judged, and the training 
 
 An instant voice speaks one language, Italian for now, and has one tone, the neutral one of the voice it learned from.
 
+### Production speed
+
+Each output profile, in **Output**, says how much work goes into a recording. The size of the file does not change.
+
+| Level | What it does |
+|---|---|
+| Draft | 4 steps, one take for each line, and the words are not checked |
+| Quick | 6 steps at most |
+| As the voice | The polish chosen for each voice and tone. This is the usual one |
+| Best | 24 steps at least |
+
+The time shown is for a 30-second track, with the model already loaded. It is measured on your computer while it works; until a level has been used here it is worked out from the others, and
+says "about". **Compare here** records one sentence at every level with the same reading, so you hear the difference and get the real times. Recordings that exist do not change. Steps matter only
+for VoxCPM2: the other models always work at the same speed, and Pocket TTS and Zonos are the quickest choice on a slow computer. A number of steps chosen in a project, or by an agent, comes first.
+
 ### Spare the graphics card
 
 Long jobs can keep the card hot for hours. In **Settings**, **Models**, **Let the graphics card breathe** has two controls, also useful together:

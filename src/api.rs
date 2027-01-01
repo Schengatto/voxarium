@@ -1,5 +1,5 @@
 //! Server locale: un'unica rotta JSON per i comandi e poche rotte per audio e pagina.
-use crate::output::{Format, Output, Profiles, SAMPLE_RATES};
+use crate::output::{Production, Format, Output, Profiles, SAMPLE_RATES};
 use crate::access::{folder, plain};
 use crate::tuning::Tuning;
 use crate::update;
@@ -53,6 +53,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/backstage.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/backstage.js")) }))
         .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
+        .route("/production.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/production.js")) }))
         .route("/memory.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/memory.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
@@ -1254,7 +1255,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let p = Profiles::load();
             Ok(json!({
                 "outputs": p.outputs.iter().map(|o| json!({"name": o.name, "format": o.format, "bitrate_kbps": if matches!(o.format, Format::Flac | Format::Wav) { Value::Null } else { json!(o.bitrate) },
-                    "sample_rate": o.sample_rate, "channels": o.channels, "loudness": o.loudness, "default": o.name == p.default})).collect::<Vec<_>>(),
+                    "sample_rate": o.sample_rate, "channels": o.channels, "loudness": o.loudness, "production": o.production, "default": o.name == p.default})).collect::<Vec<_>>(),
                 "voci": app.voci().iter().map(|v| json!({"nome": v.nome, "predefinita": v.nome == i,
                     "lingua": v.lingua, "personaggio": crate::personaggi::di(v.personaggio).map(|p| &p.en),
                     "corrections": app.corrections(&v.nome), "instant": crate::engine::package(app, &v.nome).is_ok(), "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
@@ -1333,6 +1334,9 @@ fn mcp_output(c: &Value) -> Result<Output> {
         o.sample_rate = SAMPLE_RATES.into_iter().find(|x| *x as u64 == r)
             .with_context(|| tr!("Frequenza non prevista. Valori: {}.", "Unsupported sample rate. Values: {}.", SAMPLE_RATES.map(|r| r.to_string()).join(", ")))?;
     }
+    if let Some(p) = c["production"].as_str() {
+        o.production = Production::parse(p).context("Unknown production. Use draft, quick, voice or best.")?;
+    }
     let number = |k: &str, v: &mut f64| if let Some(n) = c[k].as_f64() { *v = n };
     number("lufs", &mut o.loudness);
     number("silence_before", &mut o.silence_before);
@@ -1358,6 +1362,7 @@ fn still_asked(made: &Value, now: &Value) -> bool {
 }
 fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let out = mcp_output(&c)?;
+    let production = out.production;
     let formato = out.format.extension();
     let cartella = match s(&c, "cartella") {
         "" => dati().join("esportazioni"),
@@ -1494,10 +1499,13 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                         l.seme = base + k;
                     }
                     app.avoid_bans(&x.voce.as_ref().unwrap().nome, &tone, exact, &mut l);
+                    if o.steps.is_none() {
+                        l.passi = production.steps(l.passi);
+                    }
                     app.recita(l)?;
                     let grezzo = audio::leggi(&tmp)?;
                     let _ = std::fs::remove_file(&tmp);
-                    let (e, sentito) = if app.modello_orecchio().is_some() {
+                    let (e, sentito) = if production != Production::Draft && app.modello_orecchio().is_some() {
                         let t = app.trascrivi(&grezzo, &x.lingua)?;
                         (errore(&x.detto, &t, &x.lingua), t)
                     } else {
