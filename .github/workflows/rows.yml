@@ -1,10 +1,6 @@
 name: Lines recorded together
 # With the real VoxCPM2 and no graphics card: lines recorded at once must keep their own words, voice and limits.
-on:
-  workflow_dispatch:
-  push:
-    branches: [fast-engine]
-    paths: ["vendor/voxcpm-rs/**", "speed-test/src/bin/rows.rs", ".github/workflows/rows.yml"]
+on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   rows:

@@ -55,12 +55,25 @@ fn work(first: &str, data: &Path, project: &Value, lines: Vec<Value>, ids: Vec<V
         let v: Value = http.post(format!("{base}/api/{name}")).header("Authorization", format!("Bearer {key}")).send_json(b)?.body_mut().read_json()?;
         match v["errore"].as_str().filter(|_| name != "stato") { Some(e) if !e.is_empty() => Err(format!("{name}: {e}").into()), _ => Ok(v) }
     };
-    api("crea_progetto", json!({"title": "Trial", "cast": project["cast"]}))?;
-    let o = api("progetto", json!({"nome": "Trial"}))?["opzioni"].clone();
+    // First some lines without the word check, to time the card alone. Then the whole script, as in real use.
+    for (name, n, check) in [("Card", 16, false), ("Trial", ids.len(), true)] {
+        record(&api, project, name, &lines[..n.min(lines.len())], &ids[..n.min(ids.len())], check, say)?;
+    }
+    let log = api("registro", json!({}))?;
+    say("LOG".into());
+    for l in log["righe"].as_array().unwrap_or(&vec![]) { say(l.as_str().map_or(l.to_string(), str::to_string)) }
+    Ok(())
+}
+
+fn record(api: &dyn Fn(&str, Value) -> R<Value>, project: &Value, name: &str, lines: &[Value], ids: &[Value], check: bool, say: &mut dyn FnMut(String)) -> R<()> {
+    say(format!("== {name}"));
+    api("crea_progetto", json!({"title": name, "cast": project["cast"]}))?;
+    let mut o = api("progetto", json!({"nome": name}))?["opzioni"].clone();
+    o["verifica"] = json!(check);
     say(format!("{} lines, options {o}", ids.len()));
-    api("salva_progetto", json!({"nome": "Trial", "righe": lines, "opzioni": o, "title": "Trial", "cast": project["cast"]}))?;
+    api("salva_progetto", json!({"nome": name, "righe": lines, "opzioni": o, "title": name, "cast": project["cast"]}))?;
     let t = Instant::now();
-    api("genera", json!({"nome": "Trial", "righe": ids}))?;
+    api("genera", json!({"nome": name, "righe": ids}))?;
     let mut last = String::new();
     std::thread::sleep(Duration::from_millis(300));
     loop {
@@ -75,13 +88,10 @@ fn work(first: &str, data: &Path, project: &Value, lines: Vec<Value>, ids: Vec<V
         std::thread::sleep(Duration::from_millis(300));
     }
     say(format!("TOTAL {:.1} s", t.elapsed().as_secs_f32()));
-    for r in api("progetto", json!({"nome": "Trial"}))?["righe"].as_array().unwrap_or(&vec![]) {
+    for r in api("progetto", json!({"nome": name}))?["righe"].as_array().unwrap_or(&vec![]) {
         for k in r["takes"].as_array().unwrap_or(&vec![]) {
             say(format!("{} {} {} {} s error {} chosen {} | {} | {}", r["id"], r["voce"], r["tono"], k["durata"], k["errore"], k["file"] == r["scelto"], r["testo"], k["sentito"]));
         }
     }
-    let log = api("registro", json!({}))?;
-    say("LOG".into());
-    for l in log["righe"].as_array().unwrap_or(&vec![]) { say(l.as_str().map_or(l.to_string(), str::to_string)) }
     Ok(())
 }

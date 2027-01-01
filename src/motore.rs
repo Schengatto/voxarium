@@ -228,7 +228,9 @@ fn together<B: Backend>(m: &VoxCPM<B>, dev: &B::Device, group: &[Lavoro]) -> Res
             b = b.add(text(l), l.riferimento.as_ref().map_or(Prompt::None, |r| Prompt::Reference { audio: r.clone().into() }));
         }
         let rows: Vec<_> = left.iter().map(|i| (group[*i].cfg, longest[*i])).collect();
+        let from = std::time::Instant::now();
         let (made, steps) = watched(&c, || b.run_rows(opt, rows))?;
+        println!("{} lines, {} steps, {:.1} s", made.len(), c.steps(), from.elapsed().as_secs_f32());
         let mut again = Vec::new();
         for ((i, x), n) in left.iter().zip(&made).zip(steps) {
             if n >= longest[*i] && attempt < 2 {

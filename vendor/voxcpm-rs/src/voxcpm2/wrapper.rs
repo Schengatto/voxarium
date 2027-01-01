@@ -880,6 +880,7 @@ impl<B: Backend> VoxCPM<B> {
         let mut rows: Vec<InferenceInputs<B>> = Vec::with_capacity(items.len());
         let mut lens: Vec<usize> = Vec::with_capacity(items.len());
         // voci-locali: lines of the same voice share the sample, which is encoded once.
+        let clock = std::time::Instant::now();
         let mut known: Vec<(std::path::PathBuf, Tensor<B, 3>)> = Vec::new();
         for (text, prompt) in &items {
             let inp = self.build_inference_inputs_known(text, prompt, &mut known)?;
@@ -929,6 +930,11 @@ impl<B: Backend> VoxCPM<B> {
                 c.is_cancelled()
             }) as Box<dyn Fn() -> bool>
         });
+        if row_opts.is_some() {
+            let _ = feat_mask.clone().into_data();
+            log::info!("batch: {} samples, {max_s} positions, prepared in {:.1} s", known.len(), clock.elapsed().as_secs_f32());
+        }
+        let clock = std::time::Instant::now();
         let (latent, stops) = self.model.inference_with_lengths(
             text_token,
             text_mask,
@@ -942,6 +948,10 @@ impl<B: Backend> VoxCPM<B> {
             Some(lens),
             row_opts,
         )?;
+
+        let _ = latent.clone().slice([0..1, 0..1, 0..1]).into_data();
+        let steps_took = clock.elapsed().as_secs_f32();
+        let clock = std::time::Instant::now();
 
         // 4) Decode each row independently using its own stop_step.
         let dims = latent.dims();
@@ -957,6 +967,7 @@ impl<B: Backend> VoxCPM<B> {
             let pcm = decode_latent_to_samples(&self.model.audio_vae, lat_i)?;
             out.push(pcm);
         }
+        log::info!("batch: steps in {steps_took:.1} s, sound in {:.1} s", clock.elapsed().as_secs_f32());
         Ok((out, stops))
     }
 

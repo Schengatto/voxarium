@@ -1077,7 +1077,7 @@ impl App {
         let (ear, listeners, x, lingua, (tx, rx)) = (self.orecchio.clone(), self.listeners.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
         std::thread::spawn(move || {
             // Several lines at once: one alone does not keep a large processor busy.
-            let most = (crate::hardware::hardware().cores / 6).clamp(1, 4);
+            let most = (crate::hardware::hardware().cores / 8).clamp(1, 3);
             let mut busy = listeners.1.wait_while(listeners.0.lock().unwrap_or_else(|e| e.into_inner()), |n| *n >= most).unwrap_or_else(|e| e.into_inner());
             *busy += 1;
             let now = *busy;
@@ -1117,7 +1117,7 @@ impl App {
                 }
                 Ok((words, took()))
             };
-            let _ = tx.send(hear());
+            let _ = tx.send(quiet().install(hear));
         });
         Ok(rx)
     }
@@ -1615,6 +1615,29 @@ pub struct Contesto {
     pub own: HashMap<String, crate::dictionary::Own>,
     pub model: Option<String>,
 }
+/// The threads that listen. The graphics card gets its orders from the processor, thousands in a second: with every core busy listening it
+/// waited, and worked at a third of its speed. So they are fewer than the cores, and they give way.
+fn quiet() -> &'static rayon::ThreadPool {
+    static P: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
+    P.get_or_init(|| {
+        let n = crate::hardware::hardware().cores;
+        rayon::ThreadPoolBuilder::new().num_threads((n / 2).clamp(1, 12)).thread_name(|i| format!("ear-{i}")).start_handler(|_| give_way()).build().expect("threads")
+    })
+}
+#[cfg(windows)]
+fn give_way() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetCurrentThread() -> *mut std::ffi::c_void;
+        fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
+    }
+    const LOWEST: i32 = -2;
+    // SAFETY: the handle of the current thread is always valid.
+    unsafe { SetThreadPriority(GetCurrentThread(), LOWEST) };
+}
+#[cfg(not(windows))]
+fn give_way() {}
+
 fn no_memory() -> String {
     tr!("Memoria della GPU esaurita", "Out of GPU memory")
 }

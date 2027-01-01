@@ -28,6 +28,7 @@ voice-text = { path = "voice-text" }
 voxcpm-rs = { path = "vendor/voxcpm-rs", default-features = false, features = ["wgpu"] }
 burn = { version = "0.20.1", default-features = false, features = ["wgpu", "std"] }
 candle-core = "0.11"
+rayon = "1"
 candle-nn = "0.11"
 candle-transformers = "0.11"
 tokenizers = { version = "0.23", default-features = false, features = ["onig"] }

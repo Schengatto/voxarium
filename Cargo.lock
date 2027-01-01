@@ -7297,6 +7297,7 @@ dependencies = [
  "ndarray",
  "ogg",
  "qrcode",
+ "rayon",
  "realfft",
  "regex",
  "rfd",
