@@ -15,10 +15,13 @@ jobs:
         with: { persist-credentials: false }
       - run: |
           sudo fallocate -l 20G /more && sudo chmod 600 /more && sudo mkswap /more > /dev/null && sudo swapon /more
-          pip install -q --break-system-packages huggingface_hub faster-whisper
+          pip install -q --break-system-packages huggingface_hub faster-whisper==1.2.1 av==16.0.1
+          python3 -c 'from faster_whisper.audio import decode_audio'
           python3 -c "from huggingface_hub import snapshot_download as d; d('openbmb/VoxCPM2', local_dir='model')"
           mkdir out && cd speed-test && cargo build --release --features cpu --bin rows
           time ./target/release/rows ../model ../out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: rows, path: out, retention-days: 14 }
       - run: |
           python3 - <<'P'
           import glob
