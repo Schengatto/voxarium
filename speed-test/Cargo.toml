@@ -14,12 +14,20 @@ vulkan = ["burn/wgpu", "burn/vulkan"]
 tuned = ["vulkan", "burn/fusion", "burn/autotune"]
 # Without a graphics card, to check that lines recorded together are right: see src/bin/rows.rs.
 cpu = ["voxcpm-rs/cpu"]
+# Records a script of the user with the program built here: see src/bin/trial.rs.
+trial = ["dep:serde_json", "dep:ureq"]
 
 [[bin]]
 name = "rows"
 required-features = ["cpu"]
 
+[[bin]]
+name = "trial"
+required-features = ["trial"]
+
 [dependencies]
+serde_json = { version = "1", optional = true }
+ureq = { version = "3", default-features = false, features = ["json"], optional = true }
 burn = { version = "0.20.1", default-features = false, features = ["std"] }
 voxcpm-rs = { path = "../vendor/voxcpm-rs", default-features = false }
 half = "2"

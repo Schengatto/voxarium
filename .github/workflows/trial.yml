@@ -1,0 +1,23 @@
+name: Trial on a real card
+# Voxarium for Windows with the program that records a script in a data folder of its own. It is kept as an artifact only.
+on:
+  workflow_dispatch:
+  push:
+    branches: [fast-engine]
+    paths: ["speed-test/src/bin/trial.rs", ".github/workflows/trial.yml"]
+permissions: { contents: read }
+jobs:
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults: { run: { shell: bash } }
+    env: { RUSTFLAGS: "-C target-feature=+crt-static" }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { persist-credentials: false }
+      - run: |
+          mkdir voxarium-trial
+          cargo build --release --locked && cp target/release/voxarium.exe voxarium-trial/
+          cd speed-test && cargo build --release --features trial --bin trial && cp target/release/trial.exe ../voxarium-trial/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: voxarium-trial, path: voxarium-trial, retention-days: 14 }
