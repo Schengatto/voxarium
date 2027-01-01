@@ -27,7 +27,7 @@ pub struct Orecchio {
 }
 
 /// Banco di filtri mel "slaney", lo stesso usato da OpenAI.
-fn filtri_mel(n: usize) -> Vec<Vec<f32>> {
+pub fn filtri_mel(n: usize) -> Vec<Vec<f32>> {
     let f_sp = 200.0 / 3.0;
     let (min_log, passo_log) = (1000.0f64, 6.4f64.ln() / 27.0);
     let mel = |h: f64| if h >= min_log { min_log / f_sp + (h / min_log).ln() / passo_log } else { h / f_sp };
@@ -48,7 +48,7 @@ fn filtri_mel(n: usize) -> Vec<Vec<f32>> {
 }
 
 /// Spettrogramma log-mel [n_mel][frame] con lo stesso centraggio a specchio del riferimento.
-fn log_mel(pcm: &[f32], filtri: &[Vec<f32>], frame: usize) -> Vec<f32> {
+pub fn log_mel(pcm: &[f32], filtri: &[Vec<f32>], frame: usize) -> Vec<f32> {
     let mut x = pcm.to_vec();
     x.resize(frame * PASSO, 0.0);
     let meta = FFT / 2;
@@ -90,9 +90,22 @@ impl Orecchio {
         Ok(self.tok.decode(&ids, true).map_err(|e| anyhow!("{e}"))?.trim().to_string())
     }
 
-    fn token(&mut self, audio: &[f32], sr: u32, lingua: &str) -> Result<Vec<u32>> {
+    /// The words of a recording that the graphics card already listened to.
+    pub fn words(&mut self, heard: Vec<f32>, seconds: f32, lingua: &str) -> Result<String> {
+        let size = self.m.config.d_model;
+        let heard = Tensor::from_vec(heard.clone(), (1, heard.len() / size, size), &Device::Cpu)?;
+        let (inizio, mut out) = (self.opening(lingua)?, Vec::new());
+        self.write(&heard, &inizio, seconds as usize, &mut out)?;
+        Ok(self.tok.decode(&out, true).map_err(|e| anyhow!("{e}"))?.trim().to_string())
+    }
+    fn opening(&self, lingua: &str) -> Result<Vec<u32>> {
         let mut inizio = self.inizio.clone();
         inizio.insert(1, self.tok.token_to_id(&format!("<|{lingua}|>")).with_context(|| format!("Whisper: {lingua}?"))?);
+        Ok(inizio)
+    }
+
+    fn token(&mut self, audio: &[f32], sr: u32, lingua: &str) -> Result<Vec<u32>> {
+        let inizio = self.opening(lingua)?;
         let x = crate::audio::ricampiona(audio, sr, R as u32)?;
         let frame = self.m.config.max_source_positions * 2;
         let mut out = Vec::new();
@@ -101,13 +114,19 @@ impl Orecchio {
             // A second and a half of silence at the end, and an even number of frames.
             let frame = (pezzo.len() / PASSO + 150).max(self.shortest).next_multiple_of(2).min(most);
             let mel = Tensor::from_vec(log_mel(pezzo, &self.filtri, frame), (1, self.filtri.len(), frame), &Device::Cpu)?;
-            self.m.reset_kv_cache();
             let enc = self.m.encoder.forward(&mel, true)?;
-            let mut t = inizio.clone();
+            self.write(&enc, &inizio, pezzo.len() / R, &mut out)?;
+        }
+        Ok(out)
+    }
+
+    fn write(&mut self, enc: &Tensor, inizio: &[u32], seconds: usize, out: &mut Vec<u32>) -> Result<()> {
+            self.m.reset_kv_cache();
+            let mut t = inizio.to_vec();
             // Una battuta parlata non supera ~8 token al secondo: oltre, il modello si e' inceppato.
-            let max = (pezzo.len() / R * 8 + 24).min(self.m.config.max_target_positions / 2 - 4);
+            let max = (seconds * 8 + 24).min(self.m.config.max_target_positions / 2 - 4);
             for passo in 0..max {
-                let y = self.m.decoder.forward(&Tensor::new(t.as_slice(), &Device::Cpu)?.unsqueeze(0)?, &enc, passo == 0)?;
+                let y = self.m.decoder.forward(&Tensor::new(t.as_slice(), &Device::Cpu)?.unsqueeze(0)?, enc, passo == 0)?;
                 let l = self.m.decoder.final_linear(&y.i((.., t.len() - 1..))?)?.flatten_all()?;
                 let mut l: Vec<f32> = l.to_vec1()?;
                 for v in &self.vietati {
@@ -126,8 +145,7 @@ impl Orecchio {
                 t.push(n);
             }
             out.extend_from_slice(&t[inizio.len()..]);
-        }
-        Ok(out)
+            Ok(())
     }
 }
 

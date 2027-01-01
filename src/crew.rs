@@ -2,6 +2,7 @@
 //! only when its words came out wrong.
 
 use crate::app::App;
+use crate::catalog::FULL;
 use crate::motore::Lavoro;
 use crate::{audio, tr};
 use anyhow::{Result, bail};
@@ -111,16 +112,19 @@ impl App {
                 }
                 continue;
             }
-            self.recite(group.iter().map(|g| g.2.clone()).collect())?;
+            // The full model brings its own ear.
+            let ear = self.modello_orecchio().filter(|_| check && fake_ear().is_none() && self.modello().is_some_and(|m| m.id == FULL));
+            self.recite(group.iter().map(|g| Lavoro { ear: ear.clone(), ..g.2.clone() }).collect())?;
             self.vedi(|v| (v.fatto, v.parte) = (v.fatto + group.len(), 0.0));
             for (line, attempt, l, language, said) in group {
                 // Read first: who receives the file may move it away.
                 let x = if check { audio::leggi(&l.uscita)? } else { Vec::new() };
+                let heard = crate::ear_card::heard(&l.uscita);
                 s.recorded(self, line, attempt, &l.uscita)?;
                 if check {
                     waiting.push((line, attempt, match fake_ear() {
                         Some(wait) => pretend(wait, &l.testo, attempt),
-                        None => self.listen(&x, &language, Some(said))?,
+                        None => self.listen(&x, &language, Some(said), heard)?,
                     }));
                 } else {
                     left[line] -= 1;

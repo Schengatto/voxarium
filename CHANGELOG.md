@@ -13,8 +13,10 @@ uses [Semantic Versioning](https://semver.org/).
   numbers of half the size, where the card knows them, and so half the memory. Lines with a fixed seed, and those that continue from the sample, are still recorded one by one.
 - **Fewer recordings for the same quality.** In the Studio the number of takes is now automatic: one for each line, and another only if its words come out wrong, up to three. New projects start like
   this; the ones you have keep their number, and you can still ask for more takes to choose from.
-- **The word check no longer holds up the graphics card**: it listens to a take while the next one is being recorded, also for agents. It listens to ten
-  seconds instead of thirty, and to all thirty only to confirm that a take is wrong.
+- **The graphics card does the word check too.** With the full VoxCPM2 it listens to all the takes of a group right after recording them, and the processor only writes the words. Other models are
+  still checked on the processor, while the next line is being recorded; there it listens to ten seconds instead of thirty, and to all thirty only to confirm that a take is wrong.
+- A take that goes on much longer than its text is stopped sooner, so the other lines of its group do not wait for it.
+- On Windows the engine asks not to be slowed down as a program in the background.
 - A difference in spelling, such as "se n'è" for "se ne è", no longer counts as a wrong word.
 
 ### Fixed

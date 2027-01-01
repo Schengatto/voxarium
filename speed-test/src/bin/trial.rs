@@ -17,6 +17,7 @@ fn main() {
     let here = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let mut out = fs::File::create(here.join("trial.txt")).unwrap();
     let mut say = |t: String| { println!("{t}"); let _ = writeln!(out, "{t}"); };
+    say("TRIAL 3".into());
     match run(&here, &mut say) { Ok(()) => say("DONE".into()), Err(e) => say(format!("FAILED {e}")) }
 }
 
@@ -37,7 +38,7 @@ fn run(here: &Path, say: &mut dyn FnMut(String)) -> R<()> {
     let lines: Vec<Value> = project["righe"].as_array().ok_or("no lines")?.iter().take(most).map(|r| { let mut r = r.clone(); for k in ["takes", "scelto", "manuale"] { r.as_object_mut().unwrap().remove(k); } r }).collect();
     let ids: Vec<Value> = lines.iter().map(|r| r["id"].clone()).collect();
 
-    for (name, n, check, before) in [("New", 8, false, false), ("Before", 8, false, true), ("New, with the word check", 16, true, false)] {
+    for (name, n, check, before) in [("New", 8, false, false), ("Before", 8, false, true), ("New, with the word check", usize::MAX, true, false)] {
         say(format!("== {name}"));
         let exe = here.join(if cfg!(windows) { "voxarium.exe" } else { "voxarium" });
         let mut c = Command::new(exe);

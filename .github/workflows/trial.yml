@@ -16,8 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - run: |
-          mkdir voxarium-trial
-          cargo build --release --locked && cp target/release/voxarium.exe voxarium-trial/
-          cd speed-test && cargo build --release --features trial --bin trial && cp target/release/trial.exe ../voxarium-trial/
+          mkdir voxarium-trial-3
+          cargo build --release --locked && cp target/release/voxarium.exe voxarium-trial-3/
+          cd speed-test && cargo build --release --features trial --bin trial && cp target/release/trial.exe ../voxarium-trial-3/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: voxarium-trial, path: voxarium-trial, retention-days: 14 }
+        with: { name: voxarium-trial-3, path: voxarium-trial-3, retention-days: 14 }

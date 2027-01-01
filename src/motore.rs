@@ -34,6 +34,9 @@ pub struct Lavoro {
     pub lingua: String,
     /// One of the ready-made voices of the model, instead of a sample.
     pub pronta: String,
+    /// The folder of Whisper, if the words are to be checked: the card listens to the recording as soon as it is made.
+    #[serde(default)]
+    pub ear: Option<PathBuf>,
     /// To be recorded by itself: its seed is meant to give the same result again, or the model cannot do it together with others.
     #[serde(skip)]
     pub alone: bool,
@@ -43,6 +46,11 @@ pub struct Lavoro {
 }
 
 pub const SECONDI_A_PASSO: f32 = 0.16;
+
+/// About how long it takes to say a text.
+pub fn seconds(text: &str) -> f32 {
+    text.chars().map(|c| if ('\u{3040}'..'\u{d7b0}').contains(&c) { 1.0 / 5.0 } else { 1.0 / 14.0 }).sum()
+}
 
 pub fn di(v: Value) {
     let mut o = std::io::stdout().lock();
@@ -118,8 +126,23 @@ fn serve<B: Backend>(modello: &Path) -> Result<()> {
         return Err(anyhow!("the graphics card gives numbers that make no sense"));
     }
     di(json!({"pronto": true}));
+    let mut ear: Option<Option<crate::ear_card::EarCard<B>>> = None;
     for group in rx {
         let made = if let [l] = &group[..] { genera(&m, &dev, l) } else { together(&m, &dev, &group) };
+        if made.is_ok() && let Some(d) = &group[0].ear {
+            let e = ear.get_or_insert_with(|| crate::ear_card::EarCard::open(d, &dev).inspect_err(|e| println!("The card cannot listen: {e:#}")).ok());
+            let since = std::time::Instant::now();
+            let files: Vec<_> = group.iter().map(|l| l.uscita.clone()).collect();
+            match e.as_ref().map(|e| e.listen(&files)) {
+                Some(Ok(())) => println!("listened in {:.1} s", since.elapsed().as_secs_f32()),
+                // The processor does it then.
+                Some(Err(x)) => {
+                    println!("The card cannot listen: {x:#}");
+                    ear = Some(None);
+                }
+                None => {}
+            }
+        }
         match made {
             Ok(()) => di(json!({"ok": true})),
             Err(Error::Cancelled) => di(json!({"annullato": true})),
@@ -149,7 +172,10 @@ fn text(l: &Lavoro) -> String {
 }
 /// As in the official code: a sound too long for its text is a take gone wrong.
 fn longest<B: Backend>(m: &VoxCPM<B>, l: &Lavoro) -> Result<usize, Error> {
-    Ok((m.tokenizer.encode(&text(l))?.len() * 6 + 10).min(2000))
+    let tokens = m.tokenizer.encode(&text(l))?.len() * 6 + 10;
+    // The direction is not read: counting it too let a take of two words go on for a minute, and all the others of its group wait.
+    let slowest = (seconds(&l.testo) * 3.0 + 2.0) / SECONDI_A_PASSO;
+    Ok(tokens.min(slowest.ceil() as usize).min(2000))
 }
 
 /// Tells how far the model is while it works.

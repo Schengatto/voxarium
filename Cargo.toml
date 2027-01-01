@@ -57,6 +57,7 @@ flate2 = "1"
 tar = { version = "0.4", default-features = false }
 
 [dev-dependencies]
+burn = { version = "0.20.1", default-features = false, features = ["ndarray"] }
 burn-store = { version = "0.20.1", default-features = false, features = ["std", "pytorch"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]

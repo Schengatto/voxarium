@@ -992,8 +992,7 @@ impl App {
         }
         let m = slot.as_mut().unwrap();
         // Circa 14 lettere o 5 ideogrammi al secondo: serve solo a disegnare l'avanzamento.
-        let peso = |l: &Lavoro| l.testo.chars().map(|c| if ('\u{3040}'..'\u{d7b0}').contains(&c) { 1.0 / 5.0 } else { 1.0 / 14.0 }).sum::<f32>();
-        let stima = (group.iter().map(peso).fold(0.0, f32::max) / SECONDI_A_PASSO).ceil().max(4.0) as usize;
+        let stima = (group.iter().map(|l| crate::motore::seconds(&l.testo)).fold(0.0, f32::max) / SECONDI_A_PASSO).ceil().max(4.0) as usize;
         self.vedi(|v| (v.fase, v.parte, v.together) = ("recito", 0.0, group.len()));
         let since = Instant::now();
         let r = m
@@ -1055,7 +1054,7 @@ impl App {
         if finto() {
             return Ok(String::new());
         }
-        let rx = self.listen(x, lingua, None)?;
+        let rx = self.listen(x, lingua, None, None)?;
         self.vedi(|v| v.fase = "ascolto");
         loop {
             match rx.recv_timeout(Duration::from_millis(100)) {
@@ -1072,7 +1071,7 @@ impl App {
     }
     /// Listens on the processor, in a thread: it takes seconds and cannot be interrupted, so nobody has to wait for it. The answer has the seconds it took.
     /// With the words that were to be said it listens to a short stretch, and only if they seem wrong to the full one: on short lines the quick listening makes more mistakes.
-    pub fn listen(&self, x: &[f32], lingua: &str, said: Option<String>) -> Result<mpsc::Receiver<Result<(String, f32)>>> {
+    pub fn listen(&self, x: &[f32], lingua: &str, said: Option<String>, heard: Option<Vec<f32>>) -> Result<mpsc::Receiver<Result<(String, f32)>>> {
         let d = self.modello_orecchio().context(tr!("Per ascoltare le parole serve Whisper: installalo dalle Impostazioni.", "Listening back needs Whisper: install it from Settings."))?;
         let (ear, listeners, x, lingua, (tx, rx)) = (self.orecchio.clone(), self.listeners.clone(), x.to_vec(), lingua.to_string(), mpsc::channel());
         std::thread::spawn(move || {
@@ -1090,7 +1089,7 @@ impl App {
                 }
             }
             let _done = Done(listeners);
-            let hear = || -> Result<(String, f32)> {
+            let hear = move || -> Result<(String, f32)> {
                 // The copy shares the weights with the original.
                 let mut o = {
                     let mut o = ear.lock().unwrap_or_else(|e| e.into_inner());
@@ -1101,6 +1100,9 @@ impl App {
                 };
                 let since = Instant::now();
                 let took = || since.elapsed().as_secs_f32() / now as f32;
+                if let Some(h) = heard {
+                    return Ok((o.words(h, x.len() as f32 / audio::SR as f32, &lingua)?, took()));
+                }
                 let Some(said) = &said else {
                     o.shortest = crate::orecchio::FULL;
                     return Ok((o.trascrivi(&x, audio::SR, &lingua)?, took()));
@@ -1615,27 +1617,14 @@ pub struct Contesto {
     pub model: Option<String>,
 }
 /// The threads that listen. The graphics card gets its orders from the processor, thousands in a second: with every core busy listening it
-/// waited, and worked at a third of its speed. So they are fewer than the cores, and they give way.
+/// waited, and worked at a third of its speed. So they are fewer than the cores.
 fn quiet() -> &'static rayon::ThreadPool {
     static P: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
     P.get_or_init(|| {
         let n = crate::hardware::hardware().cores;
-        rayon::ThreadPoolBuilder::new().num_threads((n / 2).clamp(1, 12)).thread_name(|i| format!("ear-{i}")).start_handler(|_| give_way()).build().expect("threads")
+        rayon::ThreadPoolBuilder::new().num_threads((n / 2).clamp(1, 12)).thread_name(|i| format!("ear-{i}")).build().expect("threads")
     })
 }
-#[cfg(windows)]
-fn give_way() {
-    #[link(name = "kernel32")]
-    unsafe extern "system" {
-        fn GetCurrentThread() -> *mut std::ffi::c_void;
-        fn SetThreadPriority(thread: *mut std::ffi::c_void, priority: i32) -> i32;
-    }
-    const BELOW_NORMAL: i32 = -1;
-    // SAFETY: the handle of the current thread is always valid.
-    unsafe { SetThreadPriority(GetCurrentThread(), BELOW_NORMAL) };
-}
-#[cfg(not(windows))]
-fn give_way() {}
 
 fn no_memory() -> String {
     tr!("Memoria della GPU esaurita", "Out of GPU memory")
@@ -1664,6 +1653,7 @@ impl Pronta {
             passi: self.passi,
             lingua: self.lingua.clone(),
             pronta: String::new(),
+            ear: None,
             person: self.voce.as_ref().is_some_and(Voce::is_person),
             alone: self.tuning.faithful || self.tuning.seed.is_some(),
             seme: self.tuning.seed.map_or_else(|| fastrand::u64(1..1 << 31), |s| s.wrapping_add(k)),

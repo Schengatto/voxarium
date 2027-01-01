@@ -9,6 +9,7 @@ mod catalog;
 mod clean;
 mod condividi;
 mod crew;
+mod ear_card;
 mod demone;
 mod dictionary;
 mod engine;
