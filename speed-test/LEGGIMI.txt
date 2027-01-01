@@ -1,0 +1,8 @@
+Prova di velocita' dei motori di Voxarium
+
+1. Chiudi Voxarium e tieni il portatile collegato alla corrente.
+2. Apri speed-test.bat. Windows puo' chiedere conferma, perche' il programma non e' firmato.
+3. Aspetta la scritta "Fatto".
+
+Usa il modello che hai gia' e non scarica nulla. Scrive tempi e registrazioni in
+%LOCALAPPDATA%\Voxarium\speed-test, che a ogni prova viene svuotata. Non tocca voci e progetti.

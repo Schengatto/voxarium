@@ -1,0 +1,31 @@
+# Times the ways of running VoxCPM2 on a graphics card, to choose the one Voxarium should use. Not part of the app.
+[package]
+name = "speed-test"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# What Voxarium 1.11 does.
+today = ["burn/wgpu"]
+# Native Vulkan: shaders in SPIR-V, and weights in half the size.
+vulkan = ["burn/wgpu", "burn/vulkan"]
+# The same, joining operations and choosing the fastest kernels by trying them.
+tuned = ["vulkan", "burn/fusion", "burn/autotune"]
+
+[dependencies]
+burn = { version = "0.20.1", default-features = false, features = ["std"] }
+voxcpm-rs = { path = "../vendor/voxcpm-rs", default-features = false }
+half = "2"
+log = "0.4"
+
+[workspace]
+
+[profile.release]
+debug = false
+
+[patch.crates-io]
+burn-store = { path = "../vendor/burn-store" }
+burn-candle = { path = "../vendor/burn-candle" }
+burn-cubecl = { git = "https://github.com/mii-nipah/voxcpm-rs", rev = "4d0ee01692f7a3ed37b5d317531f2b0a6ea4e9f7" }
+cubecl-spirv = { git = "https://github.com/mii-nipah/voxcpm-rs", rev = "4d0ee01692f7a3ed37b5d317531f2b0a6ea4e9f7" }
