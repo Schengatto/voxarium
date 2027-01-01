@@ -39,10 +39,38 @@ impl Format {
     }
 }
 
+/// How much work goes into a recording: fewer steps take less time, and cost some cleanliness and likeness.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Production {
+    /// To hear a script in a hurry: one take for each line, and nobody checks the words.
+    Draft,
+    Quick,
+    /// What each voice and tone is set to.
+    #[default]
+    Voice,
+}
+impl Production {
+    pub fn parse(s: &str) -> Option<Self> {
+        serde_json::from_value(serde_json::Value::String(s.to_lowercase())).ok()
+    }
+    /// The steps to use where the voice would use `own`.
+    pub fn steps(self, own: usize) -> usize {
+        match self {
+            Self::Draft => own.min(4),
+            Self::Quick => own.min(6),
+            Self::Voice => own,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Output {
     pub name: String,
+    /// Left out when it is the usual one, so that files made before it existed are still recognised.
+    #[serde(skip_serializing_if = "is_usual")]
+    pub production: Production,
     pub format: Format,
     /// Kilobits per second, for MP3, Opus and Ogg Vorbis.
     pub bitrate: u32,
@@ -62,10 +90,13 @@ pub struct Output {
     pub fade_in: f64,
     pub fade_out: f64,
 }
+fn is_usual(p: &Production) -> bool {
+    *p == Production::Voice
+}
 impl Default for Output {
     fn default() -> Self {
         Self {
-            name: "Everywhere".into(), format: Format::Mp3, bitrate: 96, variable: true, sample_rate: 44_100, channels: 1, bits: 16,
+            name: "Everywhere".into(), production: Production::Voice, format: Format::Mp3, bitrate: 96, variable: true, sample_rate: 44_100, channels: 1, bits: 16,
             loudness: -16.0, peak: -1.0, silence_before: 0.0, silence_after: 0.0, fade_in: 0.0, fade_out: 0.0,
         }
     }

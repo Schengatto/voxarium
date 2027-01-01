@@ -5,6 +5,45 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.11.0] - 2027-01-01
+
+### Added
+
+- **Production speed**, in each output profile: Draft, Quick, As the voice. Every level shows how long a 30-second track takes on this computer, and how clean the sound is, how
+  true to the voice and how many words are right, as measured with the real model. **Compare here** records the same sentence at every level with your voice, to choose by ear. For agents it is `production` in `generate_voices`.
+
+### Changed
+
+- The choice between mono and stereo explains why stereo is not heavier, except for WAV.
+
+## [1.10.0] - 2026-12-31
+
+### Added
+
+- **Voices remember their corrections.** Say what was wrong with a recording, such as too theatrical, too fast or unlike the voice, and that voice is directed differently from then on, for that
+  tone or for all of them. Notes in your own words are read by the agents that use the voice. **What it learned**, on the page of the voice, shows every correction and lets you remove it.
+  Recordings that exist do not change, and a take you choose by ear for a tone settles its corrections.
+- For agents: `remember_correction` and `forget_correction`, a reason in `reject_variant`, and the corrections of each voice in `list_voices` and `get_voice`.
+- **Let the graphics card breathe**, in Settings, Models: pauses after each recording, and a highest temperature to wait for. It also holds for the training of instant voices, and you can change
+  it while they work.
+
+## [1.9.1] - 2026-12-31
+
+### Fixed
+
+- **An engine that closed while it was starting left the job hanging for ever**, also when you pressed Stop during the loading of the model. Now the job ends at once and says why.
+- When a model of llama.cpp does not start, the log has the last lines it wrote.
+
+## [1.9.0] - 2026-12-31
+
+### Added
+
+- **28 new characters**, from Puss in Boots to a tin robot: they are 100 now, and the choice of a character has a **Fairy tales** filter. Animals and monsters are suggested only when the name,
+  the description or a cartoon style calls for them. The voices you have keep their character.
+
+- **Show me how.** When you direct a tone, record the line as you would say it, or use a file. Voxarium measures pace, pauses and intonation, sets the controls, and sorts the takes from the
+  closest to yours; the speed is brought near your pace, and holds for the whole tone. Your recording is only measured: it is neither given to the model, which would copy your voice, nor kept.
+
 ## [1.8.1] - 2026-12-31
 
 ### Added
@@ -236,7 +275,11 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.8.1...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.11.0...main
+[1.11.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.11.0
+[1.10.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.10.0
+[1.9.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.9.1
+[1.9.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.9.0
 [1.8.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.1
 [1.8.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.8.0
 [1.7.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.7.1

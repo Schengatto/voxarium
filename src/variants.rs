@@ -48,7 +48,7 @@ fn load(id: &str) -> Result<Variant> {
 pub fn ranges() -> Value {
     json!({
         "adherence": "1 to 5, default 2. How strongly the tone and direction are acted. Higher: more theatrical, but above 3 it can sound forced or croaky. Lower: more natural",
-        "quality": "4 to 50, default 10. Steps of the model: more is cleaner and slower",
+        "quality": "4 to 50, default 10. Steps of the model: 10 is full quality, fewer are faster and less accurate, more only take longer",
         "seed": "Whole number. The same seed and settings give the same reading; another seed gives another reading of the same line",
         "direction": "Acting direction in a few English words: pace, mood, manner. For example 'slow, tired, almost whispering'",
         "close_to_sample": "true or false. Continues from the sample: closest to it, but directions are ignored. Only with the full VoxCPM2",
@@ -83,7 +83,7 @@ fn shown(t: &Tuning) -> Value {
     }
     v
 }
-fn tone_of(app: &App, t: &str) -> Result<String> {
+pub fn tone_of(app: &App, t: &str) -> Result<String> {
     let t = t.trim().to_lowercase();
     let t = crate::api::TONI_EN.iter().find(|x| x.1.eq_ignore_ascii_case(&t)).map_or(t, |x| x.0.into());
     let t = if t.is_empty() { "neutro".into() } else { t };
@@ -92,7 +92,7 @@ fn tone_of(app: &App, t: &str) -> Result<String> {
     }
     Ok(t)
 }
-fn english(t: &str) -> &str {
+pub fn english(t: &str) -> &str {
     crate::api::tono_en(t).unwrap_or(t)
 }
 
@@ -271,7 +271,11 @@ pub fn reject(app: &App, c: &Value) -> Result<Value> {
     let v = load(c["variant"].as_str().unwrap_or(""))?;
     let x = audio::rifila(&audio::leggi(&raw(&v.id))?);
     app.ban_recording(&v.voice, &raw(&v.id), Ban { id: impronta(&v.id), when: crate::ora_ms(), model: v.model.clone(), tone: v.tone.clone(), language: v.language.clone(), text: v.text.clone(), seed: v.seed,
-        adherence: v.settings.adherence, steps: v.settings.steps, seconds: x.len() as f32 / audio::SR as f32, shape: Some(audio::segno(&x, 64)), from: None })?;
+        adherence: v.settings.adherence, steps: v.settings.steps, seconds: x.len() as f32 / audio::SR as f32, shape: Some(audio::segno(&x, 64)), from: None, reason: String::new() })?;
+    let text = |k: &str| c[k].as_str().unwrap_or("").to_string();
+    if !text("reason").is_empty() || !text("note").is_empty() {
+        app.explain_ban(&v.voice, &impronta(&v.id), &text("reason"), &text("note"), "agent")?;
+    }
     let f = folder().join("voices.json");
     let mut m: Map<String, Value> = leggi_json(&f).unwrap_or_default();
     m.remove(&v.id);
@@ -292,7 +296,7 @@ pub fn describe(app: &App, name: &str) -> Result<Value> {
         if let Some(own) = v.tones.get(t) { x["settings"] = shown(own); }
         (english(t).to_string(), x)
     }).collect();
-    Ok(json!({"voice": v.nome, "language": v.lingua, "settings": shown(&v.tuning), "tones": tones, "ranges": ranges()}))
+    Ok(json!({"voice": v.nome, "language": v.lingua, "settings": shown(&v.tuning), "tones": tones, "corrections": app.corrections(&v.nome), "ranges": ranges()}))
 }
 fn kept_empty(samples: &Value, tone: &str) -> bool {
     !samples.as_object().into_iter().flatten().any(|(_, p)| p["tono"] == *tone)

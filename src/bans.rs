@@ -26,6 +26,8 @@ pub struct Ban {
     pub steps: usize,
     pub seconds: f32,
     pub shape: Option<Segno>,
+    /// What was wrong with it, one of `memory::REASONS`. Empty: it sounded bad.
+    pub reason: String,
     /// Where it was, so that a ban by mistake can be undone.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<From>,
@@ -41,7 +43,9 @@ pub struct From {
 /// The settings to use for a tone: those asked for, or the closest ones that were banned less. A little less adherence and a few more steps
 /// give a cleaner and more natural sound, at the cost of some acting and time.
 pub fn steer(bans: &[Ban], model: &str, tone: &str, adherence: f32, steps: usize) -> (f32, usize) {
-    let count = |a: f32, s: usize| bans.iter().filter(|b| b.model == model && b.tone.eq_ignore_ascii_case(tone) && b.steps == s && (b.adherence - a).abs() < 0.05).count();
+    // Too fast or too theatrical says nothing against the settings: the memory of the voice takes care of that.
+    let bad = |b: &Ban| matches!(b.reason.as_str(), "" | "croaky" | "other");
+    let count = |a: f32, s: usize| bans.iter().filter(|b| bad(b) && b.model == model && b.tone.eq_ignore_ascii_case(tone) && b.steps == s && (b.adherence - a).abs() < 0.05).count();
     (0..4).map(|i| (((adherence - 0.2 * i as f32).max(1.0) * 100.0).round() / 100.0, (steps + 2 * i).min(50))).min_by_key(|x| count(x.0, x.1)).unwrap_or((adherence, steps))
 }
 
@@ -69,8 +73,11 @@ impl App {
     pub fn model_name(&self) -> String {
         self.modello().map(|m| m.id).unwrap_or_default()
     }
-    /// Keeps a job away from what was banned for its voice. `exact`: these settings were chosen on purpose, only the seed may change.
+    /// Keeps a job away from what was banned for its voice, and gives it what the voice learned. `exact`: these settings were chosen on purpose, only the seed may change.
     pub fn avoid_bans(&self, voice: &str, tone: &str, exact: bool, l: &mut Lavoro) {
+        if !exact {
+            crate::memory::apply(&crate::memory::effect(&self.lessons(voice), tone), l);
+        }
         let bans = self.bans(voice);
         if bans.is_empty() {
             return;
@@ -94,7 +101,7 @@ impl App {
         let b = Ban {
             id: impronta(&format!("{project}/{line}/{file}")), when: crate::ora_ms(), model: self.model_name(), tone: r.tono.clone(),
             language: if r.lingua.is_empty() { voice.lingua.clone() } else { r.lingua.clone() }, text: r.testo.clone(), seed: t.seme, adherence: cfg, steps, seconds: t.durata,
-            shape: Some(t.segno.clone()), from: Some(From { project: project.into(), line: line.into(), chosen: r.scelto.as_deref() == Some(file), take: t }),
+            shape: Some(t.segno.clone()), from: Some(From { project: project.into(), line: line.into(), chosen: r.scelto.as_deref() == Some(file), take: t }), reason: String::new(),
         };
         let audio = self.ban_audio(&voice.nome, &b.id)?;
         std::fs::create_dir_all(audio.parent().unwrap())?;
@@ -142,7 +149,7 @@ impl App {
             id: impronta(&format!("{key}/{}", p["quando"])), when: crate::ora_ms(), model: self.model_name(), tone, language: p["lingua"].as_str().unwrap_or("").into(),
             text: p["testo"].as_str().unwrap_or("").into(), seed: p["seed"].as_u64().unwrap_or(0),
             adherence: p["adherence"].as_f64().map_or(t.adherence, |x| (x as f32 * 100.0).round() / 100.0), steps: p["steps"].as_u64().map_or(t.steps, |x| x as usize),
-            seconds: p["durata"].as_f64().unwrap_or(0.0) as f32, shape: serde_json::from_value(p["segno"].clone()).ok(), from: None,
+            seconds: p["durata"].as_f64().unwrap_or(0.0) as f32, shape: serde_json::from_value(p["segno"].clone()).ok(), from: None, reason: String::new(),
         };
         let audio = self.ban_audio(&voice.nome, &b.id)?;
         std::fs::create_dir_all(audio.parent().unwrap())?;
@@ -166,6 +173,7 @@ impl App {
             *v = stay;
             Ok(gone)
         })?;
+        self.forget_bans(voice, &gone.iter().map(|b| b.id.clone()).collect::<Vec<_>>())?;
         for b in gone {
             let audio = self.ban_audio(voice, &b.id)?;
             if let (true, Some(f)) = (restore, b.from) {
@@ -184,6 +192,15 @@ impl App {
         }
         self.cambiato();
         Ok(())
+    }
+    /// Says what was wrong with a banned recording, so that the voice learns from it.
+    pub fn explain_ban(&self, voice: &str, id: &str, reason: &str, note: &str, by: &str) -> Result<()> {
+        let tone = self.bans(voice).into_iter().find(|b| b.id == id).context(tr!("Questa registrazione non c'è più: registrala di nuovo.", "This recording is gone: record it again."))?.tone;
+        let l = self.remember(voice, crate::memory::Lesson { by: by.into(), tone, reason: reason.into(), note: note.into(), ban: id.into(), ..Default::default() })?;
+        self.change_bans(voice, |v| {
+            v.iter_mut().filter(|b| b.id == id).for_each(|b| b.reason = l.reason.clone());
+            Ok(())
+        })
     }
     /// The banned recording as it was heard, with the sound of the voice.
     pub fn hear_ban(&self, voice: &str, id: &str) -> Result<Vec<u8>> {

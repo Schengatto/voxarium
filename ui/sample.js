@@ -89,10 +89,10 @@ function pcmWav(x, rate) {
 }
 
 /* Any audio or video the browser can read, as one channel at 48 kHz. */
-async function readRecording(blob) {
+async function readRecording(blob, shortest = SAMPLE.min) {
   const cx = new (window.AudioContext || webkitAudioContext)({ sampleRate: 48000 }); let a;
   try { a = await cx.decodeAudioData(await blob.arrayBuffer()) } catch { throw Error(_('Non riesco a leggere questo file. Prova con WAV, MP3 o M4A.', 'Can’t read this file. Try WAV, MP3 or M4A.')) } finally { cx.close() }
-  if (a.duration < SAMPLE.min) throw Error(_(`La registrazione dura ${num(a.duration)} secondi: ne servono almeno 3.`, `The recording is ${num(a.duration)} seconds long: at least 3 are needed.`));
+  if (a.duration < shortest) throw Error(_(`La registrazione dura ${num(a.duration)} secondi: ne servono almeno ${num(shortest)}.`, `The recording is ${num(a.duration)} seconds long: at least ${num(shortest)} are needed.`));
   if (a.duration > SAMPLE.longest) throw Error(_('La registrazione è troppo lunga: al massimo 20 minuti.', 'The recording is too long: 20 minutes at most.'));
   const x = new Float32Array(a.length), n = a.numberOfChannels; for (let k = 0; k < n; k++) { const c = a.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] += c[i] / n }
   return x;

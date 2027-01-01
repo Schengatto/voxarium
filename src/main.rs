@@ -15,11 +15,13 @@ mod firewall;
 mod hardware;
 mod llama;
 mod mcp;
+mod memory;
 mod motore;
 mod network;
 #[cfg(target_os = "macos")]
 mod mac;
 mod orecchio;
+mod performance;
 mod output;
 mod personaggi;
 mod phonetics;

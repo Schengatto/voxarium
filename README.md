@@ -81,7 +81,7 @@ in the meantime, and an interrupted download resumes where it stopped.
 
 ## Create your first voice
 
-1. In **Voices**, press **Invent a voice** and build the sentence. Voxarium suggests one of 72 characters to play it, and you can change it.
+1. In **Voices**, press **Invent a voice** and build the sentence. Voxarium suggests one of 100 characters to play it, and you can change it.
 
    ![Build the sentence that describes the voice](docs/images/create.webp)
 

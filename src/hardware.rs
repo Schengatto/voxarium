@@ -23,6 +23,22 @@ pub fn hardware() -> &'static Hardware {
         Hardware { limited: limit.is_some(), cores: std::thread::available_parallelism().map_or(1, usize::from), ram_gb: limit.unwrap_or_else(ram), gpu, vram_gb: (vram * 10.0).round() / 10.0 }
     })
 }
+/// The temperature of the graphics card that is working hardest, in degrees Celsius. Only where the system says it without asking for permissions.
+pub fn temperature() -> Option<u32> {
+    if let Some(f) = std::env::var_os("VOXARIUM_TEMPERATURE") {
+        return std::fs::read_to_string(f).ok()?.trim().parse().ok();
+    }
+    let nvidia = output(std::path::Path::new("nvidia-smi"), &["--query-gpu=temperature.gpu", "--format=csv,noheader,nounits"]);
+    let mut v: Vec<u32> = nvidia.lines().filter_map(|l| l.trim().parse().ok()).collect();
+    // The driver of AMD on Linux.
+    #[cfg(target_os = "linux")]
+    for card in std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().filter(|_| nvidia.is_empty()) {
+        for h in std::fs::read_dir(card.path().join("device/hwmon")).into_iter().flatten().flatten() {
+            v.extend(std::fs::read_to_string(h.path().join("temp1_input")).ok().and_then(|t| t.trim().parse::<u32>().ok()).map(|t| t / 1000));
+        }
+    }
+    v.into_iter().max()
+}
 fn output(program: &std::path::Path, args: &[&str]) -> String {
     crate::app::nascosto(Command::new(program).args(args)).output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default()
 }

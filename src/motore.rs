@@ -17,6 +17,9 @@ pub struct Lavoro {
     pub testo: String,
     /// Descrizione della voce e/o tono: finisce tra parentesi in testa al testo.
     pub guida: String,
+    /// The part of the direction that the line itself asked for.
+    #[serde(skip)]
+    pub asked: String,
     pub riferimento: Option<PathBuf>,
     pub riferimento_testo: String,
     /// Prosegue dal campione: massima somiglianza, ma solo senza guida.

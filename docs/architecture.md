@@ -41,12 +41,14 @@ The code still uses Italian names. Its translation to English is in progress.
 | `src/audio.rs` | Resampling, loudness, trimming, pitch |
 | `src/tuning.rs` | Shaping of a voice: tone, pace, room and the other effects |
 | `src/dictionary.rs` | Sounds of the words of every language: the ones included, the user's changes, the text file to edit |
+| `src/performance.rs` | How a line was said by the user, the controls that ask for the same, and how close each take is |
+| `src/memory.rs` | What each voice learned from its corrections, and how it changes the direction |
 | `src/output.rs` | Output profiles and encoders, notes in the files, check of a file |
 | `src/watermark.rs` | The mark inside the sound, and its detection |
 | `src/testo.rs` | Sentence splitting, Italian numbers, comparison with the transcription |
 | `src/scarica.rs` | Model download with resume and checksum |
 | `src/condividi.rs` | `.voxarium` voice sets |
-| `src/personaggi.rs` | The 72 characters and how one is chosen |
+| `src/personaggi.rs` | The 100 characters and how one is chosen |
 | `ui/` | Interface: one page, no framework and no build step. `shaping.js` has the Shape and Output views, `models.js` the choice of the model, `studio.js` the Studio, `script.js` the script as a text file, `bans.js` the banned takes, `sample.js` the choice of the sample, `spectrum.js` the spectrum, `dictionary.js` the dictionaries and the credits, `markdown.js` the notes of a version, `backstage.js` the queue and the log |
 | `ui/toni/` | The masks of the tones and the logo. The website has its own copy in `site/toni/` |
 | `installer/` | Windows installer, for Inno Setup |

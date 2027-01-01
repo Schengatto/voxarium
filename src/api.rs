@@ -1,5 +1,5 @@
 //! Server locale: un'unica rotta JSON per i comandi e poche rotte per audio e pagina.
-use crate::output::{Format, Output, Profiles, SAMPLE_RATES};
+use crate::output::{Production, Format, Output, Profiles, SAMPLE_RATES};
 use crate::access::{folder, plain};
 use crate::tuning::Tuning;
 use crate::update;
@@ -53,6 +53,8 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/backstage.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/backstage.js")) }))
         .route("/director.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/director.js")) }))
         .route("/network.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/network.js")) }))
+        .route("/production.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/production.js")) }))
+        .route("/memory.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/memory.js")) }))
         .route("/bans.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/bans.js")) }))
         .route("/studio.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/studio.js")) }))
         .route("/shaping.js", get(|| async { ([(header::CONTENT_TYPE, "text/javascript; charset=utf-8")], include_str!("../ui/shaping.js")) }))
@@ -64,6 +66,7 @@ pub fn rotte(app: Arc<App>, porta: u16, remota: bool) -> Router {
         .route("/api/{nome}", post(comando))
         .route("/mcp", post(agente))
         .route("/clean", post(clean))
+        .route("/perform", post(perform))
         .route("/sample", post(new_sample))
         .route("/clona", post(clona))
         .route("/set", get(esporta_set))
@@ -172,7 +175,7 @@ fn ammetti(app: &App, porta: u16, remota: bool, r: &Request) -> std::result::Res
 
 /// What the other devices of the network may do: work with voices and scripts, and download the models a new server needs.
 /// Everything else about this computer stays out, and so does any command added later.
-const DALLA_RETE: [&str; 38] = ["credits", "dictionaries", "dictionary_find", "doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
+const DALLA_RETE: [&str; 42] = ["remember", "forget", "gpu_heat", "compare_take", "credits", "dictionaries", "dictionary_find", "doubts", "help_words", "guide_tone", "ban", "unban", "stato", "tutto", "impostazioni", "ferma", "libera", "crea_voce", "scegli_voce", "cambia_voce", "set_tuning", "set_tone_tuning", "keep_take", "save_outputs",
     "suggerisci", "cambia_personaggio", "rename_voice", "elimina_voce", "prova", "provino", "esito_prova", "toni", "pronunce", "progetto", "crea_progetto", "salva_progetto",
     "elimina_progetto", "genera", "take", "monta", "installa", "pausa"];
 
@@ -504,6 +507,22 @@ async fn export_take(State((_, _, _)): A, P(id): P<String>, Query(q): Query<Hash
     download(r.await)
 }
 
+/// How a line was said, from a recording of the user, and the controls that ask the voice for the same. The recording is not kept.
+async fn perform(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
+    esito(blocca(move || {
+        let (x, sr) = voxcpm_rs::audio::load_audio_bytes(&corpo).map_err(|e| anyhow!(tr!("Non riesco a leggere l'audio: {e}", "Can't read the audio: {e}")))?;
+        let get = |k: &str| q.get(k).map_or("", String::as_str);
+        let v = app.voce(get("voce"))?;
+        let mine = crate::performance::analyze(&audio::ricampiona(&x, sr, audio::SR)?, get("testo")).context(tr!("Non ho sentito nessuna voce: avvicinati al microfono e riprova.", "No voice was heard: get closer to the microphone and try again."))?;
+        if !(3.0..=32.0).contains(&mine.pace) {
+            bail!(tr!("La registrazione non corrisponde alla battuta: leggi proprio quelle parole, solo una volta.", "The recording doesn't match the line: read exactly those words, only once."));
+        }
+        let usual = audio::leggi(&app.cartella_voce(&v.nome)?.join("riferimento.wav")).ok().and_then(|x| crate::performance::analyze(&x, &v.testo));
+        let dials: Map<String, Value> = usual.map(|u| crate::performance::controls(&mine, &u).into_iter().map(|(k, n)| (k.to_string(), json!(n))).collect()).unwrap_or_default();
+        Ok(json!({"performance": mine, "dials": dials, "shape": audio::segno(&audio::ricampiona(&x, sr, audio::SR)?, PUNTI)}))
+    }).await)
+}
+
 /// A recording in, the same without its background out. The original stays with whoever sent it.
 async fn clean(State((app, _, _)): A, Query(q): Query<HashMap<String, String>>, corpo: Bytes) -> Response {
     let r = blocca(move || {
@@ -690,7 +709,7 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             "outputs": Profiles::load(),
             "modello": app.modello().map(|m| json!({"id": m.id, "name": m.name, "can": m.can, "languages": m.languages, "voices": m.voices})),
             "personaggi": serde_json::from_str::<Value>(crate::personaggi::DATI)?,
-            "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j["engine"] = json!(crate::engine::state(&app, &v.nome)); j["bans"] = json!(app.bans(&v.nome)); for b in j["bans"].as_array_mut().into_iter().flatten() { b.as_object_mut().map(|b| b.remove("from")); } j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
+            "voci": app.voci().into_iter().map(|v| { let p = app.provini(&v.nome); let mut j = json!(v); j["provini"] = p; j["engine"] = json!(crate::engine::state(&app, &v.nome)); j["memory"] = json!(app.lessons(&v.nome)); j["bans"] = json!(app.bans(&v.nome)); for b in j["bans"].as_array_mut().into_iter().flatten() { b.as_object_mut().map(|b| b.remove("from")); } j }).collect::<Vec<_>>(), "bozze": app.bozze(), "toni": app.toni(),
             "cleaner": crate::clean::ready(app),
             "pronunce": app.pronunce().into_iter().map(|(l, v)| (l, Value::Object(v.into_iter().map(|(k, v)| (k, json!(v))).collect()))).collect::<Map<_, _>>(),
             "lingue": LINGUE.iter().map(|l| l.0).collect::<Vec<_>>(),
@@ -791,6 +810,12 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
                 }
                 if let Some(x) = c["terms"].as_str() {
                     i.terms = x.chars().take(20).collect();
+                }
+                if let Some(x) = c["rest"].as_u64() {
+                    i.rest = x.min(200) as u32;
+                }
+                if let Some(x) = c["hottest"].as_u64() {
+                    i.hottest = if x == 0 { 0 } else { x.clamp(50, 90) as u32 };
                 }
                 if let Some(x) = c["check_updates"].as_bool() {
                     i.check_updates = x;
@@ -1073,6 +1098,16 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             })?;
             ok
         }
+        "compare_take" => {
+            // Before any touch to the sound, so that the speed found here is the one to set.
+            let f = dati().join("prove").join(format!("{}.raw.wav", nome_valido(s(&c, "id"))?));
+            let take = crate::performance::analyze(&audio::leggi(&f)?, s(&c, "text")).context(tr!("Questa ripresa è troppo corta per confrontarla.", "This take is too short to compare."))?;
+            let mine: crate::performance::Performance = tipo(&c["mine"])?;
+            if mine.melody.len() != take.melody.len() || mine.force.len() != take.force.len() {
+                bail!(tr!("Dati non validi", "Invalid data"));
+            }
+            Ok(json!({"distance": crate::performance::distance(&mine, &take), "speed": mine.pace / take.pace.max(1.0)}))
+        }
         "esito_prova" => {
             let f = dati().join("prove").join(format!("{}.json", nome_valido(s(&c, "id"))?));
             Ok(std::fs::read(f).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null))
@@ -1185,6 +1220,19 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             r["project"] = serde_json::to_value(app.vista_progetto(s(&c, "nome"))?)?;
             Ok(r)
         }
+        "gpu_heat" => Ok(json!({"heat": crate::hardware::temperature()})),
+        "remember" => {
+            if !s(&c, "ban").is_empty() {
+                app.explain_ban(s(&c, "voce"), s(&c, "ban"), s(&c, "reason"), s(&c, "note"), "user")?;
+                return ok;
+            }
+            app.remember(s(&c, "voce"), crate::memory::Lesson { by: "user".into(), tone: s(&c, "tono").into(), reason: s(&c, "reason").into(), note: s(&c, "note").into(), ..Default::default() })?;
+            ok
+        }
+        "forget" => {
+            app.forget(s(&c, "voce"), s(&c, "id"))?;
+            ok
+        }
         "engine_card" => Ok(json!({"trains": !cfg!(target_os = "macos"), "pace": &*app.pace.lock().unwrap(), "tools": crate::engine::ready_to_work(app), "ear": app.modello_orecchio().is_some(), "card": crate::engine::card().map(|(name, memory)| json!({"name": name, "memory": memory}))})),
         "engine_start" => crate::engine::start(app, s(&c, "voce"), c["lines"].as_u64().unwrap_or(0) as usize, c["permission"] == true).map(|_| json!({})),
         "engine_stop" => {
@@ -1210,10 +1258,10 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
             let p = Profiles::load();
             Ok(json!({
                 "outputs": p.outputs.iter().map(|o| json!({"name": o.name, "format": o.format, "bitrate_kbps": if matches!(o.format, Format::Flac | Format::Wav) { Value::Null } else { json!(o.bitrate) },
-                    "sample_rate": o.sample_rate, "channels": o.channels, "loudness": o.loudness, "default": o.name == p.default})).collect::<Vec<_>>(),
+                    "sample_rate": o.sample_rate, "channels": o.channels, "loudness": o.loudness, "production": o.production, "default": o.name == p.default})).collect::<Vec<_>>(),
                 "voci": app.voci().iter().map(|v| json!({"nome": v.nome, "predefinita": v.nome == i,
                     "lingua": v.lingua, "personaggio": crate::personaggi::di(v.personaggio).map(|p| &p.en),
-                    "instant": crate::engine::package(app, &v.nome).is_ok(), "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
+                    "corrections": app.corrections(&v.nome), "instant": crate::engine::package(app, &v.nome).is_ok(), "descrizione": if v.descrizione.is_empty() { "cloned from a recording".into() } else { plain(&v.descrizione, 300) }})).collect::<Vec<_>>(),
                 "toni": app.toni().iter().map(|(k, v)| json!({"nome": tono_en(k).unwrap_or(k), "indicazione": plain(v.as_str().unwrap_or(""), 300)})).collect::<Vec<_>>(),
                 "lingue": LINGUE.iter().map(|(c, n)| (c.to_string(), json!(n))).collect::<Map<_, _>>(), "modello_installato": app.modello().is_some(), "modello": app.modello().map(|m| json!({"name": m.name, "follows_tones": m.can.direction, "languages": m.languages})), "controllo_parole": app.modello_orecchio().is_some(),
                 "interfaccia": format!("http://127.0.0.1:{porta}")}))
@@ -1222,6 +1270,8 @@ fn esegui(app: &Arc<App>, porta: u16, nome: &str, c: Value) -> Result<Value> {
         "mcp_try" => crate::variants::attempt(app, &c),
         "mcp_keep" => crate::variants::keep(app, &c),
         "mcp_reject" => crate::variants::reject(app, &c),
+        "mcp_remember" => app.mcp_remember(&c),
+        "mcp_forget" => app.mcp_forget(&c),
         "mcp_voice" => crate::variants::describe(app, s(&c, "voice")),
         "mcp_change" => crate::variants::change(app, &c),
         "mcp_export" => {
@@ -1287,6 +1337,9 @@ fn mcp_output(c: &Value) -> Result<Output> {
         o.sample_rate = SAMPLE_RATES.into_iter().find(|x| *x as u64 == r)
             .with_context(|| tr!("Frequenza non prevista. Valori: {}.", "Unsupported sample rate. Values: {}.", SAMPLE_RATES.map(|r| r.to_string()).join(", ")))?;
     }
+    if let Some(p) = c["production"].as_str() {
+        o.production = Production::parse(p).context("Unknown production. Use draft, quick or voice.")?;
+    }
     let number = |k: &str, v: &mut f64| if let Some(n) = c[k].as_f64() { *v = n };
     number("lufs", &mut o.loudness);
     number("silence_before", &mut o.silence_before);
@@ -1312,6 +1365,7 @@ fn still_asked(made: &Value, now: &Value) -> bool {
 }
 fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
     let out = mcp_output(&c)?;
+    let production = out.production;
     let formato = out.format.extension();
     let cartella = match s(&c, "cartella") {
         "" => dati().join("esportazioni"),
@@ -1448,10 +1502,13 @@ fn mcp_genera(app: &Arc<App>, c: Value) -> Result<Value> {
                         l.seme = base + k;
                     }
                     app.avoid_bans(&x.voce.as_ref().unwrap().nome, &tone, exact, &mut l);
+                    if o.steps.is_none() {
+                        l.passi = production.steps(l.passi);
+                    }
                     app.recita(l)?;
                     let grezzo = audio::leggi(&tmp)?;
                     let _ = std::fs::remove_file(&tmp);
-                    let (e, sentito) = if app.modello_orecchio().is_some() {
+                    let (e, sentito) = if production != Production::Draft && app.modello_orecchio().is_some() {
                         let t = app.trascrivi(&grezzo, &x.lingua)?;
                         (errore(&x.detto, &t, &x.lingua), t)
                     } else {

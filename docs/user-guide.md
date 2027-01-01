@@ -72,7 +72,7 @@ recording, so you hear it immediately and can always go back; auditions, Studio 
 |---|---|---|
 | Direction | free text | Added to every line of this voice, such as "slight smile, never in a hurry" |
 | Tone adherence | 1 to 5 | How closely to follow directions. High values can sound forced |
-| Polish | 4 to 50 steps | More steps give a cleaner sound and take longer |
+| Polish | 4 to 50 steps | Fewer than 10 steps are faster and less accurate. More take longer, and measured the same |
 | Maximum likeness to the sample | on or off | Also copies the way the sample speaks. Only for lines without a tone or direction |
 | Seed | number | The same number gives the same performance again |
 
@@ -87,6 +87,9 @@ In the page of a voice, every tone has a card:
 - **Direct** opens the director's desk for that tone:
   1. Say what should change. **Quick notes** and the six controls, energy, pace, acting, warmth, strength and intonation, tell the actor in plain words; add your own if you like.
      Pace, energy and a low voice come out well; warmth, a varied intonation and a loud voice change little, so record more takes and start again from the closest one.
+     **Show me how** does it with your voice: press **Record how you would say it** and read the line. Voxarium measures pace, pauses and intonation, sets those controls, and
+     sorts the takes from the closest to yours. It also brings the speed near your pace. What it cannot take from you are the finer shades of a feeling: choose the takes by ear.
+     Your recording is only measured. It is not given to the model, which would copy your voice, and it is not kept.
   2. Choose how many takes to record and press **Record**. The sentence above the button says what the actor will hear.
   3. Listen to the takes next to the one in use. **Keep this one** makes it the recording of the tone. **Start from this** brings back its notes, so that you can go one step
      further; with **Stay close to the starting take** the next ones resemble it.
@@ -105,7 +108,7 @@ you press **Use the settings of the voice**.
 The **Voices** page is a little theatre: choose a voice and its character walks on stage and performs. If the voice has auditions, you can
 also choose the tone, and the gestures change with it.
 
-Every voice has one of 72 characters. Voxarium picks it from the age, sex, timbre, style and name of the voice, or from the pitch of the
+Every voice has one of 100 characters. Voxarium picks it from the age, sex, timbre, style and name of the voice, or from the pitch of the
 recording for a cloned voice. Click the portrait to change it: only the look changes, never the sound.
 
 ## Tones and directions
@@ -175,6 +178,24 @@ and press Enter. The same field is on the page of each voice.
 tone adherence and more polish, so they are slightly less theatrical and take slightly longer. The other tones do not change. **Undo** is right there, and
 **Banned takes** on the page of the voice lists them all, to listen again or to lift the ban. Up to 200 bans are kept for each voice.
 
+### Voices that remember
+
+A voice learns from its corrections, so that you do not have to repeat them. After **Sounds bad**, say what was wrong:
+
+| Reason | What changes from the next recordings on |
+|---|---|
+| Croaky or robotic | Those settings are avoided for that tone |
+| Too theatrical, too flat | More natural, or more expressive |
+| Too fast, too slow | Slower, or faster, also when the tone already asked for it |
+| Not like the voice | Closer to the sample, with less acting |
+| Wrong words | Nothing in the acting: use **Help the pronunciation** or the pronunciations |
+
+**What it learned**, on the page of the voice, lists the corrections. There you can add one, for one tone or for all, and write notes in your own words, such as "say the names of places calmly".
+Voxarium does not interpret the notes: the agents that direct the voice read them and follow those that fit. Agents add corrections too, when you correct them, and the list says so.
+
+Some rules keep the memory from doing harm: what is already recorded never changes; what a single line asks for counts more than the corrections; opposite corrections cancel out, and more than
+three of a kind do not push further; when you choose by ear a take for a tone, its earlier corrections are considered settled. The memory stays on your computer and is not part of the voices you share.
+
 ### Write the script elsewhere, or let an AI assistant write it
 
 **Export script** gives a text file. The lines at the top that start with `#` explain the format and list your voices and tones, so:
@@ -234,6 +255,43 @@ The README in the folder lists every option. An agent connected to Voxarium does
 This feature is experimental: its sound is still being judged, and the training has not been tried on a real NVIDIA card yet.
 
 An instant voice speaks one language, Italian for now, and has one tone, the neutral one of the voice it learned from.
+
+### Production speed
+
+Each output profile, in **Output**, says how much work goes into a recording. The size of the file does not change.
+
+| Level | What it does |
+|---|---|
+| Draft | 4 steps, one take for each line, and the words are not checked |
+| Quick | 6 steps at most |
+| As the voice | The polish chosen for each voice and tone. 10 steps, unless you changed it. This is the usual one |
+
+What fewer steps cost, measured with VoxCPM2 on ten recordings for each of two voices (a woman and a man), on a processor:
+
+| Steps | Time, against 10 steps | Words wrong | Likeness to the sample (0-1) | Overall sound (DNSMOS, 1-5) |
+|---|---|---|---|---|
+| 4 | 69-78% | 14.4% and 0.7% | 0.75 and 0.86 | 2.68 and 3.06 |
+| 6 | 79-85% | 3.8% and 0.0% | 0.84 and 0.89 | 3.12 and 3.19 |
+| 10 | 100% | 0.0% and 0.7% | 0.87 and 0.89 | 3.18 and 3.28 |
+| 18 | 133-144% | 0.0% and 0.0% | 0.87 and 0.88 | 3.17 and 3.29 |
+| 32 | 182-223% | 0.9% and 0.0% | 0.88 and 0.88 | 3.13 and 3.29 |
+
+So fewer steps save less time than one would think, because part of the work does not depend on them, and more than 10 steps gave nothing that could be measured. In the Studio, recording one take
+for each line instead of two saves much more: it halves the time, and costs only the choice between the two.
+
+The time shown is for a 30-second track, with the model already loaded. It is measured on your computer while it works; until a level has been used here it is worked out from the others, and
+says "about". **Compare here** records one sentence at every level with the same reading, so you hear the difference and get the real times. Recordings that exist do not change. Steps matter only
+for VoxCPM2: the other models always work at the same speed, and Pocket TTS and Zonos are the quickest choice on a slow computer. A number of steps chosen in a project, or by an agent, comes first.
+
+### Spare the graphics card
+
+Long jobs can keep the card hot for hours. In **Settings**, **Models**, **Let the graphics card breathe** has two controls, also useful together:
+
+- **Pauses between recordings**: short ones take half of the time the card has worked, long ones as much. The work takes one and a half times, or twice, as long.
+- **Wait when the card is too hot**: above the temperature you choose, the work waits until the card is 7 degrees cooler, for ten minutes at most. The temperature can be read on NVIDIA cards,
+  and on AMD ones on Linux.
+
+They hold for every recording and for the training of instant voices, and you can change them while the work goes on. The pauses come between one recording and the next, not inside one.
 
 ## Output tracks
 
@@ -300,6 +358,8 @@ page and `voxarium status` show the right address.
 | `try_variants` | Up to 6 readings of a short text with different settings, each one measured: pace, pitch, liveliness, right words. `from` starts from an earlier variant |
 | `keep_variant` | Makes a variant the model of a tone: its settings and its recording guide the new lines |
 | `export_variant` | Puts that very recording in the project |
+| `remember_correction` | Saves in the memory of a voice what the user corrected |
+| `forget_correction` | Removes a correction |
 | `reject_variant` | Discards a variant that sounds bad, and keeps the voice away from its settings |
 | `set_voice_settings` | Saves settings for a voice or one of its tones |
 | `export_instant_voice` | Copies an instant voice into a folder of an app, with the instructions to use it |

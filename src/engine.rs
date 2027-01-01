@@ -75,6 +75,8 @@ pub struct Now {
     pub done: f64,
     pub total: f64,
     pub speed: f64,
+    /// The temperature the training is waiting to go down from.
+    pub heat: Option<u64>,
     pub error: String,
     pub details: String,
 }
@@ -88,6 +90,9 @@ pub struct Workshop {
 impl Workshop {
     pub fn new() -> Self {
         Self { now: Mutex::default(), loader: Scaricatore::new(), busy: AtomicBool::new(false), stop: AtomicBool::new(false) }
+    }
+    pub fn stopping(&self) -> bool {
+        self.stop.load(Relaxed)
     }
     pub fn busy(&self) -> bool {
         self.busy.load(Relaxed)
@@ -373,6 +378,10 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
     let mut c = match std::env::var_os("VOXARIUM_TRAINER") { Some(p) => Command::new(p), None => { let mut c = Command::new(python(t)); c.arg("-u").arg(t.join("trainer/train.py")); c } };
     c.arg("--data").arg(dir.join("data")).arg("--base").arg(t.join("base-it.ckpt")).arg("--out").arg(&out).args(["--steps", &s.steps.to_string()])
         .env("PYTHONUTF8", "1").env_remove("PYTHONHOME").env_remove("PYTHONPATH").env("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // How much to spare the card. The training reads it again now and then, so it can change at any time.
+    let sparing = || { let i = app.impostazioni.lock().unwrap(); format!("{} {}", i.rest, i.hottest) };
+    let mut spared = sparing();
+    scrivi(&out.join("rest"), &spared)?;
     let mut child = nascosto(&mut c).spawn().context(tr!("Il programma di addestramento non parte.", "The training program does not start."))?;
     #[cfg(windows)]
     crate::llama::tie(&child);
@@ -390,13 +399,17 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
             app.vedi(|v| v.fase = "salvo");
             scrivi(&stop_file, "")?;
         }
+        if spared != sparing() {
+            spared = sparing();
+            scrivi(&out.join("rest"), &spared)?;
+        }
         match rx.recv_timeout(Duration::from_millis(300)) {
             Ok(l) => {
                 let j: Value = serde_json::from_str(&l).unwrap_or_default();
                 if let Some(n) = j["step"].as_u64() {
                     s.step = n as usize;
                     app.vedi(|v| v.fatto = s.step);
-                    app.workshop.set(|w| { w.done = s.step as f64; if let Some(x) = j["speed"].as_f64() { w.speed = if w.speed == 0.0 { x } else { w.speed * 0.9 + x * 0.1 } } });
+                    app.workshop.set(|w| { w.done = s.step as f64; if let Some(x) = j["speed"].as_f64() { w.heat = None; w.speed = if w.speed == 0.0 { x } else { w.speed * 0.9 + x * 0.1 } } });
                 }
                 if let Some(n) = j["ready"].as_u64() {
                     s.ready = n as usize;
@@ -404,7 +417,8 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
                     save(dir, &s)?;
                     app.cambiato();
                 }
-                if j.get("speed").is_none() { app.note("training", l.to_string()) }
+                if let Some(h) = j["hot"].as_u64() { app.workshop.set(|w| w.heat = Some(h)) }
+                if j.get("speed").is_none() && j.get("hot").is_none() { app.note("training", l.to_string()) }
             }
             Err(mpsc::RecvTimeoutError::Timeout) => {
                 // Something it started can keep its output open after it has ended: then no more lines come, and no end either.
@@ -421,7 +435,9 @@ fn learn(app: &App, voice: &str, dir: &Path, t: &Path, mut s: State) -> Result<(
     let end = child.wait()?;
     save(dir, &s)?;
     let speed = app.workshop.now.lock().unwrap().speed as f32;
-    if s.step > 200 { app.learn_pace(|p| &mut p.learn, speed) }
+    // The pace of the card itself, without its pauses.
+    let rest = app.impostazioni.lock().unwrap().rest as f32 / 100.0;
+    if s.step > 200 { app.learn_pace(|p| &mut p.learn, speed * (1.0 + rest)) }
     if !end.success() && asked.is_none() {
         let t = tail.join().unwrap_or_default().join("\n");
         let small = t.contains("OutOfMemory");
