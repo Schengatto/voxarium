@@ -5,6 +5,8 @@ uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.12.0] - 2027-01-02
+
 ### Changed
 
 - **New lines sound more like the voice.** They always start from its sample. Until now they started from the recording of the tone, a copy made by the model, and the voice drifted away. On the page of
@@ -16,7 +18,6 @@ uses [Semantic Versioning](https://semver.org/).
 - **The graphics card does the word check too.** With the full VoxCPM2 it listens to all the takes of a group right after recording them, and the processor only writes the words. Other models are
   still checked on the processor, while the next line is being recorded; there it listens to ten seconds instead of thirty, and to all thirty only to confirm that a take is wrong.
 - A take that goes on much longer than its text is stopped sooner, so the other lines of its group do not wait for it.
-- On Windows the engine asks not to be slowed down as a program in the background.
 - A difference in spelling, such as "se n'è" for "se ne è", no longer counts as a wrong word.
 
 ### Fixed
@@ -293,7 +294,8 @@ The first public release, for Windows and Linux. Extract the package and open th
 - The local service needs a key, so other users of the computer and other websites cannot use it.
 - Agents cannot use network paths or overwrite files that Voxarium did not create.
 
-[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.11.0...main
+[Unreleased]: https://github.com/Schengatto/voxarium/compare/v1.12.0...main
+[1.12.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.12.0
 [1.11.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.11.0
 [1.10.0]: https://github.com/Schengatto/voxarium/releases/tag/v1.10.0
 [1.9.1]: https://github.com/Schengatto/voxarium/releases/tag/v1.9.1

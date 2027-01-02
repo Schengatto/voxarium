@@ -1,10 +1,6 @@
 name: Trial on a real card
 # Voxarium for Windows with the program that records a script in a data folder of its own. It is kept as an artifact only.
-on:
-  workflow_dispatch:
-  push:
-    branches: [fast-engine]
-    paths: ["speed-test/src/bin/trial.rs", ".github/workflows/trial.yml"]
+on: workflow_dispatch
 permissions: { contents: read }
 jobs:
   windows:
