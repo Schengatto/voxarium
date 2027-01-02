@@ -358,3 +358,49 @@ fn finto() -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use burn::prelude::*;
+    use voxcpm_rs::{config::MiniCpm4Config, minicpm4::{MiniCpmModel, StaticKvCache}};
+    use burn::tensor::{Distribution, TensorData};
+    type B = burn::backend::NdArray<f32>;
+
+    /// A short row recorded together with a long one gives the same numbers as alone.
+    #[test]
+    fn a_short_row_is_the_same_in_company() {
+        let dev = Default::default();
+        let ones = [1.0; 4];
+        let c: MiniCpm4Config = serde_json::from_value(serde_json::json!({
+            "bos_token_id": 1, "eos_token_id": 2, "hidden_size": 32, "intermediate_size": 64, "max_position_embeddings": 64, "num_attention_heads": 4,
+            "num_hidden_layers": 2, "num_key_value_heads": 2, "rms_norm_eps": 1e-5, "vocab_size": 0, "scale_emb": 1.0, "dim_model_base": 32.0,
+            "scale_depth": 1.4, "rope_theta": 10000.0, "rope_scaling": {"type": "longrope", "long_factor": ones, "short_factor": ones, "original_max_position_embeddings": 64}
+        })).unwrap();
+        let m = MiniCpmModel::<B>::new(c, &dev);
+        let (long, short, steps) = (12, 4, 5);
+        let text = Tensor::<B, 3>::random([2, long, 32], Distribution::Normal(0.0, 1.0), &dev);
+        let voice = Tensor::<B, 3>::random([steps, 2, 32], Distribution::Normal(0.0, 1.0), &dev);
+        let run = |rows: std::ops::Range<usize>, length: usize, mask: Option<Tensor<B, 2, burn::tensor::Bool>>, lengths: Option<[i64; 2]>| {
+            let n = rows.len();
+            let (_, kv) = m.forward(text.clone().slice([rows.clone(), 0..length]), true);
+            let mut cache = StaticKvCache::new(2, 2, 8, n, 64, &dev);
+            cache.fill(kv);
+            let mut out = Tensor::<B, 2>::zeros([n, 32], &dev);
+            for t in 0..steps {
+                let x = voice.clone().slice([t..t + 1, rows.clone()]).squeeze_dim::<2>(0);
+                let at = lengths.map(|l| Tensor::from_data(TensorData::new(l.map(|l| l + t as i64).to_vec(), [2]), &dev));
+                let slot = cache.step();
+                out = m.forward_step_masked(x, slot, &mut cache, mask.clone(), at);
+            }
+            out
+        };
+        let alone = run(1..2, short, None, None);
+        let pad: Vec<bool> = (0..128).map(|i| i >= 64 && (short..long).contains(&(i - 64))).collect();
+        let pad = Tensor::<B, 1, burn::tensor::Bool>::from_data(TensorData::new(pad, [128]), &dev).reshape([2, 64]);
+        let far = |x: Tensor<B, 2>| (x.slice([1..2, 0..32]) - alone.clone()).abs().max().into_scalar();
+        let right = far(run(0..2, long, Some(pad.clone()), Some([long as i64, short as i64])));
+        let before = far(run(0..2, long, Some(pad), None));
+        println!("with its own positions {right}, with those of the cache {before}");
+        assert!(right < 1e-4 && before > 1e-2);
+    }
+}

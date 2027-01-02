@@ -116,7 +116,7 @@ impl<B: Backend> MiniCpmAttention<B> {
         let v: Tensor<B, 4> = v.reshape([bsz, 1, self.num_kv_heads, self.head_dim]).swap_dims(1, 2);
 
         let (q, k) = if let Some((cos, sin)) = position_emb {
-            apply_rotary_pos_emb(q, k, cos, sin)
+            crate::minicpm4::rope::apply_rotary_by_row(q, k, cos, sin)
         } else {
             (q, k)
         };

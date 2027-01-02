@@ -79,6 +79,26 @@ pub fn apply_rotary_pos_emb<B: Backend>(
     cos: Tensor<B, 2>,
     sin: Tensor<B, 2>,
 ) -> (Tensor<B, 4>, Tensor<B, 4>) {
+    rotate(q, k, cos.unsqueeze(), sin.unsqueeze())
+}
+
+/// voci-locali: the same for one position per row, or one for all: cos/sin of shape `[B, D]` or `[1, D]`, q and k of one step.
+pub fn apply_rotary_by_row<B: Backend>(
+    q: Tensor<B, 4>,
+    k: Tensor<B, 4>,
+    cos: Tensor<B, 2>,
+    sin: Tensor<B, 2>,
+) -> (Tensor<B, 4>, Tensor<B, 4>) {
+    let [rows, size] = cos.dims();
+    rotate(q, k, cos.reshape([rows, 1, 1, size]), sin.reshape([rows, 1, 1, size]))
+}
+
+fn rotate<B: Backend>(
+    q: Tensor<B, 4>,
+    k: Tensor<B, 4>,
+    cos: Tensor<B, 4>,
+    sin: Tensor<B, 4>,
+) -> (Tensor<B, 4>, Tensor<B, 4>) {
     // Match Python reference: cast q/k to f32 for the rotation, cast back at
     // the end. The rotation itself is only element-wise mul/add over the
     // head_dim, but Python upcasts here for numerical headroom around the
@@ -87,8 +107,8 @@ pub fn apply_rotary_pos_emb<B: Backend>(
     let orig: burn::tensor::FloatDType = q.dtype().into();
     let qf = q.cast(burn::tensor::FloatDType::F32);
     let kf = k.cast(burn::tensor::FloatDType::F32);
-    let cos4: Tensor<B, 4> = cos.cast(burn::tensor::FloatDType::F32).unsqueeze();
-    let sin4: Tensor<B, 4> = sin.cast(burn::tensor::FloatDType::F32).unsqueeze();
+    let cos4: Tensor<B, 4> = cos.cast(burn::tensor::FloatDType::F32);
+    let sin4: Tensor<B, 4> = sin.cast(burn::tensor::FloatDType::F32);
     let q_embed = qf.clone() * cos4.clone() + rotate_half(qf) * sin4.clone();
     let k_embed = kf.clone() * cos4 + rotate_half(kf) * sin4;
     (q_embed.cast(orig), k_embed.cast(orig))

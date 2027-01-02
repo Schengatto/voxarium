@@ -67,7 +67,7 @@ impl<B: Backend> MiniCpmModel<B> {
         position_id: usize,
         cache: &mut StaticKvCache<B>,
     ) -> Tensor<B, 2> {
-        self.forward_step_masked(inputs_embeds, position_id, cache, None)
+        self.forward_step_masked(inputs_embeds, position_id, cache, None, None)
     }
 
     /// Same as [`Self::forward_step`] but accepts an optional
@@ -80,12 +80,15 @@ impl<B: Backend> MiniCpmModel<B> {
         position_id: usize,
         cache: &mut StaticKvCache<B>,
         key_padding_mask: Option<Tensor<B, 2, burn::tensor::Bool>>,
+        // voci-locali: where each row really is, `[B]`. `position_id` is the slot in the cache, and with right-padding it is further on: taken
+        // for the position, as upstream does, it left a hole between the text and the voice of the shorter rows, and their words came out wrong.
+        positions: Option<Tensor<B, 1, Int>>,
     ) -> Tensor<B, 2> {
         let position_emb = self.rope.as_ref().map(|r| {
-            let ids = Tensor::<B, 1, Int>::arange(
+            let ids = positions.unwrap_or_else(|| Tensor::<B, 1, Int>::arange(
                 position_id as i64..(position_id + 1) as i64,
                 &inputs_embeds.device(),
-            );
+            ));
             r.gather(ids)
         });
 

@@ -1,6 +1,10 @@
 name: Trial on a real card
 # Voxarium for Windows with the program that records a script in a data folder of its own. It is kept as an artifact only.
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [fast-engine]
+    paths: ["speed-test/src/bin/trial.rs", ".github/workflows/trial.yml"]
 permissions: { contents: read }
 jobs:
   windows:
@@ -12,8 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with: { persist-credentials: false }
       - run: |
-          mkdir voxarium-trial-4
-          cargo build --release --locked && cp target/release/voxarium.exe voxarium-trial-4/
-          cd speed-test && cargo build --release --features trial --bin trial && cp target/release/trial.exe ../voxarium-trial-4/
+          mkdir voxarium-trial-5
+          cargo build --release --locked && cp target/release/voxarium.exe voxarium-trial-5/
+          cd speed-test && cargo build --release --features trial --bin trial && cp target/release/trial.exe ../voxarium-trial-5/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with: { name: voxarium-trial-4, path: voxarium-trial-4, retention-days: 14 }
+        with: { name: voxarium-trial-5, path: voxarium-trial-5, retention-days: 14 }

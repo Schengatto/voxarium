@@ -279,6 +279,10 @@ impl<B: Backend> VoxCpm2Model<B> {
             base_cache,
             res_cache,
             steps_taken: 0,
+            lengths: key_padding_mask.is_some().then(|| {
+                let l: Vec<i64> = prefill_lengths.iter().flatten().map(|l| *l as i64).collect();
+                Tensor::from_data(burn::tensor::TensorData::new(l, [batch]), &device)
+            }),
             key_padding_mask,
             cfg_rows: None,
         }
@@ -342,12 +346,14 @@ impl<B: Backend> VoxCpm2Model<B> {
         let curr_embed = self.enc_to_lm_proj.forward(curr_embed); // [B, 1, lm_h]
         let curr_embed2: Tensor<B, 2> = curr_embed.squeeze_dim::<2>(1); // [B, lm_h]
 
+        let positions = state.lengths.as_ref().map(|l| l.clone().add_scalar(state.steps_taken as i64));
         let pos = state.base_cache.step();
         let mut lm_hidden = self.base_lm.forward_step_masked(
             curr_embed2.clone(),
             pos,
             &mut state.base_cache,
             state.key_padding_mask.clone(),
+            positions.clone(),
         );
         lm_hidden = self.fsq_layer.forward(lm_hidden);
 
@@ -360,6 +366,7 @@ impl<B: Backend> VoxCpm2Model<B> {
             pos,
             &mut state.res_cache,
             state.key_padding_mask.clone(),
+            positions,
         );
 
         state.lm_hidden = lm_hidden;
@@ -556,6 +563,8 @@ pub struct InferenceState<B: Backend> {
     /// `[B, max_ctx]` bool mask: `true` = position is padding from a
     /// batched prefill and must be excluded from attention. `None` for
     /// the unbatched/serial path.
+    /// voci-locali: the real length of each row before the first step, `[B]`, when they differ.
+    pub lengths: Option<Tensor<B, 1, burn::tensor::Int>>,
     /// voci-locali: guidance strength of each row, `[B, 1, 1]`.
     pub cfg_rows: Option<Tensor<B, 3>>,
     pub key_padding_mask: Option<Tensor<B, 2, burn::tensor::Bool>>,

@@ -17,7 +17,7 @@ fn main() {
     let here = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let mut out = fs::File::create(here.join("trial.txt")).unwrap();
     let mut say = |t: String| { println!("{t}"); let _ = writeln!(out, "{t}"); };
-    say("TRIAL 4".into());
+    say("TRIAL 5".into());
     match run(&here, &mut say) { Ok(()) => say("DONE".into()), Err(e) => say(format!("FAILED {e}")) }
 }
 
@@ -135,6 +135,7 @@ fn work(first: &str, data: &Path, project: &Value, name: &str, lines: &[Value], 
         (r, c.join().unwrap_or_default())
     });
     say(seen);
+    if let Err(e) = to_listen(data) { say(format!("no folder to listen to: {e}")) }
     let mut used: Vec<(f64, String)> = programs().into_iter().map(|(n, t)| (t - first.get(&n).copied().unwrap_or(0.0), n)).collect();
     used.sort_by(|a, b| b.0.total_cmp(&a.0));
     say(format!("seconds of processor: {}", used.iter().take(10).map(|u| format!("{} {:.0}", u.1, u.0)).collect::<Vec<_>>().join(", ")));
@@ -168,6 +169,22 @@ fn record(api: &dyn Fn(&str, Value) -> R<Value>, project: &Value, name: &str, li
     for r in api("progetto", json!({"nome": name.replace(',', "")}))?["righe"].as_array().unwrap_or(&vec![]) {
         for k in r["takes"].as_array().unwrap_or(&vec![]) {
             say(format!("{} {} {} {} s error {} chosen {} | {} | {}", r["id"], r["voce"], r["tono"], k["durata"], k["errore"], k["file"] == r["scelto"], r["testo"], k["sentito"]));
+        }
+    }
+    Ok(())
+}
+
+/// The chosen takes only, in the order of the script, next to this program. The ones with doubtful words say so in their name.
+fn to_listen(data: &Path) -> R<()> {
+    let out = data.parent().ok_or("no folder")?.join("DA ASCOLTARE");
+    fs::create_dir_all(&out)?;
+    for p in fs::read_dir(data.join("progetti"))?.flatten() {
+        let lines = read(&p.path().join("progetto.json"))?;
+        for (i, r) in lines["righe"].as_array().unwrap_or(&vec![]).iter().enumerate() {
+            let Some(t) = r["takes"].as_array().and_then(|t| t.iter().find(|t| t["file"] == r["scelto"])) else { continue };
+            let text: String = r["testo"].as_str().unwrap_or("").chars().filter(|c| c.is_alphanumeric() || *c == ' ').take(50).collect();
+            let doubt = if t["errore"].as_f64().unwrap_or(0.0) > 0.05 { " DUBBIA" } else { "" };
+            fs::copy(p.path().join("take").join(t["file"].as_str().unwrap_or("")), out.join(format!("{:02} {} - {}{doubt}.wav", i + 1, r["voce"].as_str().unwrap_or(""), text.trim())))?;
         }
     }
     Ok(())
