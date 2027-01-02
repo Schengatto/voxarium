@@ -26,7 +26,10 @@ struct Norm<B: Backend>(Tensor<B, 1>, Tensor<B, 1>);
 impl<B: Backend> Norm<B> {
     fn run(&self, x: Tensor<B, 3>) -> Tensor<B, 3> {
         let x = x.clone() - x.mean_dim(2);
-        let size = (x.clone().powi_scalar(2).mean_dim(2) + 1e-5).sqrt();
+        // Divided by the largest first: the squares would not fit in the half-size numbers.
+        let large = x.clone().abs().max_dim(2) + 1e-3;
+        let x = x / large.clone();
+        let size = (x.clone().powi_scalar(2).mean_dim(2) + 1e-7).sqrt();
         x / size * self.0.clone().unsqueeze() + self.1.clone().unsqueeze()
     }
 }
@@ -182,5 +185,40 @@ mod tests {
         let b = ours.run(Tensor::from_data(TensorData::new(mel.flatten_all().unwrap().to_vec1::<f32>().unwrap(), [2, 80, 300]), &Default::default())).into_data().to_vec::<f32>().unwrap();
         let far = a.iter().zip(&b).map(|(a, b)| (a - b).abs()).fold(0.0, f32::max);
         assert!(a.len() == b.len() && far < 0.02, "{far}");
+    }
+
+    /// On a graphics card, also a simulated one, with the sizes of the real model: VOXARIUM_EAR_CARD=bf16, f16 or f32, and how many layers.
+    #[test]
+    fn on_a_card() {
+        let Ok(kind) = std::env::var("VOXARIUM_EAR_CARD") else { return };
+        let (kind, layers) = kind.split_once(',').unwrap();
+        match kind {
+            "bf16" => sizes::<burn::backend::Vulkan<half::bf16, i32>>(layers.parse().unwrap()),
+            "f16" => sizes::<burn::backend::Vulkan<half::f16, i32>>(layers.parse().unwrap()),
+            _ => sizes::<burn::backend::Wgpu<f32, i32>>(layers.parse().unwrap()),
+        }
+    }
+    fn sizes<B: Backend>(layers: usize) {
+        let dev = B::Device::default();
+        let get = |n: &str| -> Result<candle_core::Tensor> {
+            anyhow::ensure!(!n.starts_with(&format!("layers.{layers}.")) && !n.ends_with("k_proj.bias"));
+            let d: &[usize] = match n.rsplit('.').collect::<Vec<_>>()[..] {
+                ["weight", "conv1"] => &[1280, 128, 3],
+                ["weight", "conv2"] => &[1280, 1280, 3],
+                ["weight", "fc1", ..] => &[5120, 1280],
+                ["weight", "fc2", ..] => &[1280, 5120],
+                ["bias", "fc1", ..] => &[5120],
+                ["weight", x, ..] if x.ends_with("_proj") => &[1280, 1280],
+                _ => &[1280],
+            };
+            Ok(candle_core::Tensor::randn(0f32, 0.02, d, &Device::Cpu)?)
+        };
+        let e = EarCard::<B>::from_weights(&dev, get).unwrap();
+        println!("loaded {}", e.blocks.len());
+        for takes in [1, 4] {
+            let t = std::time::Instant::now();
+            let y = e.run(Tensor::ones([takes, 128, FULL], &dev)).into_data().convert::<f32>().to_vec::<f32>().unwrap();
+            println!("{takes} takes, {:.1} s, {} numbers, sound: {}", t.elapsed().as_secs_f32(), y.len(), y.iter().all(|v| v.is_finite()));
+        }
     }
 }

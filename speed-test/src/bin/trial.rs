@@ -17,7 +17,7 @@ fn main() {
     let here = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
     let mut out = fs::File::create(here.join("trial.txt")).unwrap();
     let mut say = |t: String| { println!("{t}"); let _ = writeln!(out, "{t}"); };
-    say("TRIAL 3".into());
+    say("TRIAL 4".into());
     match run(&here, &mut say) { Ok(()) => say("DONE".into()), Err(e) => say(format!("FAILED {e}")) }
 }
 
@@ -38,7 +38,8 @@ fn run(here: &Path, say: &mut dyn FnMut(String)) -> R<()> {
     let lines: Vec<Value> = project["righe"].as_array().ok_or("no lines")?.iter().take(most).map(|r| { let mut r = r.clone(); for k in ["takes", "scelto", "manuale"] { r.as_object_mut().unwrap().remove(k); } r }).collect();
     let ids: Vec<Value> = lines.iter().map(|r| r["id"].clone()).collect();
 
-    for (name, n, check, before) in [("New", 8, false, false), ("Before", 8, false, true), ("New, with the word check", usize::MAX, true, false)] {
+    say(format!("before starting: processor {}", still()));
+    for (name, n, check, before) in [("With the word check", usize::MAX, true, false)] {
         say(format!("== {name}"));
         let exe = here.join(if cfg!(windows) { "voxarium.exe" } else { "voxarium" });
         let mut c = Command::new(exe);
@@ -99,6 +100,23 @@ fn mains() -> String {
 #[cfg(not(windows))]
 fn mains() -> String { "unknown".into() }
 
+/// How busy the processor is with the other programs, before anything starts.
+fn still() -> String {
+    let a = busy();
+    std::thread::sleep(Duration::from_secs(8));
+    let b = busy();
+    format!("{:.0}%", (b.0 - a.0) as f64 * 100.0 / (b.1 - a.1).max(1) as f64)
+}
+/// The seconds of processor used so far by each program, by name.
+fn programs() -> std::collections::HashMap<String, f64> {
+    let mut m = std::collections::HashMap::new();
+    let Ok(o) = Command::new("powershell").args(["-NoProfile", "-Command", "Get-Process | Where-Object CPU | ForEach-Object { $_.ProcessName + '|' + [int]$_.CPU }"]).output() else { return m };
+    for l in String::from_utf8_lossy(&o.stdout).lines() {
+        if let Some((n, t)) = l.trim().split_once('|') { *m.entry(n.to_string()).or_default() += t.parse().unwrap_or(0.0) }
+    }
+    m
+}
+
 #[allow(clippy::too_many_arguments)]
 fn work(first: &str, data: &Path, project: &Value, name: &str, lines: &[Value], ids: &[Value], check: bool, say: &mut dyn FnMut(String)) -> R<()> {
     let base = first.split_whitespace().last().ok_or("the service does not start")?.to_string();
@@ -109,7 +127,7 @@ fn work(first: &str, data: &Path, project: &Value, name: &str, lines: &[Value], 
         match v["errore"].as_str().filter(|_| name != "stato") { Some(e) if !e.is_empty() => Err(format!("{name}: {e}").into()), _ => Ok(v) }
     };
     guide(data, project, false)?;
-    let stop = std::sync::atomic::AtomicBool::new(false);
+    let (stop, first) = (std::sync::atomic::AtomicBool::new(false), programs());
     let (r, seen) = std::thread::scope(|s| {
         let c = s.spawn(|| computer(&stop));
         let r = record(&api, project, name, lines, ids, check, say);
@@ -117,6 +135,9 @@ fn work(first: &str, data: &Path, project: &Value, name: &str, lines: &[Value], 
         (r, c.join().unwrap_or_default())
     });
     say(seen);
+    let mut used: Vec<(f64, String)> = programs().into_iter().map(|(n, t)| (t - first.get(&n).copied().unwrap_or(0.0), n)).collect();
+    used.sort_by(|a, b| b.0.total_cmp(&a.0));
+    say(format!("seconds of processor: {}", used.iter().take(10).map(|u| format!("{} {:.0}", u.1, u.0)).collect::<Vec<_>>().join(", ")));
     let log = api("registro", json!({}))?;
     for l in log["righe"].as_array().unwrap_or(&vec![]) { say(l.as_str().map_or(l.to_string(), str::to_string)) }
     r

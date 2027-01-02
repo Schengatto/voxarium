@@ -99,14 +99,16 @@ pub fn avvia(modello: &Path) -> Result<()> {
     log::set_max_level(log::LevelFilter::Info);
     match std::env::var(KIND).as_deref() {
         #[cfg(not(target_os = "macos"))]
-        Ok("bf16") => serve::<burn::backend::Vulkan<half::bf16, i32>>(modello),
+        // Listening has steps that do not work with bf16: on the trial card the engine closed without a word.
+        Ok("bf16") => serve::<burn::backend::Vulkan<half::bf16, i32>, burn::backend::Vulkan<half::f16, i32>>(modello),
         #[cfg(not(target_os = "macos"))]
-        Ok("f16") => serve::<burn::backend::Vulkan<half::f16, i32>>(modello),
-        _ => serve::<burn::backend::Wgpu<f32, i32>>(modello),
+        Ok("f16") => serve::<burn::backend::Vulkan<half::f16, i32>, burn::backend::Vulkan<half::f16, i32>>(modello),
+        _ => serve::<burn::backend::Wgpu<f32, i32>, burn::backend::Wgpu<f32, i32>>(modello),
     }
 }
 
-fn serve<B: Backend>(modello: &Path) -> Result<()> {
+/// `E`: the numbers for listening.
+fn serve<B: Backend, E: Backend>(modello: &Path) -> Result<()> {
     let (tx, rx) = mpsc::channel::<Vec<Lavoro>>();
     std::thread::spawn(move || ascolta(tx));
 
@@ -126,11 +128,13 @@ fn serve<B: Backend>(modello: &Path) -> Result<()> {
         return Err(anyhow!("the graphics card gives numbers that make no sense"));
     }
     di(json!({"pronto": true}));
-    let mut ear: Option<Option<crate::ear_card::EarCard<B>>> = None;
+    let mut ear: Option<Option<crate::ear_card::EarCard<E>>> = None;
     for group in rx {
         let made = if let [l] = &group[..] { genera(&m, &dev, l) } else { together(&m, &dev, &group) };
         if made.is_ok() && let Some(d) = &group[0].ear {
-            let e = ear.get_or_insert_with(|| crate::ear_card::EarCard::open(d, &dev).inspect_err(|e| println!("The card cannot listen: {e:#}")).ok());
+            let e = ear.get_or_insert_with(|| crate::ear_card::EarCard::open(d, &E::Device::default()).inspect_err(|e| println!("The card cannot listen: {e:#}")).ok());
+            // The recordings are safe: if this fails badly, they are kept.
+            di(json!({"fase": "ascolto"}));
             let since = std::time::Instant::now();
             let files: Vec<_> = group.iter().map(|l| l.uscita.clone()).collect();
             match e.as_ref().map(|e| e.listen(&files)) {
@@ -291,7 +295,7 @@ fn finto() -> Result<()> {
     di(json!({"gpu": "Test engine"}));
     di(json!({"fase": "carico"}));
     std::thread::sleep(Duration::from_millis(1500));
-    // "dies": it never starts; "old": only with the numbers every card knows.
+    // "dies": it never starts; "deaf": it closes when it has to listen; "old": only with the numbers every card knows.
     let (how, kind) = (std::env::var("VOXARIUM_FINTO").unwrap_or_default(), std::env::var(KIND).unwrap_or_default());
     if how == "dies" || how == "old" && kind != "f32" {
         println!("panicked: the graphics card said no");
@@ -302,7 +306,7 @@ fn finto() -> Result<()> {
     di(json!({"pronto": true}));
     for group in rx {
         println!("{} together", group.len());
-        let (mut stopped, last) = (false, group.len() - 1);
+        let (mut stopped, last, hears) = (false, group.len() - 1, group[0].ear.is_some());
         for (n, l) in group.into_iter().enumerate() {
         if l.testo.contains("ROMPI") || l.testo.contains("TROPPI") && last > 1 {
             println!("panicked: Out of memory");
@@ -346,6 +350,9 @@ fn finto() -> Result<()> {
             break;
         }
         scrivi(&l.uscita, &x, 48_000).map_err(|e| anyhow!("{e}"))?;
+        }
+        if how == "deaf" && !stopped && hears {
+            std::process::exit(3);
         }
         di(if stopped { json!({"annullato": true}) } else { json!({"ok": true}) });
     }

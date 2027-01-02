@@ -90,10 +90,12 @@ pub struct Impostazioni {
     pub hottest: u32,
     /// How the full model runs on this card, with this version: see motore::KINDS. Empty: to be tried.
     pub engine_kind: String,
+    /// The version and the card that could not listen to the recordings: there the processor does it.
+    pub deaf: String,
 }
 impl Default for Impostazioni {
     fn default() -> Self {
-        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![], rest: 0, hottest: 0, engine_kind: String::new() }
+        Self { modelli: dati().join("modelli"), orecchio: true, scheda: String::new(), voce: String::new(), carico_ms: 0, lingua: String::new(), telefono: false, chiave: String::new(), terms: String::new(), check_updates: true, model: String::new(), new_models: vec![], rest: 0, hottest: 0, engine_kind: String::new(), deaf: String::new() }
     }
 }
 
@@ -788,7 +790,7 @@ impl App {
         }
         let (scheda, known) = { let i = self.impostazioni.lock().unwrap(); (i.scheda.clone(), i.engine_kind.clone()) };
         // Another card or another version may do better.
-        let about = format!("{} {scheda}", env!("CARGO_PKG_VERSION"));
+        let about = this_card(&scheda);
         let known = known.split_once(' ').filter(|k| k.1 == about).and_then(|k| KINDS.iter().position(|x| *x == k.0));
         let first = known.unwrap_or(if scheda == "Cpu" { KINDS.len() - 1 } else { 0 });
         for (i, kind) in KINDS.iter().enumerate().skip(first) {
@@ -805,6 +807,15 @@ impl App {
             }
         }
         unreachable!()
+    }
+
+    /// Whisper, if the card listens by itself to what it records.
+    pub fn ear_of_the_card(&self) -> Option<PathBuf> {
+        let works = { let i = self.impostazioni.lock().unwrap(); i.deaf != this_card(&i.scheda) };
+        if std::env::var("VOXARIUM_FINTO").is_ok_and(|v| v == "deaf") {
+            return works.then(PathBuf::new);
+        }
+        self.modello_orecchio().filter(|_| works && self.modello().is_some_and(|m| m.id == FULL))
     }
 
     /// How many recordings to make at once. On a graphics card eight take little longer than one.
@@ -1010,9 +1021,18 @@ impl App {
             self.learn_pace(|p| &mut p.voice, each);
             self.learn_pace(|p| p.steps.entry(modello.id.clone()).or_default().entry(passi).or_default(), each);
         }
-        if r.is_err() {
-            // Se il processo e' morto lo si vede entro un attimo: la prossima richiesta ne avvia uno nuovo.
-            std::thread::sleep(Duration::from_millis(150));
+        let mut r = r;
+        if r.is_err() && matches!(m.righe.try_recv(), Err(mpsc::TryRecvError::Disconnected)) {
+            // It closed: with gigabytes to give back it takes some seconds to be really gone. The next request starts another.
+            let from = Instant::now();
+            while m.child.try_wait()?.is_none() && from.elapsed() < Duration::from_secs(20) {
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            if !self.fermato() && group[0].ear.is_some() && group.iter().all(|l| l.uscita.exists()) {
+                self.note("engine", "The card cannot listen to the recordings: the processor does it from now on.");
+                self.salva_impostazioni(|s| s.deaf = this_card(&s.scheda))?;
+                r = Ok(());
+            }
         }
         if slot.as_mut().unwrap().child.try_wait()?.is_some() {
             *slot = None;
@@ -1626,6 +1646,9 @@ fn quiet() -> &'static rayon::ThreadPool {
     })
 }
 
+fn this_card(scheda: &str) -> String {
+    format!("{} {scheda}", env!("CARGO_PKG_VERSION"))
+}
 fn no_memory() -> String {
     tr!("Memoria della GPU esaurita", "Out of GPU memory")
 }

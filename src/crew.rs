@@ -2,7 +2,6 @@
 //! only when its words came out wrong.
 
 use crate::app::App;
-use crate::catalog::FULL;
 use crate::motore::Lavoro;
 use crate::{audio, tr};
 use anyhow::{Result, bail};
@@ -113,7 +112,7 @@ impl App {
                 continue;
             }
             // The full model brings its own ear.
-            let ear = self.modello_orecchio().filter(|_| check && fake_ear().is_none() && self.modello().is_some_and(|m| m.id == FULL));
+            let ear = self.ear_of_the_card().filter(|_| check);
             self.recite(group.iter().map(|g| Lavoro { ear: ear.clone(), ..g.2.clone() }).collect())?;
             self.vedi(|v| (v.fatto, v.parte) = (v.fatto + group.len(), 0.0));
             for (line, attempt, l, language, said) in group {
